@@ -111,9 +111,10 @@ settings, see [REFERENCE.md](REFERENCE.md).
 
 - A **contract smoke test** on connect names the features a non-2.4.1 server cannot support, instead
   of only warning about the version number. A single **status bar item**, "$(account) OpenCode",
-  keeps the account reachable from anywhere. Hovering it opens a compact panel listing only the
-  connected accounts, with provider, type and active state; clicking pins that same panel open and
-  Escape closes it.
+  keeps the account reachable from anywhere. Hovering it opens a compact panel listing the connected
+  accounts, the active one first and highlighted, followed by **Add account** and **Settings** links;
+  when there is no account, the accounts cannot be read or the workspace is untrusted, the panel says
+  so with the matching action instead. Clicking pins that same panel open and Escape closes it.
 
 ### Permission defaults
 

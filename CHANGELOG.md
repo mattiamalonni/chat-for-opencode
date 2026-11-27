@@ -4,6 +4,15 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — A richer status bar panel:** the account rows of the `$(account) OpenCode` hover now really
+  render as themed rounded rows (VS Code was stripping their styling), with the active account first and
+  the others muted. The panel ends with **Add account** and **Settings** links, shows a spinner while
+  the accounts load, and each hint carries its fix: **Sign in** when no account is connected, **Logs**
+  when they could not be read, **Manage workspace trust** in an untrusted workspace. The trust hint
+  clears as soon as trust is granted.
+
 ## 0.5.2 — 2026-11-27
 
 - **User — Prompt variables filled when you send:** a library prompt goes into the composer as written,

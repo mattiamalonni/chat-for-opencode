@@ -65,7 +65,11 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     connect,
     // 1.99 exposes only the "granted" event: untrusting a workspace requires a window reload, so
     // there is nothing to react to there. Reconnect/prompt paths re-check `isTrusted` themselves.
-    vscode.workspace.onDidGrantWorkspaceTrust(() => void chat.onWorkspaceTrustChanged(true)),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      // Drop the "trust this workspace" hint at once; the accounts follow on the next connection.
+      statusBar.refresh();
+      void chat.onWorkspaceTrustChanged(true);
+    }),
     ...registerCommands({ chat, statusBar, connect, output, logError }),
   );
 
