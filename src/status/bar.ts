@@ -6,7 +6,13 @@ import { STATUS_COMMANDS, statusTooltip, type StatusTooltipData } from "./toolti
 export interface OpenCodeStatusBar {
   readonly item: vscode.StatusBarItem;
   setCredentials(credentials: CredentialSummary[]): void;
-  clearCredentials(): void;
+  /**
+   * Forgets the accounts, e.g. when the connection they came from is closed or replaced. `pending`
+   * shows the loading spinner instead of "No connected account" while a new connection starts.
+   */
+  clearCredentials(pending?: boolean): void;
+  /** Shows the "could not load" hint after a credential read failed outside {@link loadCredentials}. */
+  markLoadFailed(): void;
   refresh(): void;
   loadCredentials(): Promise<void>;
 }
@@ -18,6 +24,9 @@ export function createStatusBar(logError: (line: string) => void, readCredential
   let credentials: CredentialSummary[] | undefined;
   let loadFailed = false;
   let loading = false;
+  // Every state change bumps this, so a slower, older read cannot overwrite newer accounts (or
+  // repopulate the hover after the connection it came from was closed).
+  let request = 0;
 
   const t = (message: string, ...args: (string | number)[]): string => vscode.l10n.t(message, ...args);
 
@@ -34,35 +43,44 @@ export function createStatusBar(logError: (line: string) => void, readCredential
     item.show();
   };
 
+  const settle = (next: CredentialSummary[] | undefined, failed: boolean, pending = false) => {
+    ++request;
+    credentials = next;
+    loadFailed = failed;
+    loading = pending;
+    render();
+  };
+
   render();
 
   return {
     item,
     setCredentials(next) {
-      credentials = next;
-      loadFailed = false;
-      render();
+      settle(next, false);
     },
-    clearCredentials() {
-      credentials = undefined;
-      render();
+    clearCredentials(pending = false) {
+      settle(undefined, false, pending);
+    },
+    markLoadFailed() {
+      settle(undefined, true);
     },
     refresh: render,
     async loadCredentials() {
       if (!vscode.workspace.isTrusted) return;
+      const token = ++request;
       loading = true;
       if (!credentials) render();
+      let next: CredentialSummary[] | undefined;
+      let failed = false;
       try {
-        credentials = await readCredentials();
-        loadFailed = false;
+        next = await readCredentials();
       } catch (err) {
-        credentials = undefined;
-        loadFailed = true;
+        failed = true;
         logError(`[auth] failed to read OpenCode credentials: ${String(err)}`);
-      } finally {
-        loading = false;
       }
-      render();
+      // A newer read, an explicit update or a reset happened meanwhile: it owns the state now.
+      if (token !== request) return;
+      settle(next, failed);
     },
   };
 }

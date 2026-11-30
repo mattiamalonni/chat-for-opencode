@@ -82,7 +82,7 @@ export function registerCommands(deps: CommandDependencies): vscode.Disposable[]
         credentials = await chat.credentials();
       } catch (err) {
         logError(`[auth] failed to read OpenCode logins: ${String(err)}`);
-        statusBar.clearCredentials();
+        statusBar.markLoadFailed();
         const action = await vscode.window.showErrorMessage(
           vscode.l10n.t("Could not load OpenCode login information. Check the extension settings."),
           vscode.l10n.t("Open settings"),

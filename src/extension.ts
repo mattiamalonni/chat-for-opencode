@@ -47,7 +47,13 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     chat.onDidPost((msg) => {
       // The account hover uses the same server API as the Connect panel. Refresh it once the chat
       // has a live client, without creating a host just to populate a status bar.
-      if (msg.type === "connection" && msg.status === "connected") void statusBar.loadCredentials();
+      if (msg.type !== "connection") return;
+      if (msg.status === "connected") void statusBar.loadCredentials();
+      // A stopped or failed server, a folder switch or a new endpoint: the listed accounts belonged
+      // to the previous connection. "connected" reloads them from the new one; until then a start
+      // shows the spinner, and a failed start must not leave it spinning.
+      else if (msg.status === "starting") statusBar.clearCredentials(true);
+      else if (msg.status === "idle" || msg.status === "error") statusBar.clearCredentials();
     }),
     output,
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffs),
