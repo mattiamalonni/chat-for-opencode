@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.5.4 — 2026-11-30
 
 - **User — Arrow keys in a multi-line prompt:** `↑`/`↓` in the composer move between the lines of the
   prompt and only recall the previous prompt from the first line (`↓`, the next one from the last
