@@ -6,6 +6,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Arrow keys in a multi-line prompt:** `↑`/`↓` in the composer move between the lines of the
+  prompt and only recall the previous prompt from the first line (`↓`, the next one from the last
+  line), instead of jumping to history on every press.
 - **User — Turn summary after a queued prompt:** when a queued prompt starts right after the previous
   reply, that reply now gets its closing summary (time, steps, tokens, cost) instead of none, and the
   new reply's steps are no longer counted into it. The queued prompt appears after every step of the

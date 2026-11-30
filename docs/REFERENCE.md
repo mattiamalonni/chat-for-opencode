@@ -54,7 +54,9 @@ when the chat has focus. In the session list,
 `↑`/`↓` walk the filtered sessions, `Enter` selects one and returns focus to the composer
 (`Esc`/`Cmd/Ctrl+L` closes it). Selecting a model also returns focus to the composer.
 `Enter` in the composer sends or queues while the agent runs, `Ctrl/Cmd+Enter` interrupts and sends
-now, and `Shift+Enter` adds a new line.
+now, and `Shift+Enter` adds a new line. `↑` recalls the prompts sent in this session, newest first,
+and `↓` walks forward until it restores the draft you were typing. In a multi-line prompt the arrows
+first move between lines: `↑` recalls only from the first line and `↓` only from the last.
 
 ## Slash commands handled in chat
 
