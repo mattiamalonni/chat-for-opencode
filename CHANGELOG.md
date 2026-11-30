@@ -110,34 +110,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   card and its turn even when no `session.execution.*` terminal event follows (for example after a
   dropped SSE event). The three-dot indicator no longer pulses forever and the copy button is enabled.
 
-## 0.4.3 — 2026-11-26
-
-- **User — Honest transient states:** compactions now show _Compacting conversation…_ while running
-  and _Compaction failed_ with the error instead of _Compacted_; shells started by the user show a
-  _User shell_ card until they exit. Changing an inbox prompt from queue to steer removes it from the
-  queued panel immediately, and a background result keeps its full output behind _Details_.
-- **User — All background work is visible:** `experimental.job.updated` now feeds a live job registry, so
-  subagent, codemode, image and video jobs get the same waiting card, session badge and composer hint
-  as shell commands. Plain synthetic messages (goal/watch wake-ups, plan reminders, injected
-  instructions) appear as compact notices with a _Details_ expander instead of raw XML, both live and
-  after a resync.
-- **User — Attention while the chat is hidden:** pending permissions/questions (including those of
-  the open session and of subagents), interrupted turns and finished background commands now raise a
-  VS Code notification with an _Open chat_ action. Interruptions follow `notifyOnFailure` like other
-  failures instead of being silenced by `notifyOnComplete`.
-- **User — Visible background jobs:** a session whose last turn ended while a shell command was moved
-  to the background is now labelled _Waiting for background command_ in the session list, in the
-  composer and with a spinner card in the conversation, instead of looking finished. When the job
-  completes, the `<background-result>` notification is rendered as a compact card with the command
-  and its last output line instead of raw XML.
-- **Internal — Background result parser:** `src/shared/backgroundResult.ts` decodes the shell job
-  wrapper (including unescaped quotes in the `command` attribute); `selectPendingShells` and
-  `sessionWaitingShell` settle a job by matching its shell id against the result notice. The session
-  picker refreshes when a shell goes to the background and when its result arrives.
-
 ## Older releases
 
-Releases before 0.4.3 are documented in [GitHub Releases](https://github.com/mattiamalonni/chat-for-opencode/releases).
+Releases before 0.4.4 are documented in [GitHub Releases](https://github.com/mattiamalonni/chat-for-opencode/releases).
 At tag time each release's notes were generated from this file, so no history was lost when the
 older sections were retired. The release workflow still needs the `## X.Y.Z — date` section of the
 version being published; see [docs/RELEASING.md](docs/RELEASING.md).
