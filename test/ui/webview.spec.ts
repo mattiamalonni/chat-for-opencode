@@ -487,6 +487,30 @@ test("Up/Down in the composer recall previously sent prompts", async ({ page }) 
   await expect(input).toHaveValue("unfinished draft");
 });
 
+test("Up/Down recall prompts only from the first/last line of a multi-line draft", async ({ page }) => {
+  await boot(page);
+  const mark = (await posted(page)).length;
+  await openSession(page, S1, [
+    {
+      type: "session.inbox.enqueued",
+      data: { sessionID: S1, inboxID: "msg_old", item: { type: "user", payload: { text: "old prompt" } } },
+    },
+  ]);
+  await expect.poll(async () => (await posted(page)).slice(mark).some((m) => m.type === "saveDraft" && m.text === "")).toBe(true);
+  const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
+  await input.fill("line one\nline two\nline three");
+  // Caret on the last line: Up moves between lines, not through history.
+  await input.press("ArrowUp");
+  await expect(input).toHaveValue("line one\nline two\nline three");
+  await input.press("ArrowUp");
+  await expect(input).toHaveValue("line one\nline two\nline three");
+  // Now on the first line: Up recalls the previous prompt.
+  await input.press("ArrowUp");
+  await expect(input).toHaveValue("old prompt");
+  await input.press("ArrowDown");
+  await expect(input).toHaveValue("line one\nline two\nline three");
+});
+
 test("modified Up/Down keys move the caret instead of recalling prompts", async ({ page }) => {
   await boot(page);
   const mark = (await posted(page)).length;

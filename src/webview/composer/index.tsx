@@ -333,8 +333,15 @@ export function Composer(props: ComposerProps) {
     // Shell-style prompt history: Up recalls the last prompt and older ones, Down walks forward
     // and finally restores whatever the user was typing. Mention suggestions keep their own keys.
     // Only bare Up/Down recall prompts: Cmd/Ctrl/Alt+Up are standard caret-movement shortcuts.
+    // In a multi-line prompt Up/Down first move the caret between lines: history only kicks in
+    // from the first line (Up) or the last line (Down), with no text selected.
+    const el = e.currentTarget as HTMLTextAreaElement;
+    const caret = el.selectionStart;
+    const collapsed = caret === el.selectionEnd;
+    const onFirstLine = collapsed && !el.value.slice(0, caret).includes("\n");
+    const onLastLine = collapsed && !el.value.slice(caret).includes("\n");
     if (!mention && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !composing.current && !e.isComposing) {
-      if (e.key === "ArrowUp" && props.promptHistory.length > 0) {
+      if (e.key === "ArrowUp" && onFirstLine && props.promptHistory.length > 0) {
         e.preventDefault();
         if (historyIndex === null) {
           historyDraft.current = text;
@@ -345,7 +352,7 @@ export function Composer(props: ComposerProps) {
         }
         return;
       }
-      if (e.key === "ArrowDown" && historyIndex !== null) {
+      if (e.key === "ArrowDown" && onLastLine && historyIndex !== null) {
         e.preventDefault();
         const next = historyIndex + 1;
         if (next < props.promptHistory.length) recall(next, props.promptHistory[next]);
