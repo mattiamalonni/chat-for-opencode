@@ -103,6 +103,7 @@ export const STRINGS = {
   jobVideo: "Background video generation",
   jobCodemode: "Background script",
   jobOther: "Background job",
+  showInChat: "Show in chat",
   needsInput: "Needs your input",
   completed: "Completed",
   failed: "Failed",

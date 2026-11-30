@@ -6,9 +6,10 @@ import type { SubagentState } from "../shared/subagents";
 import { fieldApplies } from "../shared/formWhen";
 import { isImeKey } from "../shared/keys";
 import { useT } from "./i18n";
-import { IconChevron, IconWarning } from "./icons";
+import { IconChevron, IconOpen, IconWarning } from "./icons";
 import { buildFormAnswer, initialValue, PermissionCard, QuestionCard } from "./messages";
 import { clearReplyFailure } from "./replyFeedback";
+import { useOpenSubagent } from "./subagents";
 import { post } from "./vscode";
 
 interface AttentionBase {
@@ -17,6 +18,8 @@ interface AttentionBase {
   index: number;
   /** Set when the request came from a subagent, so the card says who is waiting. */
   sourceLabel?: string;
+  /** The subagent session the request came from, so its conversation can be opened from the card. */
+  sourceSession?: { id: string; label?: string };
 }
 
 type AttentionItem =
@@ -49,12 +52,13 @@ export function AttentionOverlay({
   external?: ExternalAttentionItem[];
 }) {
   const t = useT();
+  const openSubagent = useOpenSubagent();
   const subagentLabel = t("subagent");
   const otherLabel = t("otherSession");
   const items = useMemo<AttentionItem[]>(() => {
     const out: AttentionItem[] = [];
     const seen = new Set<string>();
-    const pushForm = (f: FormRequest, sourceLabel?: string) => {
+    const pushForm = (f: FormRequest, sourceLabel?: string, sourceSession?: AttentionBase["sourceSession"]) => {
       if (seen.has(f.id)) return;
       seen.add(f.id);
       const visible = f.fields.filter((field) => !field.hidden);
@@ -70,16 +74,17 @@ export function AttentionOverlay({
           field,
           last: index === fields.length - 1,
           sourceLabel,
+          sourceSession,
         }),
       );
     };
-    const collect = (chat: ChatState, sourceLabel?: string) => {
+    const collect = (chat: ChatState, sourceLabel?: string, sourceSession?: AttentionBase["sourceSession"]) => {
       for (const p of chat.permissions) {
         if (seen.has(p.id)) continue;
         seen.add(p.id);
-        out.push({ id: p.id, requestId: p.id, index: 0, kind: "permission", permission: p, sourceLabel });
+        out.push({ id: p.id, requestId: p.id, index: 0, kind: "permission", permission: p, sourceLabel, sourceSession });
       }
-      for (const f of chat.forms) pushForm(f, sourceLabel);
+      for (const f of chat.forms) pushForm(f, sourceLabel, sourceSession);
     };
     collect(state);
     // Subagents are headless: their `ask` requests would otherwise have no card to answer and the
@@ -89,7 +94,7 @@ export function AttentionOverlay({
       const child = subagents?.byId[id];
       if (!child || (child.permissions.length === 0 && child.forms.length === 0)) continue;
       const name = subagents?.meta[id]?.title || subagents?.meta[id]?.agent;
-      collect(child, name ? `${subagentLabel}: ${name}` : subagentLabel);
+      collect(child, name ? `${subagentLabel}: ${name}` : subagentLabel, { id, label: subagents?.meta[id]?.agent || name });
     }
     // A turn started in the TUI (or another client on the same server) has no view here, but its
     // request still belongs to the user. The card replies to the request's own session id.
@@ -265,6 +270,17 @@ export function AttentionOverlay({
         <IconWarning />
         <span class="attention-title">{t("needsInput")}</span>
         {current.sourceLabel && <span class="attention-source">{current.sourceLabel}</span>}
+        {current.sourceSession && (
+          <button
+            type="button"
+            class="icon-button attention-open tooltip-host"
+            data-tooltip={t("openSubagent")}
+            aria-label={t("openSubagent")}
+            onClick={() => openSubagent(current.sourceSession!.id, current.sourceSession!.label)}
+          >
+            <IconOpen />
+          </button>
+        )}
         <span class="attention-count" aria-live="polite">
           {t("attentionCount", currentIndex + 1, ordered.length)}
         </span>

@@ -253,3 +253,43 @@ describe("session list summaries", () => {
     expect(summaryOf(post).error).toBe("interrupted");
   });
 });
+
+describe("session list job badge", () => {
+  const run = async (jobs: { kind: string }[]) => {
+    const post = vi.fn();
+    const client = {
+      messages: vi.fn().mockResolvedValue([]),
+      permissions: vi.fn().mockResolvedValue([]),
+      forms: vi.fn().mockResolvedValue([]),
+      listSessionsPage: vi.fn().mockResolvedValue({ items: [busy], next: undefined }),
+    };
+    const s = new SessionListService(
+      () => client as never,
+      () => "/work",
+      () => "other",
+      new Generation(),
+      post,
+      vi.fn(),
+      () => 10,
+      undefined,
+      undefined,
+      () => jobs.map((job, i) => ({ id: `job${i}`, sessionID: "s1", status: "running", started: 1, ...job })),
+    );
+    await s.refresh();
+    const message = [...post.mock.calls.map(([m]) => m)].reverse().find((m: { type: string }) => m.type === "sessions");
+    return message.items[0];
+  };
+
+  it("names the kind of a running background job", async () => {
+    expect(await run([{ kind: "subagent" }, { kind: "subagent" }])).toMatchObject({ waiting: true, waitingJob: "subagent" });
+  });
+
+  it("falls back to a generic job when the kinds differ", async () => {
+    expect(await run([{ kind: "subagent" }, { kind: "shell" }])).toMatchObject({ waiting: true, waitingJob: "other" });
+  });
+
+  it("adds nothing without a running job", async () => {
+    const row = await run([]);
+    expect(row.waitingJob).toBeUndefined();
+  });
+});

@@ -26,11 +26,14 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Subagents**: live progress stays inline. **Open subagent conversation** shows the child session
   in a modal with the same chat view; breadcrumbs navigate nested subagents and `Esc` or a backdrop
   click closes it. Its compact composer replies to the child (`Enter` queues while it works,
-  `Ctrl/Cmd+Enter` sends now) and **Stop** interrupts that child without leaving the modal.
+  `Ctrl/Cmd+Enter` sends now) and **Stop** interrupts that child without leaving the modal. The same
+  button sits on a _Background subagent_ card and on a permission or question raised by a subagent.
 - **Background shells**: when the agent starts a long shell command in the background and ends its
   turn, the chat does not look finished. A spinner card with the command stays at the end of the
   conversation, the composer explains that the chat resumes automatically, and the session row gets
-  an amber _Waiting for background command_ dot. When OpenCode delivers the `<background-result>`
+  an amber _Waiting for background command_ dot (_Background subagent_, or the job's kind, when a
+  live job is behind it). Each waiting command shows its running time and a **Show in chat** button
+  that unfolds the step holding the call and points at it. When OpenCode delivers the `<background-result>`
   notification, the card is replaced by a compact notice with the command and its last output line
   (never the raw XML), the badge clears and the agent continues on its own. The same live registry
   covers subagent, codemode, image and video jobs (`experimental.job.updated`). Plain synthetic
@@ -44,7 +47,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
   or a subagent, an interrupted turn and a finished background command each raise a VS Code
   notification with an **Open chat** action. Successful turns still follow `notifyOnComplete` (off
   by default); failures and interruptions follow `notifyOnFailure`.
-- **Turn stats**: when the agent finishes, one badge summarises start/end clock times, steps, time to
+- **Turn stats**: while the agent works, a live footer shows the start time, the time elapsed and the
+  steps so far. When the agent finishes, one badge summarises start/end clock times, steps, time to
   the last step, tokens, cost and insertions/deletions. Click **+N / -N** to open all that turn's
   changes in one read-only diff. **Stop** a response and **compact** a long session from the
   composer toolbar or the command palette. `/compact [prompt]` does the same from the composer and

@@ -4,6 +4,24 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — Turn summary after a queued prompt:** when a queued prompt starts right after the previous
+  reply, that reply now gets its closing summary (time, steps, tokens, cost) instead of none, and the
+  new reply's steps are no longer counted into it. The queued prompt appears after every step of the
+  previous reply instead of in the middle of them.
+- **User — Live turn timer:** while the agent works, a footer at the end of the chat shows when the
+  turn started, how long it has been running and how many steps it has taken so far.
+- **User — Background jobs you can follow:** the _Background subagent_ card has the **Open subagent
+  conversation** button, and background job cards show how long the job has been running. Each
+  command in the _Waiting for background command_ card shows its running time and a **Show in chat**
+  button that unfolds the step holding the call and points at it.
+- **User — Open a subagent from its request:** a permission or question raised by a subagent has the
+  **Open subagent conversation** button next to its name, so you can see what it is doing before
+  answering.
+- **User — Session list names the job:** a session waiting on a background subagent says _Background
+  subagent_ (or the job's kind) instead of _Waiting for background command_.
+
 ## 0.5.3 — 2026-11-30
 
 - **User — A richer status bar panel:** the account rows of the `$(account) OpenCode` hover now really

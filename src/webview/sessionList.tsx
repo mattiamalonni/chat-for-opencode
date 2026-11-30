@@ -7,6 +7,7 @@ import { useT } from "./i18n";
 import { IconEdit, IconPlus, IconTrash, IconWarning } from "./icons";
 
 import { post } from "./vscode";
+import { jobKey } from "./jobs";
 
 let relativeFormatter: Intl.RelativeTimeFormat | undefined;
 let relativeFormatterLang: string | undefined;
@@ -247,7 +248,7 @@ export function SessionList(props: {
                         : s.busy
                           ? t("running")
                           : s.waiting
-                            ? t("waitingForShell")
+                            ? t(s.waitingJob ? jobKey(s.waitingJob) : "waitingForShell")
                             : relativeTime(s.updated)}
                   </span>
                 </button>

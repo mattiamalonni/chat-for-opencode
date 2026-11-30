@@ -1028,7 +1028,9 @@ details[open] > summary > .chevron,
   opacity: 1;
 }
 
-.msg.revealed {
+.msg.revealed,
+.tool.revealed,
+.tool-group.revealed {
   outline: 1px solid var(--vscode-focusBorder, var(--vscode-textLink-foreground));
   outline-offset: 3px;
   border-radius: 4px;
@@ -1067,7 +1069,8 @@ details[open] > summary > .chevron,
 }
 
 /* Unobtrusive footer for a finished turn: a long rule with the totals centred in it. */
-.turn-stats {
+.turn-stats,
+.turn-live {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2140,6 +2143,48 @@ button:disabled {
 .waiting-shell-body strong {
   color: var(--vscode-foreground);
   font-weight: 600;
+}
+
+.waiting-shell-body {
+  flex: 1;
+}
+
+.waiting-shell-open {
+  flex: none;
+  margin: -2px -4px -2px 0;
+}
+
+.waiting-shell-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.waiting-shell-row code {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.waiting-shell-elapsed {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting-shell-row .waiting-shell-open {
+  margin: -2px 0;
+}
+
+/* The running turn's footer: same rule-and-text line as a finished one, with a spinner at the end. */
+.turn-live .turn-stats-spinner {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--vscode-descriptionForeground);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
 }
 
 .waiting-shell-body code {

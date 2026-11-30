@@ -82,8 +82,13 @@ export class SessionListService {
 
   private withExtras(summary: SessionSummary): SessionSummary {
     const folder = this.folderName?.();
-    const hasJob = this.pendingJobs?.().some((job) => job.sessionID === summary.id) ?? false;
-    return { ...summary, ...(folder ? { folder } : {}), ...(hasJob ? { waiting: true } : {}) };
+    const kinds = new Set(
+      this.pendingJobs?.()
+        .filter((job) => job.sessionID === summary.id)
+        .map((job) => job.kind),
+    );
+    const waitingJob = kinds.size === 0 ? undefined : kinds.size === 1 ? [...kinds][0] : "other";
+    return { ...summary, ...(folder ? { folder } : {}), ...(waitingJob ? { waiting: true, waitingJob } : {}) };
   }
 
   addFork(id: string): void {

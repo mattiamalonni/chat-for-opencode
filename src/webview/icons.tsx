@@ -160,4 +160,6 @@ export function IconOpenCode(props: P) {
 
 /** Arrow into a tray: "save a copy", for the conversation export. */
 export const IconDownload = svg("M7.25 1.5h1.5v7.4l2.6-2.6 1.06 1.06L8 11.8 3.6 7.36l1.06-1.06 2.6 2.6zM2 11.5h1.5V13h9v-1.5H14v3H2z");
+/** Arrow up: scrolls back to an earlier item in the chat. */
+export const IconJumpTo = svg("M8 1.8 3.4 6.4l1.06 1.06 2.79-2.79V14h1.5V4.67l2.79 2.79 1.06-1.06z");
 export const IconOpen = svg("M9 2h5v5h-1.5V4.6L9.2 8 8.1 6.9l3.4-3.4H9zM3 3h4.5v1.5H4.5v8h8V8.5H14V13H3z");

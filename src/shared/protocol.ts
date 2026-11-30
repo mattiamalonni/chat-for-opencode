@@ -86,6 +86,8 @@ export interface SessionSummary {
   busy: boolean;
   /** A background shell is still running; the turn is idle but the session will resume on completion. */
   waiting?: boolean;
+  /** Kind of the live background job(s) behind `waiting` ("subagent", "shell", …; "other" when mixed). */
+  waitingJob?: string;
   /** A permission request or a question is waiting for the user to answer. */
   needsInput: boolean;
   /** Last turn ended in a failure or was interrupted; derived from the session history. */
@@ -203,6 +205,8 @@ export interface PendingJob {
   title?: string;
   command?: string;
   description?: string;
+  /** Child session of a background subagent job, used to open its conversation. */
+  childSessionID?: string;
   started: number;
 }
 

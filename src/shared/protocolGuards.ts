@@ -139,6 +139,7 @@ const isPendingJob: Check = shape({
   title: opt(str(MAX_TEXT)),
   command: opt(str(MAX_TEXT)),
   description: opt(str(MAX_TEXT)),
+  childSessionID: opt(str()),
   started: (value) => typeof value === "number" && Number.isFinite(value),
 });
 
@@ -148,6 +149,7 @@ const isSessionRow: Check = shape({
   updated: (value) => typeof value === "number" && Number.isFinite(value),
   busy: bool,
   waiting: opt(bool),
+  waitingJob: opt(str(MAX_LABEL)),
   needsInput: bool,
   error: opt(oneOf(["failed", "interrupted"] as const)),
   folder: opt(str(MAX_LABEL)),

@@ -758,6 +758,11 @@ test("a queued prompt does not show the running turn's summary early", async ({ 
   ]);
   const stats = page.locator(".turn-stats");
   await expect(stats).toHaveCount(0);
+  // While the turn runs, a live footer shows how long it has taken so far.
+  const live = page.locator(".turn-live");
+  await expect(live).toHaveCount(1);
+  await expect(live).toContainText(STRINGS.running);
+  await expect(live).toContainText(/\d+(s|m \d+s)/);
 
   await host(page, {
     type: "event",
@@ -773,6 +778,7 @@ test("a queued prompt does not show the running turn's summary early", async ({ 
 
   await host(page, { type: "event", event: { type: "session.execution.succeeded", created: 1300, data: base } });
   await expect(stats).toHaveCount(1);
+  await expect(live).toHaveCount(0);
 
   // Once delivered, it appears in the conversation. The queued prompt starts its own turn: the old
   // summary stays, no premature second one.
@@ -2571,6 +2577,26 @@ test("session list: busy and waiting-for-input sessions show distinct indicators
   await expect(dialog.locator(".status-dot.session-busy")).toHaveCount(0);
 });
 
+test("session list: a background subagent says what the session is waiting for", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
+  const dialog = page.getByRole("dialog", { name: STRINGS.sessions });
+  const session = dialog.locator("li").filter({ hasText: "Hello world reply" });
+  await host(page, {
+    type: "sessions",
+    items: [
+      { id: S1, title: "Hello world reply", updated: Date.now(), busy: false, waiting: true, waitingJob: "subagent", needsInput: false },
+    ],
+  });
+  await expect(session.locator(".status-dot.session-busy.waiting")).toHaveCount(1);
+  await expect(session).toContainText(STRINGS.jobSubagent);
+  await host(page, {
+    type: "sessions",
+    items: [{ id: S1, title: "Hello world reply", updated: Date.now(), busy: false, waiting: true, needsInput: false }],
+  });
+  await expect(session).toContainText(STRINGS.waitingForShell);
+});
+
 test("session list: failed and interrupted sessions show a red indicator", async ({ page }) => {
   await boot(page);
   await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
@@ -3607,6 +3633,7 @@ test("a subagent's permission is answerable from the parent chat", async ({ page
   const overlay = page.locator(".attention-overlay");
   await expect(overlay).toBeVisible();
   await expect(overlay.locator(".attention-source")).toHaveText(STRINGS.subagent);
+  await expect(overlay.locator(".attention-open")).toHaveAttribute("aria-label", STRINGS.openSubagent);
   await expect(overlay.locator(".card.permission .card-title code")).toHaveText("shell");
   // The card is shown in the parent chat, but the reply must go to the child session or the
   // subagent keeps waiting forever.
@@ -4246,6 +4273,24 @@ test("live jobs show a waiting card and synthetics show a compact notice", async
   const card = page.locator(".waiting-shell");
   await expect(card).toContainText(STRINGS.jobCodemode);
   await expect(card).toContainText("Analyze project");
+  await expect(card.locator(".waiting-shell-open")).toHaveCount(0);
+  await host(page, {
+    type: "jobs",
+    jobs: [
+      {
+        id: "job-2",
+        sessionID: "ses_jobs_ui",
+        kind: "subagent",
+        status: "running",
+        title: "Find code",
+        childSessionID: "ses_child_job",
+        started: 2,
+      },
+    ],
+  });
+  await expect(card).toContainText(STRINGS.jobSubagent);
+  await expect(card.locator(".waiting-shell-elapsed")).toBeVisible();
+  await expect(card.locator(".waiting-shell-open")).toHaveAttribute("aria-label", STRINGS.openSubagent);
   await host(page, { type: "jobs", jobs: [] });
   await expect(card).toHaveCount(0);
 
@@ -4290,7 +4335,12 @@ test("a background shell keeps the chat visibly waiting until its result arrives
   });
   await expect(page.locator(".waiting-shell")).toBeVisible();
   await expect(page.locator(".waiting-shell")).toContainText("npm run check");
+  await expect(page.locator(".waiting-shell-row .waiting-shell-elapsed")).toBeVisible();
   await expect(page.locator(".drop-hint-waiting")).toContainText(STRINGS.waitingForShellHint);
+  // "Show in chat" unfolds the step holding the call and points at it.
+  await page.locator(".waiting-shell-row").getByRole("button", { name: STRINGS.showInChat }).click();
+  await expect(page.locator('[data-tool-id="tool-shell"], [data-tool-ids~="tool-shell"]').first()).toBeVisible();
+  await expect(page.locator(".revealed")).toHaveCount(1);
 
   await host(page, {
     type: "event",

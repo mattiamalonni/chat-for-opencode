@@ -2,6 +2,7 @@ import type { ModelInfo } from "../../shared/api";
 import { type TurnStats } from "../../shared/chatReducer";
 import { formatTokens } from "../../shared/format";
 
+import { useEffect, useState } from "preact/hooks";
 import { useT } from "../i18n";
 
 import { post } from "../vscode";
@@ -18,6 +19,59 @@ function formatClock(ts: number): string {
   return clockFormatter.format(new Date(ts));
 }
 
+type Translate = ReturnType<typeof useT>;
+
+/**
+ * "9.4s" / "1m 12s". A finished turn keeps a tenth of a second under a minute; a live counter
+ * (`precise` false) ticks in whole seconds so the label does not flicker.
+ */
+export function formatDuration(ms: number, t: Translate, precise = false): string {
+  const seconds = precise ? Math.round(Math.max(0, ms) / 100) / 10 : Math.floor(Math.max(0, ms) / 1000);
+  if (seconds < 60) return t("turnDuration", precise ? seconds.toFixed(1) : String(seconds));
+  let minutes = Math.floor(seconds / 60);
+  let rest = Math.round(seconds - minutes * 60);
+  if (rest === 60) {
+    minutes += 1;
+    rest = 0;
+  }
+  return t("turnDurationMinutes", minutes, rest);
+}
+
+/** Re-renders every second while `active`, for live elapsed-time labels. */
+export function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+/** The footer of a turn that is still running: when it started and how long it has taken so far. */
+export function LiveTurnRow({ stats }: { stats: TurnStats }) {
+  const t = useT();
+  const now = useNow(true);
+  const elapsed = formatDuration(now - stats.started, t);
+  const startedAt = formatClock(stats.started);
+  const steps = stats.steps && stats.steps > 0 ? (stats.steps === 1 ? t("stepCountOne") : t("stepCount", stats.steps)) : undefined;
+  const text = [t("running"), elapsed, steps].filter(Boolean).join(" · ");
+  return (
+    <div class="turn-live" role="status" aria-label={`${t("turnStatsStarted", startedAt)} · ${text}`}>
+      <span class="turn-stats-time" aria-hidden="true">
+        {startedAt}
+      </span>
+      <span class="turn-stats-line" aria-hidden="true" />
+      <span class="turn-stats-text" aria-hidden="true">
+        {text}
+      </span>
+      <span class="turn-stats-line" aria-hidden="true" />
+      <span class="turn-stats-time turn-stats-spinner" aria-hidden="true" />
+    </div>
+  );
+}
+
 /** Wall-clock time and total usage for a whole user turn, from input to the last step. */
 export function TurnStatsRow({ stats, models }: { stats: TurnStats; models: ModelInfo[] }) {
   if (stats.ended === undefined) return null;
@@ -31,18 +85,7 @@ function StatsRow({ stats, ended, models }: { stats: TurnStats; ended: number; m
     stats.tokens && stats.tokens.input + stats.tokens.output + stats.tokens.reasoning + stats.tokens.cache.read + stats.tokens.cache.write;
   const elapsed = Math.max(0, ended - stats.started);
 
-  let duration: string;
-  const seconds = Math.round(elapsed / 100) / 10;
-  if (seconds < 60) duration = t("turnDuration", seconds.toFixed(1));
-  else {
-    let minutes = Math.floor(seconds / 60);
-    let rest = Math.round(seconds - minutes * 60);
-    if (rest === 60) {
-      minutes += 1;
-      rest = 0;
-    }
-    duration = t("turnDurationMinutes", minutes, rest);
-  }
+  const duration = formatDuration(elapsed, t, true);
   const startedAt = formatClock(stats.started);
   const endedAt = formatClock(ended);
   const usedModel = stats.model;

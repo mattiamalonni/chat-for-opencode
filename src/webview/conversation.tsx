@@ -3,13 +3,24 @@ import type { ModelInfo } from "../shared/api";
 import { chatReducer, selectPendingShells } from "../shared/chatReducer";
 
 import type { ConnectionStatus, PendingJob, UiError } from "../shared/protocol";
-import type { StringKey } from "../shared/strings";
 
 import { useT } from "./i18n";
-import { IconCheck, IconChevron, IconFileDoc, IconOpenCode, IconTool, IconWarning } from "./icons";
+import { IconCheck, IconChevron, IconFileDoc, IconOpen, IconJumpTo, IconOpenCode, IconTool, IconWarning } from "./icons";
+import { useOpenSubagent } from "./subagents";
+import { jobKey } from "./jobs";
 import { fileRefToPath } from "../shared/fileRef";
 
-import { AssistantStatus, MessageView, QuestionTurnCard, ToolCard, ToolGroup, TurnStatsRow } from "./messages";
+import {
+  AssistantStatus,
+  formatDuration,
+  LiveTurnRow,
+  MessageView,
+  QuestionTurnCard,
+  ToolCard,
+  ToolGroup,
+  TurnStatsRow,
+  useNow,
+} from "./messages";
 import { getScrollAnchor, post, setScrollAnchor } from "./vscode";
 
 export function Conversation({
@@ -43,6 +54,7 @@ export function Conversation({
   onSuggestedPrompt?: (text: string) => void;
 }) {
   const t = useT();
+  const openSubagent = useOpenSubagent();
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const lastId = useRef<string | undefined>(undefined);
@@ -93,6 +105,42 @@ export function Conversation({
         return next;
       }),
   };
+
+  // "Show in chat" on a waiting card: open the step that holds the tool call, then scroll to it once
+  // it is rendered. Ids are compared through `dataset` (never a CSS selector) since they come from
+  // the server.
+  const [jumpToTool, setJumpToTool] = useState<string>();
+  const revealTool = (toolId: string) => {
+    const stepKey = stepKeyForTool(items, toolId);
+    if (stepKey && !stepControl.expanded(stepKey, groupByKey.get(stepKey)?.defaults.get(stepKey) ?? false)) {
+      setStepOverrides((prev) => new Map(prev).set(stepKey, true));
+    }
+    setJumpToTool(toolId);
+  };
+  useEffect(() => {
+    if (!jumpToTool) return;
+    setJumpToTool(undefined);
+    const container = ref.current;
+    if (!container) return;
+    const el =
+      Array.from(container.querySelectorAll<HTMLElement>("[data-tool-id]")).find((c) => c.dataset.toolId === jumpToTool) ??
+      Array.from(container.querySelectorAll<HTMLElement>("[data-tool-ids]")).find((c) =>
+        (c.dataset.toolIds ?? "").split(" ").includes(jumpToTool),
+      );
+    if (!el) return;
+    // A call inside a collapsed tool group is not laid out: point at the group instead.
+    const target = el.offsetParent === null ? (el.parentElement?.closest<HTMLElement>("[data-tool-ids]") ?? el) : el;
+    const delta = target.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    markProgrammaticScroll();
+    container.scrollTop += delta - container.clientHeight / 2 + target.clientHeight / 2;
+    stick.current = false;
+    setAtBottom(false);
+    target.classList.add("revealed");
+    setTimeout(() => target.classList.remove("revealed"), 1600);
+  }, [jumpToTool, stepOverrides]);
+
+  const openTurn = chat.busy ? [...chat.turns].reverse().find((turn) => turn.ended === undefined) : undefined;
+  const now = useNow(pendingShells.length > 0 || pendingJobs.length > 0);
 
   // True once the saved scroll position (if any) has been applied for this view.
   const restoredScroll = useRef(false);
@@ -381,9 +429,19 @@ export function Conversation({
               <div class="waiting-shell-body">
                 <strong>{t("waitingForShell")}</strong>
                 {pendingShells.map((shell) => (
-                  <code key={shell.id} title={shell.command}>
-                    {shell.command ?? shell.id}
-                  </code>
+                  <div key={shell.id} class="waiting-shell-row">
+                    <code title={shell.command}>{shell.command ?? shell.id}</code>
+                    <span class="waiting-shell-elapsed">{formatDuration(now - shell.started, t)}</span>
+                    <button
+                      type="button"
+                      class="icon-button waiting-shell-open tooltip-host"
+                      data-tooltip={t("showInChat")}
+                      aria-label={t("showInChat")}
+                      onClick={() => revealTool(shell.toolId)}
+                    >
+                      <IconJumpTo />
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -392,11 +450,26 @@ export function Conversation({
             <div class="waiting-shell" role="status" aria-label={t(jobKey(job.kind))}>
               <span class="waiting-shell-spinner" aria-hidden="true" />
               <div class="waiting-shell-body">
-                <strong>{t(jobKey(job.kind))}</strong>
+                <strong>
+                  {t(jobKey(job.kind))}
+                  {job.started > 0 && <span class="waiting-shell-elapsed"> · {formatDuration(now - job.started, t)}</span>}
+                </strong>
                 <code title={job.title ?? job.command ?? job.description}>{job.title || job.command || job.description || job.id}</code>
               </div>
+              {job.childSessionID && (
+                <button
+                  type="button"
+                  class="icon-button waiting-shell-open tooltip-host"
+                  data-tooltip={t("openSubagent")}
+                  aria-label={t("openSubagent")}
+                  onClick={() => openSubagent(job.childSessionID!, job.title || job.description)}
+                >
+                  <IconOpen />
+                </button>
+              )}
             </div>
           ))}
+          {openTurn && <LiveTurnRow stats={openTurn} />}
           {chat.busy && chat.messages.at(-1)?.kind !== "assistant" && (
             <div class="typing" aria-label={t("thinking")}>
               <span />
@@ -427,21 +500,12 @@ import { conversationItems, itemSearchText } from "./conversationModel";
 import { SETUP_ERROR_KINDS } from "./setupErrors";
 import { StepBlock, StepControlContext } from "./stepFold";
 
-function jobKey(kind: string): StringKey {
-  switch (kind) {
-    case "shell":
-      return "jobShell";
-    case "subagent":
-      return "jobSubagent";
-    case "image":
-      return "jobImage";
-    case "video":
-      return "jobVideo";
-    case "codemode":
-      return "jobCodemode";
-    default:
-      return "jobOther";
-  }
+/** The step that renders a tool call, so it can be unfolded before scrolling to the call. */
+function stepKeyForTool(items: ConversationItem[], toolId: string): string | undefined {
+  const holds = (item: ConversationItem): boolean =>
+    (item.kind === "tool" && item.part.id === toolId) || (item.kind === "tools" && item.parts.some((p) => p.id === toolId));
+  for (const item of items) if (item.kind === "step" && item.details.some(holds)) return item.key;
+  return undefined;
 }
 
 import type { ConversationItem } from "./conversationModel";

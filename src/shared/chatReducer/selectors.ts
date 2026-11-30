@@ -9,6 +9,8 @@ export interface PendingShell {
   id: string;
   command?: string;
   started: number;
+  /** The shell tool call that started it, so the waiting card can point back to it. */
+  toolId: string;
 }
 
 /**
@@ -35,7 +37,7 @@ export function selectPendingShells(state: ChatState): PendingShell[] {
       if (typeof id !== "string" || !id || settled.has(id)) continue;
       const input = p.input;
       const command = typeof input?.command === "string" ? input.command : undefined;
-      pending.set(id, { id, command, started: m.created });
+      pending.set(id, { id, command, started: m.created, toolId: p.id });
     }
   }
   return [...pending.values()];

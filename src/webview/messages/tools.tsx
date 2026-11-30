@@ -18,6 +18,7 @@ import { useT } from "../i18n";
 import { IconCheck, IconChevron, IconError, IconOpen, IconTool, IconWarning } from "../icons";
 
 import { useOpenSubagent, useSubagent } from "../subagents";
+import { useNow } from "./turnStats";
 import { post } from "../vscode";
 
 /**
@@ -60,16 +61,6 @@ function toolFilePath(part: ToolPart): string | undefined {
 }
 
 /** Ticks once a second only while a subagent is running, for the elapsed-time label. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [active]);
-  return now;
-}
-
 type T = ReturnType<typeof useT>;
 
 function activityText(activity: SubagentActivity, t: T): string {
@@ -145,6 +136,7 @@ export function ToolGroup({
   return (
     <section
       class={`tool-group${sub ? " subagent" : ""}${needsUser || subWaiting ? " attention" : ""}${filteredOut ? " filtered-out" : ""}`}
+      data-tool-ids={parts.map((p) => p.id).join(" ")}
     >
       <div class="tool-header-row">
         <button
@@ -239,6 +231,7 @@ function SubagentToolCard({
     <section
       class={`tool subagent ${dot}${waiting ? " attention" : ""}${filteredOut ? " filtered-out" : ""}`}
       aria-label={`${t("subagent")}: ${header}`}
+      data-tool-id={part.id}
     >
       <div class="tool-header-row">
         <button
@@ -453,6 +446,7 @@ function GenericToolCard({
     <section
       class={`tool ${part.status}${compact ? " compact" : ""}${needsUser ? " attention" : ""}${filteredOut ? " filtered-out" : ""}`}
       aria-label={`${t("tool")}: ${part.name}${compact && summary ? `: ${summary}` : ""}`}
+      data-tool-id={part.id}
     >
       {compact && inlinePath ? (
         <FileStepHeader
