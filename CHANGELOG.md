@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.5.3 — 2026-11-30
 
 - **User — A richer status bar panel:** the account rows of the `$(account) OpenCode` hover now really
   render as themed rounded rows (VS Code was stripping their styling), with the active account first and
