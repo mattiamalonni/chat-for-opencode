@@ -26,7 +26,7 @@ function setup(initialModels: unknown[]) {
   state.folder = { uri: { toString: () => "file:///w", fsPath: "/w" } } as never;
   const ctx = {
     globalState: { get: vi.fn(() => undefined), update: vi.fn(async () => undefined) },
-    workspaceState: { get: vi.fn(() => undefined) },
+    workspaceState: { get: vi.fn(() => undefined), update: vi.fn(async () => undefined) },
   } as never;
   const catalog = new CatalogService(
     ctx,
@@ -42,6 +42,12 @@ function setup(initialModels: unknown[]) {
     deleteSession: vi.fn(async () => undefined),
     skills: vi.fn(async () => []),
     commands: vi.fn(async () => []),
+    messages: vi.fn(async (): Promise<unknown[]> => []),
+    messagesNewerThan: vi.fn(async (): Promise<unknown[] | undefined> => []),
+    getSession: vi.fn(async (id: string) => ({ id, title: "Chat", time: { created: 1, updated: 1 } })),
+    permissions: vi.fn(async () => []),
+    forms: vi.fn(async () => []),
+    inbox: vi.fn(async () => []),
   };
   const lifecycle = new ChatLifecycle();
   vi.spyOn(lifecycle, "schedule").mockImplementation((_name, fn) => {
@@ -52,14 +58,18 @@ function setup(initialModels: unknown[]) {
     ctx,
     output: { warn: vi.fn(), info: vi.fn() } as never,
     lifecycle,
-    execution: {} as never,
+    execution: { ensureSession: vi.fn(), isLocallyIdle: () => false } as never,
     catalog,
     context: { current: () => [] } as never,
-    subagents: { reset: vi.fn() } as never,
-    permissions: {} as never,
+    subagents: { reset: vi.fn(), track: vi.fn(), discover: vi.fn(async () => undefined) } as never,
+    permissions: { filterPending: async (_client: unknown, _sid: string, pending: unknown[]) => pending } as never,
     attention: new BoundedSet<string>(10),
     permissionActions: { post: vi.fn() } as never,
-    refreshActions: {} as never,
+    refreshActions: {
+      publishInbox: vi.fn(),
+      refreshChanges: vi.fn(async () => []),
+      refreshInbox: vi.fn(async () => undefined),
+    } as never,
     getClient: () => client as never,
     isVisible: () => true,
     abortConnectionRequests: vi.fn(),
@@ -72,6 +82,7 @@ function setup(initialModels: unknown[]) {
   };
   return {
     service: new ChatSessionService(deps),
+    output: deps.output as unknown as { warn: ReturnType<typeof vi.fn> },
     client,
     catalog,
     state,
@@ -121,5 +132,57 @@ describe("ChatSessionService catalog readiness", () => {
     await t.service.loadAll();
     expect(t.statuses.at(-1)?.error?.kind).toBe("requestFailed");
     expect(t.scheduled).toHaveLength(1);
+  });
+});
+
+describe("ChatSessionService history failures", () => {
+  const MESSAGE = { id: "msg_2", sessionID: "s1", type: "user", text: "hi", time: { created: 2 } };
+  const sessions = (posted: HostMessage[]) => posted.filter((m) => m.type === "session");
+
+  it("keeps the open conversation when its history cannot be read", async () => {
+    const t = setup([MODEL]);
+    t.state.sessionId = "s1";
+    t.state.lastKnownMessage = { sessionId: "s1", id: "msg_1" };
+    t.client.messages.mockRejectedValueOnce(new Error("timeout"));
+    await t.service.loadSession({ id: "s1", title: "Chat", time: { created: 1, updated: 1 } } as never);
+    expect(sessions(t.posted)).toHaveLength(0);
+    // The live poll can still find the overlap from the same mark.
+    expect(t.state.lastKnownMessage).toEqual({ sessionId: "s1", id: "msg_1" });
+    t.service.stopLivePoll();
+  });
+
+  it("still opens a session that is not shown yet, even with an empty history", async () => {
+    const t = setup([MODEL]);
+    t.client.messages.mockRejectedValueOnce(new Error("timeout"));
+    await t.service.loadSession({ id: "s2", title: "New", time: { created: 1, updated: 1 } } as never, undefined, undefined, true);
+    expect(sessions(t.posted)).toHaveLength(1);
+    expect(t.state.sessionId).toBe("s2");
+    t.service.stopLivePoll();
+  });
+
+  it("does not rebuild the session when the live poll request fails", async () => {
+    const t = setup([MODEL]);
+    t.state.sessionId = "s1";
+    t.state.status = "connected";
+    t.state.lastKnownMessage = { sessionId: "s1", id: "msg_1" };
+    t.client.messagesNewerThan.mockRejectedValueOnce(new Error("ECONNRESET"));
+    await t.service.pollNow();
+    expect(t.client.messages).not.toHaveBeenCalled();
+    expect(sessions(t.posted)).toHaveLength(0);
+    expect(t.output.warn).toHaveBeenCalledWith(expect.stringContaining("live poll failed"));
+  });
+
+  it("falls back to a full load when the poll finds no overlap", async () => {
+    const t = setup([MODEL]);
+    t.state.sessionId = "s1";
+    t.state.status = "connected";
+    t.state.lastKnownMessage = { sessionId: "s1", id: "msg_1" };
+    t.client.messagesNewerThan.mockResolvedValueOnce(undefined);
+    t.client.messages.mockResolvedValueOnce([MESSAGE]);
+    await t.service.pollNow();
+    expect(t.client.messages).toHaveBeenCalledTimes(1);
+    expect(sessions(t.posted)).toHaveLength(1);
+    expect(t.state.lastKnownMessage).toEqual({ sessionId: "s1", id: "msg_2" });
+    t.service.stopLivePoll();
   });
 });

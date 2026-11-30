@@ -45,7 +45,10 @@ export function normalizePathKey(file: string, platform: NodeJS.Platform = proce
 export function isWithinDirectory(file: string, dir: string): boolean {
   const root = normalizePathKey(dir);
   const target = normalizePathKey(file);
-  return target === root || target.startsWith(root + path.sep);
+  // A filesystem root (`/`, `C:\`) already ends with the separator; appending another one would
+  // make nothing fit inside it.
+  const prefix = root.endsWith(path.sep) ? root : root + path.sep;
+  return target === root || target.startsWith(prefix);
 }
 
 /**

@@ -272,6 +272,8 @@ export const STRINGS = {
   connectNewLabel: "Account label",
   connectConfirmDelete: "Remove this saved account from OpenCode?",
   connectSuccess: "Provider connected. The chat model list has been refreshed.",
+  connectRefreshFailed:
+    "Your account was saved, but the chat model list could not be refreshed. Reconnect the chat to load the new models.",
   connectUnavailable: "OpenCode is not available. Start or trust a workspace first.",
   // actions
   "action.reconnect": "Reconnect",

@@ -290,7 +290,9 @@ export class ChatSessionService {
       const stale = () => !this.d.lifecycle.generations.load.is(generation) || sid !== this.d.state.sessionId;
       // The tail itself is authoritative. `time.updated` is not a reliable gate: it can stay equal
       // on a coarse clock, or move for changes we do not render, which hides real messages.
-      const newer = await client.messagesNewerThan(sid, head.id).catch(() => undefined);
+      // A failed request throws into the catch below and the next tick retries. Mapping it to
+      // `undefined` read as "no overlap" and rebuilt the whole session on every tick.
+      const newer = await client.messagesNewerThan(sid, head.id);
       if (stale()) return;
       if (newer === undefined) {
         // `messagesNewerThan` looks at the newest page only. A burst of >200 messages from another
@@ -369,11 +371,13 @@ export class ChatSessionService {
     const client = this.d.getClient();
     if (!client || !this.d.state.folder) return;
     const signal = this.d.state.connectionAbort?.signal;
+    let historyFailed = false;
     const [rawMessages, rawPermissions, rawForms, rawInbox] = await Promise.all([
       // The other fetches degrade to empty lists; history must too. `send()` awaits loadSession
       // before posting, so a transient history error must not silently swallow the user's prompt.
       client.messages(rawInfo.id, 2000, signal).catch((err) => {
         this.d.output.warn(`[chat] could not load session history: ${String(err)}`);
+        historyFailed = true;
         return [];
       }),
       client.permissions(rawInfo.id, signal).catch(() => []),
@@ -383,6 +387,11 @@ export class ChatSessionService {
     // A newer prompt may have started while history was loading; its events are fresher. An aborted
     // connection degraded every fetch to an empty list, which must not replace the transcript.
     if (stale?.() || signal?.aborted) return;
+    // Reloading the session that is already open (resync, live poll, manual sync): an empty list from
+    // a failed history read is not the real transcript. Publishing it wiped the conversation and
+    // dropped `lastKnownMessage`, which also stopped the live poll for good. Keep what is shown; the
+    // next poll or resync retries from the same mark.
+    if (historyFailed && this.d.state.sessionId === rawInfo.id) return;
     this.d.observeContract({ messages: rawMessages, inbox: rawInbox });
     const info = normalizeSessionInfo(rawInfo) ?? rawInfo;
     const messages = normalizeList(rawMessages, normalizeSessionMessage);

@@ -41,6 +41,11 @@ describe("tempAttachments", () => {
     expect(isWithinDirectory(`${root}-other/shot.png`, root)).toBe(false);
   });
 
+  it("treats a filesystem root as containing every path", () => {
+    expect(isWithinDirectory("/etc/hosts", "/")).toBe(true);
+    expect(isWithinDirectory("/", "/")).toBe(true);
+  });
+
   it("evicts the oldest entries before a new one is added, only when the cap is full", () => {
     const files = new Set(["a.png", "b.png", "c.png"]);
     const evicted: string[] = [];

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { localPathFromUri, mustInline, resolveAttachment, sliceLines } from "../../src/chat/attachments";
+import { inlineMime, localPathFromUri, looksLikeText, mustInline, resolveAttachment, sliceLines } from "../../src/chat/attachments";
 
 const mimeFor = (name: string): string => (name.endsWith(".txt") ? "text/plain" : "application/octet-stream");
 
@@ -64,5 +64,29 @@ describe("resolveAttachment", () => {
     await writeFile(file, "x".repeat(64));
     const result = await resolveAttachment({ uri: pathToFileURL(file).toString(), name: "big.txt" }, true, mimeFor, 32);
     expect(result).toEqual({ status: "tooLarge", name: "big.txt" });
+  });
+
+  it("sends a source file with an unknown extension as text, not as a binary", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "oc-attachments-"));
+    const file = path.join(dir, "app.ts");
+    await writeFile(file, "export const café = 1;\n");
+    const result = await resolveAttachment({ uri: pathToFileURL(file).toString(), name: "app.ts" }, true, mimeFor);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.attachment.uri.startsWith("data:text/plain;base64,")).toBe(true);
+  });
+});
+
+describe("inline MIME type", () => {
+  it("keeps a known type and a binary payload as they are", () => {
+    expect(inlineMime("image/png", Buffer.from("text"))).toBe("image/png");
+    expect(inlineMime("application/octet-stream", Buffer.from([0x89, 0x50, 0x00, 0x47]))).toBe("application/octet-stream");
+    expect(inlineMime("application/octet-stream", Buffer.from([0xff, 0xfe, 0x41]))).toBe("application/octet-stream");
+  });
+
+  it("recognises UTF-8 text without NUL bytes", () => {
+    expect(looksLikeText(Buffer.from("fn main() {}\n"))).toBe(true);
+    expect(looksLikeText(Buffer.from("a\u0000b"))).toBe(false);
+    expect(inlineMime("application/octet-stream", Buffer.from(""))).toBe("text/plain");
   });
 });

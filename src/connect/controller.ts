@@ -146,8 +146,27 @@ export class ConnectController implements vscode.Disposable {
     await this.load();
   }
 
-  private async changed(): Promise<void> {
-    await this.d.onChanged();
+  /**
+   * Refreshes the panel and the chat after a credential was saved, switched or removed. The change
+   * itself already succeeded, so a failed refresh is reported as such and never as a failed sign-in
+   * (or, after an OAuth poll, swallowed with no message at all).
+   */
+  private async afterChange(announce: boolean): Promise<void> {
+    try {
+      await this.load();
+    } catch (err) {
+      if (!this.signal.aborted) this.error(err);
+    }
+    let refreshed = true;
+    try {
+      await this.d.onChanged();
+    } catch (err) {
+      refreshed = false;
+      this.d.output.warn(`[connect] could not refresh the chat after a credential change: ${describeServerError(err)}`);
+    }
+    if (this.signal.aborted) return;
+    if (!refreshed) this.post({ type: "notice", kind: "error", message: this.localStrings().connectRefreshFailed });
+    else if (announce) this.post({ type: "notice", kind: "success", message: this.localStrings().connectSuccess });
   }
 
   private beginAttempt(attempt: ConnectAttemptView): void {
@@ -187,9 +206,7 @@ export class ConnectController implements vscode.Disposable {
       if (status.status === "complete") {
         this.clearAttempt();
         this.post({ type: "attemptClosed" });
-        await this.load();
-        await this.changed();
-        this.post({ type: "notice", kind: "success", message: this.localStrings().connectSuccess });
+        await this.afterChange(true);
         return;
       }
       if (status.status === "failed") {
@@ -265,18 +282,14 @@ export class ConnectController implements vscode.Disposable {
         await this.withBusy(async () => {
           const client = await this.client();
           await client.connectKey(msg.integrationID, msg.key, msg.answer, msg.label, this.directory, this.signal);
-          await this.load();
-          await this.changed();
-          this.post({ type: "notice", kind: "success", message: this.localStrings().connectSuccess });
+          await this.afterChange(true);
         });
         return;
       case "connectExternal":
         await this.withBusy(async () => {
           const client = await this.client();
           await client.connectExternal(msg.integrationID, msg.methodID, msg.answer, msg.label, this.directory, this.signal);
-          await this.load();
-          await this.changed();
-          this.post({ type: "notice", kind: "success", message: this.localStrings().connectSuccess });
+          await this.afterChange(true);
         });
         return;
       case "startOAuth":
@@ -344,8 +357,7 @@ export class ConnectController implements vscode.Disposable {
         await this.withBusy(async () => {
           const client = await this.client();
           await client.activateCredential(msg.id, this.signal);
-          await this.load();
-          await this.changed();
+          await this.afterChange(false);
         });
         return;
       case "renameCredential":
@@ -364,8 +376,7 @@ export class ConnectController implements vscode.Disposable {
         await this.withBusy(async () => {
           const client = await this.client();
           await client.deleteCredential(msg.id, this.signal);
-          await this.load();
-          await this.changed();
+          await this.afterChange(false);
         });
         return;
       }

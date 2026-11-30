@@ -64,6 +64,28 @@ export function sliceLines(bytes: Buffer, uri: string): Buffer {
   return Buffer.from(lines.slice((start ?? 1) - 1, end).join("\n"));
 }
 
+const GENERIC_MIME = "application/octet-stream";
+
+/** True for bytes that are valid UTF-8 text without NUL characters (which mark binary files). */
+export function looksLikeText(bytes: Buffer): boolean {
+  if (bytes.includes(0)) return false;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The extension table only names a few formats, so source files (`.ts`, `.py`, `.go`, …) came out as
+ * `application/octet-stream` and reached the model as an opaque binary. Content that is really text
+ * is sent as `text/plain` instead.
+ */
+export function inlineMime(mime: string, bytes: Buffer): string {
+  return mime === GENERIC_MIME && looksLikeText(bytes) ? "text/plain" : mime;
+}
+
 /** Resolves one staged attachment/context item into the shape the prompt API expects. */
 export async function resolveAttachment(
   item: AttachmentLike,
@@ -83,7 +105,7 @@ export async function resolveAttachment(
     const info = await stat(filePath);
     if (info.size > maxBytes) return { status: "tooLarge", name };
     const bytes = sliceLines(await readFile(filePath), item.uri);
-    return { status: "ok", attachment: { uri: `data:${mimeFor(name)};base64,${bytes.toString("base64")}`, name } };
+    return { status: "ok", attachment: { uri: `data:${inlineMime(mimeFor(name), bytes)};base64,${bytes.toString("base64")}`, name } };
   } catch (err) {
     return { status: "unreadable", name, detail: err instanceof Error ? err.message : String(err) };
   }

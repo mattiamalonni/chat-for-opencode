@@ -602,10 +602,12 @@ export class ChatController implements vscode.Disposable {
   async refreshCatalog(): Promise<void> {
     const client = this.client;
     if (!client) return;
+    // A failed model read used to publish an empty list, so the chat lost every model right after a
+    // successful sign-in. Let it fail instead: the current list stays and the Connect panel says so.
     const [models, defaultModel, agents] = await Promise.all([
-      client.models().catch(() => []),
+      client.models(),
       client.defaultModel().catch(() => null),
-      client.agents().catch(() => []),
+      client.agents().catch(() => this.catalog.agents),
     ]);
     this.catalog.setModelsAndAgents(models, defaultModel, agents);
     this.catalog.publish();

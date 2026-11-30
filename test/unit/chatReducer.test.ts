@@ -1307,6 +1307,26 @@ describe("incremental resync", () => {
     expect(failed()).toHaveLength(1);
   });
 
+  it("places failure, interruption and compaction notices by their event time", () => {
+    for (const [type, code] of [
+      ["session.execution.failed", "failed"],
+      ["session.execution.interrupted", "interrupted"],
+      ["session.compaction.ended", "compaction"],
+      ["session.compaction.failed", "compactionFailed"],
+    ] as const) {
+      let state = chatReducer(open("s"), {
+        type: "event",
+        event: { id: "later", type: "session.synthetic", created: 2000, data: { sessionID: "s", text: "later note" } },
+      });
+      state = chatReducer(state, {
+        type: "event",
+        event: { id: "earlier", type, created: 1000, data: { sessionID: "s", error: { type: "unknown", message: "boom" } } },
+      });
+      expect(state.messages.map((m) => m.id)).toEqual(["earlier", "later"]);
+      expect(state.messages[0]).toMatchObject({ kind: "notice", code });
+    }
+  });
+
   it("ignores an empty delta and a delta for another session", () => {
     const state = open("s", [user("u1", 1, "first")]);
     expect(chatReducer(state, { type: "append", delta: { sessionId: "s", messages: [] } })).toBe(state);

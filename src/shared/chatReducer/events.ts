@@ -386,7 +386,7 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
         retry: undefined,
         lastError: error,
         turns: endTurn(state, created),
-        messages: [...s.messages, notice(event.id ?? `err-${created}`, created, "error", "failed", error.message)],
+        messages: insertSorted(s.messages, notice(event.id ?? `err-${created}`, created, "error", "failed", error.message)),
       };
     }
     case "session.execution.interrupted": {
@@ -396,7 +396,7 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
         busy: false,
         retry: undefined,
         turns: endTurn(state, created),
-        messages: [...s.messages, notice(event.id ?? `int-${created}`, created, "warning", "interrupted", str(d, "reason"))],
+        messages: insertSorted(s.messages, notice(event.id ?? `int-${created}`, created, "warning", "interrupted", str(d, "reason"))),
       };
     }
     case "session.usage.updated": {
@@ -430,20 +430,20 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       const error = (d.error as StructuredError | undefined)?.message ?? "";
       return {
         ...state,
-        messages: [
-          ...state.messages.filter((m) => !(m.kind === "notice" && m.code === "compacting")),
+        messages: insertSorted(
+          state.messages.filter((m) => !(m.kind === "notice" && m.code === "compacting")),
           notice(event.id ?? `cmpfail-${created}`, created, "error", "compactionFailed", error),
-        ],
+        ),
       };
     }
     case "session.compaction.ended":
       return {
         ...state,
         contextTokens: undefined,
-        messages: [
-          ...state.messages.filter((m) => !(m.kind === "notice" && m.code === "compacting")),
+        messages: insertSorted(
+          state.messages.filter((m) => !(m.kind === "notice" && m.code === "compacting")),
           notice(event.id ?? `cmp-${created}`, created, "info", "compaction", ""),
-        ],
+        ),
       };
     case "session.shell.started": {
       const shell = (d.shell as { id?: unknown; command?: unknown } | undefined) ?? {};

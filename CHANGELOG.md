@@ -12,6 +12,25 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   the accounts load, and each hint carries its fix: **Sign in** when no account is connected, **Logs**
   when they could not be read, **Manage workspace trust** in an untrusted workspace. The trust hint
   clears as soon as trust is granted.
+- **User — Status bar accounts stay accurate:** the hover no longer keeps the accounts of a stopped,
+  failed or replaced server (it shows a spinner while the new one starts), an older account read that
+  finishes late can no longer overwrite a newer one, and a failed read from the **OpenCode login**
+  command shows the "could not load" hint with its **Logs** link instead of "No connected account".
+- **User — Notices in time order:** failure, interruption and compaction notices are placed by the
+  time of their event instead of always at the bottom of the conversation.
+- **User — A failed history read no longer empties the chat:** when reloading the open conversation
+  (after a reconnect, a live poll or a manual sync) cannot read its messages, the conversation stays
+  as it was and live updates from other clients keep arriving. A failed live-poll request is retried on
+  the next tick instead of rebuilding the whole session.
+- **User — Source files sent as text to an external server:** files outside the workspace that are
+  inlined for an `opencode.endpoint` server, such as `.ts`, `.py` or `.go`, are sent as `text/plain`
+  when their content is text, instead of as an opaque binary.
+- **User — Models kept after a sign-in hiccup:** if the model list cannot be re-read after you connect,
+  switch or remove an account, the chat keeps its current models instead of showing none, and the
+  Connect panel says the account was saved but the list could not be refreshed (a completed OAuth
+  sign-in used to end with no message at all in that case).
+- **User — Workspace at a filesystem root:** with `/` or a drive root opened as the folder, files from
+  the chat are no longer all treated as outside the workspace.
 
 ## 0.5.2 — 2026-11-27
 
