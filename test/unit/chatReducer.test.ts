@@ -886,7 +886,21 @@ describe("a prompt queued while a turn is running", () => {
     });
     expect(delivered.messages.filter((m) => m.kind === "user")).toHaveLength(2);
     expect(delivered.queuedMessages?.u2).toBeUndefined();
-    expect(delivered.turns).toHaveLength(1);
+    // A queued prompt only runs after the previous one: its delivery closes that turn and opens its
+    // own, even when no terminal event came first.
+    expect(delivered.turns.map((t) => [t.id, t.started, t.ended])).toEqual([
+      ["u1", 1000, 1500],
+      ["u2", 1500, undefined],
+    ]);
+    expect(delivered.queuedTurnIds).toEqual([]);
+    // The prompt sits where it was delivered, after the previous turn's steps.
+    expect(delivered.messages.find((m) => m.id === "u2")?.created).toBe(1500);
+    // A following `execution.started` must not open a second turn for the same prompt.
+    const afterStart = chatReducer(delivered, {
+      type: "event",
+      event: { type: "session.execution.started", created: 1600, data: { sessionID: S1 } },
+    });
+    expect(afterStart.turns.map((t) => t.id)).toEqual(["u1", "u2"]);
 
     const started = chatReducer(state, {
       type: "event",
@@ -897,6 +911,68 @@ describe("a prompt queued while a turn is running", () => {
     expect(started.turns).toHaveLength(2);
     expect(started.turns[0]).toMatchObject({ id: "u1", ended: 2000 });
     expect(started.turns[1]).toMatchObject({ id: "u2", started: 2000 });
+  });
+
+  it("shows the previous turn's summary before a queued prompt, whatever order the server uses", () => {
+    const step = (id: string, t: number): ServerEvent[] => [
+      { type: "session.step.started", created: t, data: { sessionID: S1, assistantMessageID: id, agent: "build" } },
+      { type: "session.text.ended", created: t + 5, data: { sessionID: S1, assistantMessageID: id, ordinal: 0, text: id } },
+      { type: "session.step.ended", created: t + 10, data: { sessionID: S1, assistantMessageID: id, finish: "stop", tokens } },
+    ];
+    // Queued while the first turn still has a step to go.
+    const head: ServerEvent[] = [
+      {
+        type: "session.inbox.enqueued",
+        created: 1250,
+        data: { sessionID: S1, inboxID: "u2", item: { type: "user", payload: { text: "next" }, delivery: "queue" } },
+      },
+      ...step("m2", 1300),
+    ];
+    const delivered: ServerEvent = { type: "session.inbox.delivered", created: 1410, data: { sessionID: S1, inboxID: "u2" } };
+    const orders: Record<string, ServerEvent[]> = {
+      "terminal event first": [
+        { type: "session.execution.succeeded", created: 1400, data: { sessionID: S1 } },
+        delivered,
+        { type: "session.execution.started", created: 1420, data: { sessionID: S1 } },
+      ],
+      "no terminal event": [delivered],
+    };
+    for (const [name, middle] of Object.entries(orders)) {
+      const state = chatReducer(running(), { type: "events", events: [...head, ...middle, ...step("m3", 1500)] });
+      // The prompt follows every step of the previous turn instead of splitting it...
+      expect(
+        state.messages.map((m) => m.id),
+        name,
+      ).toEqual(["u1", "m1", "m2", "u2", "m3"]);
+      // ...and that turn is closed (so its summary shows) before the queued one starts.
+      const [first, second] = state.turns;
+      expect(first, name).toMatchObject({ id: "u1", steps: 2 });
+      expect(first.ended, name).toBeLessThanOrEqual(second.started);
+      expect(second, name).toMatchObject({ id: "u2", steps: 1 });
+      expect(state.turns, name).toHaveLength(2);
+    }
+  });
+
+  it("closes the previous turn when a queued prompt starts in the same execution (real server stream)", () => {
+    // OpenCode 2.4.1, captured live: the queued prompt is delivered right after the previous turn's
+    // last `step.ended`, with no terminal event in between, and one `execution.succeeded` at the end.
+    const events = fixture("real-sse-queued.jsonl");
+    const created = events.find((e) => e.type === "session.created");
+    const sessionId = (created!.data as { sessionID: string }).sessionID;
+    const queued = events.find(
+      (e) => e.type === "session.inbox.enqueued" && (e.data as { item: { delivery?: string } }).item.delivery === "queue",
+    );
+    const queuedId = (queued!.data as { inboxID: string }).inboxID;
+    const state = chatReducer(open(sessionId), { type: "events", events });
+    expect(state.busy).toBe(false);
+    expect(state.turns).toHaveLength(2);
+    const [first, second] = state.turns;
+    expect(first.steps).toBe(2);
+    expect(second).toMatchObject({ id: queuedId, steps: 1 });
+    expect(first.ended).toBeLessThanOrEqual(second.started);
+    expect(second.ended).toBeDefined();
+    // The queued prompt follows both steps of the first turn, as in the stored history.
+    expect(state.messages.map((m) => m.kind)).toEqual(["user", "assistant", "assistant", "user", "assistant"]);
   });
 
   it("reconciles queued prompts with the authoritative inbox list after a resync", () => {

@@ -131,6 +131,26 @@ form.replied / form.cancelled {id, sessionID}
 
 `ordinal` counters are **per kind** (text 0 and reasoning 0 can coexist in one message).
 
+### Queued prompt (verified 2.4.1)
+
+A prompt sent with `delivery: "queue"` while a turn runs is accepted at once and delivered only when
+that turn's last step ends. Both turns run in **one execution**: there is no terminal event between
+them, only one `execution.succeeded` at the very end.
+
+```
+session.inbox.enqueued     {inboxID: <u2>, item:{type:"user", delivery:"queue", …}}   <- while turn 1 runs
+… turn 1 steps …
+session.step.ended         {…, finish:"stop"}                                          <- turn 1's last step
+session.inbox.delivered    {inboxID: <u2>}                                             <- turn 2 starts here
+session.step.started …     (turn 2)
+session.execution.succeeded
+```
+
+In the stored history the queued user message's `time.created` is the **delivery** time, not the
+enqueue time, and there is no `idle` entry between the two turns. The webview therefore closes the
+previous turn on `inbox.delivered` of a queued item and places the prompt at that time. Fixture:
+`test/fixtures/real-sse-queued.jsonl`.
+
 ### Subagents (verified 2.2.7)
 
 A primary agent launches a subagent with the `subagent` tool. The whole exchange is visible on the

@@ -40,12 +40,18 @@ function insertSorted(list: UiMessage[], msg: UiMessage): UiMessage[] {
 }
 
 /** Move a queued prompt into the conversation once the server actually delivers it. */
-function deliverQueued(state: ChatState, id: string): ChatState {
+/**
+ * Moves a queued prompt into the conversation. It is placed where it was delivered, not where it
+ * was accepted: a prompt queued while the previous turn was still working would otherwise land
+ * between that turn's steps and split it in two.
+ */
+function deliverQueued(state: ChatState, id: string, at?: number): ChatState {
   const pending = state.queuedMessages?.[id];
   if (!pending) return state;
   const queuedMessages = { ...state.queuedMessages };
   delete queuedMessages[id];
-  return { ...state, messages: insertSorted(state.messages, pending), queuedMessages };
+  const message = at !== undefined && at > pending.created ? { ...pending, created: at } : pending;
+  return { ...state, messages: insertSorted(state.messages, message), queuedMessages };
 }
 
 function updatePart(m: UiAssistantMessage, key: string, update: (p: UiPart | undefined) => UiPart): UiAssistantMessage {
@@ -150,7 +156,18 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
     }
     case "session.inbox.delivered": {
       // The inbox item has now been handed to the agent: the prompt belongs in the conversation.
-      return deliverQueued(state, str(d, "inboxID"));
+      const id = str(d, "inboxID");
+      const delivered = deliverQueued(state, id, created);
+      if (!(state.queuedTurnIds ?? []).includes(id)) return delivered;
+      // A queued prompt only runs once the previous turn is done, so its delivery settles that turn
+      // and opens the new one. The server can move on to the queued prompt without a terminal event
+      // for the previous turn; waiting for `execution.started` left that turn open, without its
+      // closing summary, and counted the new turn's steps into it.
+      return {
+        ...delivered,
+        queuedTurnIds: (state.queuedTurnIds ?? []).filter((queued) => queued !== id),
+        turns: [...closeOpenTurns(delivered.turns, created), { id, started: created }],
+      };
     }
     case "session.inbox.cancelled": {
       const id = str(d, "inboxID");
@@ -183,7 +200,7 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
         // here too, in case its `inbox.delivered` event was missed on a reconnect. Consume one id per
         // start: with a single id, the second prompt of a batch got a synthetic turn id and created
         // a duplicate turn on the next resync.
-        const started = deliverQueued(state, nextId);
+        const started = deliverQueued(state, nextId, created);
         const turns = [...closeOpenTurns(started.turns, created), { id: nextId, started: created }];
         return { ...started, busy: true, lastError: undefined, retry: undefined, queuedTurnIds: remaining, turns };
       }
