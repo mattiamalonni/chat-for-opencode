@@ -125,15 +125,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **Internal — Lifecycle and packaging:** the embedded host is closed when a stop races its startup or
   its first request fails; webview HTML comes from one helper; `npm run verify:vsix` gates every package.
 
-## 0.4.4 — 2026-11-26
-
-- **User — Pending responses settle on idle:** a server `session.status: idle` now closes the streaming
-  card and its turn even when no `session.execution.*` terminal event follows (for example after a
-  dropped SSE event). The three-dot indicator no longer pulses forever and the copy button is enabled.
-
 ## Older releases
 
-Releases before 0.4.4 are documented in [GitHub Releases](https://github.com/mattiamalonni/chat-for-opencode/releases).
+Releases before 0.5.0 are documented in [GitHub Releases](https://github.com/mattiamalonni/chat-for-opencode/releases).
 At tag time each release's notes were generated from this file, so no history was lost when the
 older sections were retired. The release workflow still needs the `## X.Y.Z — date` section of the
 version being published; see [docs/RELEASING.md](docs/RELEASING.md).
