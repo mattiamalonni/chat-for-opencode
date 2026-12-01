@@ -13,6 +13,14 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Todo list setting:** `opencode.todoList` enables OpenCode's experimental `todowrite` tool in
   the embedded host, so the agent's todo list shows in the chat without editing your OpenCode config.
   Changing it offers a window reload.
+- **User — Archive sessions:** each row in the session list can be archived instead of deleted, and the
+  list header opens the archive, where sessions can be opened, restored or deleted.
+- **User — Implement this plan:** after a turn of the _Plan_ agent, a card offers to switch to _Build_
+  and carry the plan out in one click.
+- **User — Mermaid diagrams:** `mermaid` code blocks in replies are drawn as diagrams, with **Source**
+  to see the code. The diagram library is a separate bundle loaded only when a reply needs it.
+- **User — Usage panel:** the context meter opens a panel with the session's cost and token totals, the
+  cost of the sessions in the list, and OpenCode Go allowance and Console budgets when signed in.
 
 ## 0.5.4 — 2026-11-30
 

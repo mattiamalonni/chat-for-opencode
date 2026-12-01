@@ -6,6 +6,7 @@
 !dist/sdk.mjs
 !dist/webview.js
 !dist/webview.css
+!dist/mermaid.js
 !dist/connect.js
 !dist/connect.css
 !media/**

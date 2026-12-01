@@ -8,7 +8,11 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Streaming Markdown** with syntax highlighting and copy buttons on code blocks. While a reply
   streams only its current step is expanded; when the turn ends all its folds close, leaving the
   answer visible. **Expand all steps in this turn** and each **Step N** header reopen them; choices
-  are keyed per turn and never leak into another reply.
+  are keyed per turn and never leak into another reply. A `mermaid` code block is drawn as a diagram
+  (as an image, so it runs no script); **Source** in its header shows the code again, and a block that
+  does not parse stays as code. The diagram library is loaded only for the first reply that needs it.
+- **Plan hand-off**: when a turn answered by the _Plan_ agent ends cleanly, a card under it offers
+  **Implement this plan**, which switches the session to _Build_ and asks it to carry the plan out.
 - **Collapsible reasoning** ("Thoughts") and **tool cards** that work with any tool name (input,
   output, errors). A **Todo list** appears when the agent uses OpenCode's `todowrite` tool; turn on `opencode.todoList`
   to enable that tool in the embedded host.
@@ -55,6 +59,11 @@ settings, see [REFERENCE.md](REFERENCE.md).
   composer toolbar or the command palette. `/compact [prompt]` does the same from the composer and
   sends the optional prompt in the same conversation right away (with attachments and context);
   like the toolbar action, it is only available once the session is idle.
+- **Usage panel**: clicking the context meter (or the session cost) in the composer opens a panel with
+  the context window, the open session's cost and token totals (input, output, reasoning, cache), the
+  summed cost of the sessions loaded in the session list, and — when the folder is signed in to
+  OpenCode Console — the OpenCode Go allowance (rolling, weekly, monthly) and workspace budgets, each
+  with its reset time and a link to the Console usage page.
 - **Session timeline**: `Cmd/Ctrl+G` opens a searchable list of the current session's turns,
   newest first, with the prompt text, time, step count, tokens and changed-line count. Selecting a
   turn scrolls to its prompt, highlights it and puts the focus back in the composer; `Esc` closes the
@@ -67,7 +76,9 @@ settings, see [REFERENCE.md](REFERENCE.md).
   walk the sessions, `Enter` selects one and puts focus back in the composer. A dot marks the state of
   each row: green _Running_ for a turn in progress, amber _Needs your input_ for a pending approval or
   question, amber _Waiting for background command_ for an idle turn with a shell still running, and
-  red _Failed_ / _Interrupted_ when the last turn ended badly. These states come from the session
+  red _Failed_ / _Interrupted_ when the last turn ended badly. **Archive** on a row moves a session out
+  of the list without deleting it; the archive button in the list header shows archived sessions,
+  which can be opened, restored or deleted. These states come from the session
   history (except the pending request, which only exists in the server's live state), and the red one
   clears when you send the next prompt. Clear **error states** with the action buttons
   (OpenCode missing, no provider, connection lost, interrupted response…).

@@ -8,7 +8,7 @@
  */
 import type * as vscode from "vscode";
 import type { FileDiff, ModelRef, SessionInfo } from "../shared/api";
-import type { ActionId, Attachment, ContextItem, DroppedFile, HostMessage, WebviewMessage } from "../shared/protocol";
+import type { ActionId, ArchivedSession, Attachment, ContextItem, DroppedFile, HostMessage, WebviewMessage } from "../shared/protocol";
 import type { OpenCodeClient } from "../client/http";
 import type { ExecutionStateService } from "./executionState";
 import type { Generation } from "./generation";
@@ -16,6 +16,10 @@ import type { FileIconsResponse } from "./fileIconTheme";
 import { compatibilityKey } from "../shared/compatibility";
 import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./storageKeys";
 import { deleteDrafts } from "./services/draftActions";
+
+/** OpenCode's built-in agent that edits files; `plan` hands its work over to it. */
+const BUILD_AGENT = "build";
+export const IMPLEMENT_PLAN_PROMPT = "Implement the plan above.";
 
 export interface CommandHandlerHooks {
   getClient(): OpenCodeClient | undefined;
@@ -61,7 +65,11 @@ export interface CommandHandlerHooks {
     selectModel(model: ModelRef): void;
     selectAgent(agent: string): void;
   };
-  sessionList: { forget(ids: Iterable<string>): void; rename(id: string, title: string): boolean };
+  sessionList: {
+    forget(ids: Iterable<string>): void;
+    rename(id: string, title: string): boolean;
+    archived(): Promise<ArchivedSession[]>;
+  };
   subagents: { snapshot(id: string): Promise<void> };
   execution: ExecutionStateService;
   generation: Generation;
@@ -168,6 +176,24 @@ export class ChatCommandHandler {
           h.post({ type: "event", event: { type: "session.renamed", data: { sessionID: msg.id, title } } });
         return;
       }
+      case "archiveSession": {
+        if (!h.getClient()) return;
+        await h.getClient()!.archiveSession(msg.id, msg.archived);
+        if (msg.archived) {
+          // Leave the main list at once; an archived open session is replaced like a deleted one.
+          h.sessionList.forget([msg.id]);
+          if (msg.id === h.getSessionId()) await h.newSession();
+          else await h.refreshSessions();
+        } else {
+          await h.refreshSessions();
+        }
+        h.post({ type: "archivedSessions", items: await h.sessionList.archived() });
+        return;
+      }
+      case "listArchivedSessions":
+        if (!h.getClient()) return;
+        h.post({ type: "archivedSessions", items: await h.sessionList.archived() });
+        return;
       case "refreshSessions":
         return h.refreshSessions();
       case "loadMoreSessions":
@@ -192,6 +218,25 @@ export class ChatCommandHandler {
         } catch (err) {
           if (previous) h.catalog.selectAgent(previous);
           throw err;
+        }
+        return;
+      }
+      case "implementPlan": {
+        const sid = h.getSessionId();
+        if (!h.getClient() || !sid) return;
+        // The prompt goes to the model, so it stays in English like OpenCode's own instructions.
+        await h.getClient()!.switchAgent(sid, BUILD_AGENT);
+        h.catalog.selectAgent(BUILD_AGENT);
+        await h.send(IMPLEMENT_PLAN_PROMPT, [], []);
+        return;
+      }
+      case "usageLimits": {
+        if (!h.getClient()) return;
+        try {
+          h.post({ type: "usageLimits", data: await h.getClient()!.usageLimits() });
+        } catch (err) {
+          h.log(`[usage] limits unavailable: ${String(err)}`);
+          h.post({ type: "usageLimits", data: null, error: true });
         }
         return;
       }

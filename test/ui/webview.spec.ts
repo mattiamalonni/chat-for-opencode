@@ -701,6 +701,72 @@ test("a finished turn folds its intermediate steps and can expand them", async (
   await expect(blocks.nth(1).locator(".step-fold-body")).toContainText("final thought");
 });
 
+test("a mermaid code block renders as a diagram image, with its source one click away", async ({ page }) => {
+  await boot(page);
+  const text =
+    "Flow:\n\n```mermaid\ngraph TD\n  A[Start] --> B{Ready?}\n  B -->|yes| C[Ship]\n```\n\nAnd a broken one:\n\n```mermaid\ngraph TD\n  A -->\n```";
+  const messages: SessionMessage[] = [
+    { id: "u1", type: "user", text: "draw it", time: { created: 1000 } },
+    {
+      id: "m1",
+      type: "assistant",
+      agent: "build",
+      model: { id: "m", providerID: "p" },
+      content: [{ type: "text", text }],
+      time: { created: 1100, completed: 1110 },
+      tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+    },
+  ];
+  await host(page, { type: "session", session: { id: S1, busy: false, messages, permissions: [], forms: [] } });
+  const blocks = page.locator(".code-block.mermaid-block");
+  await expect(blocks).toHaveCount(2);
+  const diagram = blocks.first().locator(".mermaid-diagram img");
+  await expect(diagram).toBeVisible({ timeout: 15_000 });
+  expect(await diagram.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  // The image keeps the diagram's own size instead of stretching to the chat width.
+  const size = await diagram.evaluate((img: HTMLImageElement) => ({ natural: img.naturalWidth, shown: img.clientWidth }));
+  expect(size.natural).toBeGreaterThan(0);
+  expect(size.shown).toBeLessThanOrEqual(size.natural);
+  await expect(blocks.first().locator("pre")).toBeHidden();
+  await page.screenshot({ path: join(SHOTS, "mermaid-dark.png") });
+
+  const toggle = blocks.first().getByRole("button", { name: STRINGS.diagramSource });
+  await toggle.click();
+  await expect(blocks.first().locator("pre")).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+  // An invalid diagram stays readable as code.
+  await expect(blocks.nth(1).locator(".mermaid-diagram")).toHaveCount(0);
+  await expect(blocks.nth(1).locator("pre")).toBeVisible();
+});
+
+test("a finished plan-agent turn offers to implement the plan with Build", async ({ page }) => {
+  await boot(page);
+  const reply = (agent: string, id: string, created: number): SessionMessage => ({
+    id,
+    type: "assistant",
+    agent,
+    model: { id: "m", providerID: "p" },
+    content: [{ type: "text", text: "1. Do this\n2. Then that" }],
+    time: { created, completed: created + 10 },
+    tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+  });
+  const planned: SessionMessage[] = [{ id: "u1", type: "user", text: "plan it", time: { created: 1000 } }, reply("plan", "m1", 1100)];
+  await host(page, { type: "session", session: { id: S1, busy: false, messages: planned, permissions: [], forms: [] } });
+  const card = page.locator(".plan-ready");
+  await expect(card).toContainText(STRINGS.planReady);
+  await page.screenshot({ path: join(SHOTS, "plan-ready-dark.png") });
+  await card.getByRole("button", { name: STRINGS.implementPlan }).click();
+  expect(await lastPosted(page, "implementPlan")).toEqual({ type: "implementPlan" });
+
+  // A Build reply, a running turn or a newer prompt do not offer it.
+  const built = [...planned, { id: "u2", type: "user", text: "go", time: { created: 1200 } } as SessionMessage, reply("build", "m2", 1300)];
+  await host(page, { type: "session", session: { id: S1, busy: false, messages: built, permissions: [], forms: [] } });
+  await expect(card).toHaveCount(0);
+  await host(page, { type: "session", session: { id: S1, busy: true, messages: planned, permissions: [], forms: [] } });
+  await expect(card).toHaveCount(0);
+});
+
 test("a running turn keeps following its steps after switching to another chat and back", async ({ page }) => {
   await boot(page);
   const sid = "ses_switch_back";
@@ -2443,6 +2509,30 @@ test("session list: switch and delete with confirmation", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
 });
 
+test("session list: archive a session, browse the archive and restore it", async ({ page }) => {
+  await boot(page);
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
+  const dialog = page.getByRole("dialog", { name: STRINGS.sessions });
+  await dialog.getByRole("button", { name: `${STRINGS.archiveSession}: Hello world reply` }).click();
+  expect(await lastPosted(page, "archiveSession")).toEqual({ type: "archiveSession", id: S1, archived: true });
+
+  await dialog.getByRole("button", { name: STRINGS.showArchivedSessions }).click();
+  expect(await lastPosted(page, "listArchivedSessions")).toEqual({ type: "listArchivedSessions" });
+  await expect(dialog.locator(".empty")).toHaveText(STRINGS.noArchivedSessions);
+  await host(page, { type: "archivedSessions", items: [{ id: S2, title: "Old chat", updated: Date.now() - 86_400_000 }] });
+  await expect(dialog.getByRole("button", { name: /^Old chat/ })).toBeVisible();
+  // Archive rows have no rename action and no paging.
+  await expect(dialog.getByRole("button", { name: `${STRINGS.renameSession}: Old chat` })).toHaveCount(0);
+  await page.screenshot({ path: join(SHOTS, "session-archive-dark.png") });
+
+  await dialog.getByRole("button", { name: `${STRINGS.restoreSession}: Old chat` }).click();
+  expect(await lastPosted(page, "archiveSession")).toEqual({ type: "archiveSession", id: S2, archived: false });
+  await expect(dialog.getByRole("button", { name: /^Old chat/ })).toHaveCount(0);
+
+  await dialog.getByRole("button", { name: STRINGS.archivedSessions }).click();
+  await expect(dialog.getByRole("button", { name: /^Hello world reply/ })).toBeVisible();
+});
+
 test("session list: Ctrl+L opens it, arrows walk the rows and Enter focuses the composer", async ({ page }) => {
   await boot(page);
   await host(page, {
@@ -3070,10 +3160,68 @@ test("unsupported OpenCode version shows an error banner with a report link", as
   });
 });
 
+test("the context meter opens a usage panel with session totals and Console limits", async ({ page }) => {
+  await boot(page);
+  await host(page, {
+    type: "sessions",
+    items: [
+      { id: S1, title: "Hello world reply", updated: Date.now(), busy: false, needsInput: false, cost: 1.25 },
+      { id: S2, title: "Second chat", updated: Date.now() - 1000, busy: false, needsInput: false, cost: 0.5 },
+    ],
+  });
+  await openSession(page, "ses_usage", [
+    {
+      type: "session.usage.updated",
+      data: {
+        sessionID: "ses_usage",
+        cost: 0.42,
+        tokens: { input: 12000, output: 3400, reasoning: 0, cache: { read: 80000, write: 2000 } },
+      },
+    },
+  ]);
+  const meter = page.getByRole("button", { name: new RegExp(`${STRINGS.showUsage}$`) });
+  await meter.click();
+  const panel = page.getByRole("dialog", { name: STRINGS.usageTitle });
+  await expect(panel).toBeVisible();
+  await expect(meter).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(() => lastPosted(page, "usageLimits")).toEqual({ type: "usageLimits" });
+  await expect(panel).toContainText(STRINGS.usageLoading);
+  await expect(panel).toContainText("$0.42");
+  await expect(panel).toContainText("12K");
+  await expect(panel).toContainText("$1.75 across the 2 sessions in the list");
+
+  const day = 86_400_000;
+  await host(page, {
+    type: "usageLimits",
+    data: {
+      workspace: { name: "Acme", usageURL: "https://opencode.ai/workspace/wrk/usage" },
+      go: {
+        rolling: { percent: 35, limited: false, resetsAt: Date.now() + 3_600_000 },
+        weekly: { percent: 80, limited: false, resetsAt: Date.now() + 3 * day },
+        monthly: { percent: 100, limited: true, resetsAt: Date.now() + 20 * day },
+      },
+      budgets: [{ id: "b1", limit: 50, spent: 12.5, resetsAt: Date.now() + 10 * day, models: ["Claude"] }],
+    },
+  });
+  await expect(panel.getByRole("progressbar", { name: STRINGS.usageGoWeekly })).toHaveAttribute("aria-valuenow", "80");
+  await expect(panel.locator(".usage-bar.critical")).toContainText(STRINGS.usageGoMonthly);
+  await expect(panel).toContainText("$12.50 / $50.00");
+  await page.screenshot({ path: join(SHOTS, "usage-panel-dark.png") });
+  await panel.getByRole("button", { name: STRINGS.usageOpenConsole }).click();
+  expect(await lastPosted(page, "openLink")).toEqual({ type: "openLink", href: "https://opencode.ai/workspace/wrk/usage" });
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await meter.click();
+  await host(page, { type: "usageLimits", data: null });
+  await expect(page.getByRole("dialog", { name: STRINGS.usageTitle })).toContainText(STRINGS.usageNotSignedIn);
+});
+
 test("model picker shows context windows and the meter shows context usage", async ({ page }) => {
   await boot(page);
-  const meter = page.getByRole("img", { name: /^Context:/ });
-  await expect(meter).toHaveAttribute("aria-label", "Context: 1M tokens window, usage available after the first reply");
+  const meter = page.getByRole("button", { name: /^Context:/ });
+  const show = ` · ${STRINGS.showUsage}`;
+  await expect(meter).toHaveAttribute("aria-label", `Context: 1M tokens window, usage available after the first reply${show}`);
 
   await page.getByRole("button", { name: `${STRINGS.model}: Hy4 flash Free` }).click();
   const models = page.getByRole("listbox", { name: STRINGS.model });
@@ -3103,7 +3251,7 @@ test("model picker shows context windows and the meter shows context usage", asy
       },
     },
   ]);
-  await expect(meter).toHaveAttribute("aria-label", "Context: 8.5K of 200K tokens used (4%)");
+  await expect(meter).toHaveAttribute("aria-label", `Context: 8.5K of 200K tokens used (4%)${show}`);
   await expect(meter.locator(".context-percent")).toHaveText("4%");
   await host(page, {
     type: "event",

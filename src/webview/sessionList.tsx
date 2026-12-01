@@ -1,10 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { SessionSummary } from "../shared/protocol";
+import type { ArchivedSession, SessionSummary } from "../shared/protocol";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconEdit, IconPlus, IconTrash, IconWarning } from "./icons";
+import { IconArchive, IconChevron, IconEdit, IconPlus, IconRestore, IconTrash, IconWarning } from "./icons";
 
 import { post } from "./vscode";
 import { jobKey } from "./jobs";
@@ -29,6 +29,8 @@ function relativeTime(ts: number): string {
 
 export function SessionList(props: {
   sessions: SessionSummary[];
+  /** Archived sessions, filled by the host when the archive view asks for them. */
+  archived?: ArchivedSession[];
   currentId: string | null;
   hasMore: boolean;
   onLoadMore: () => void;
@@ -49,10 +51,26 @@ export function SessionList(props: {
   // The dialog opens with focus in the filter, so arrow keys must work from there too. Track whether
   // a row has already been focused: the first Down from the filter highlights the first row.
   const rowFocused = useRef(false);
-  const visible = useMemo(
-    () => props.sessions.filter((s) => `${s.title || t("untitled")} ${s.folder ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase())),
-    [props.sessions, filter, t],
-  );
+  const [archiveView, setArchiveView] = useState(false);
+  // Restored or deleted archive rows disappear at once; the host's next list is authoritative.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setRemoved(new Set()), [props.archived]);
+  const archivedRows = useMemo(() => (props.archived ?? []).filter((s) => !removed.has(s.id)), [props.archived, removed]);
+  const visible = useMemo(() => {
+    const needle = filter.trim().toLowerCase();
+    const rows: Array<SessionSummary | ArchivedSession> = archiveView ? archivedRows : props.sessions;
+    return rows.filter((s) => `${s.title || t("untitled")} ${"folder" in s ? (s.folder ?? "") : ""}`.toLowerCase().includes(needle));
+  }, [archiveView, archivedRows, props.sessions, filter, t]);
+  const toggleArchiveView = () => {
+    const next = !archiveView;
+    setArchiveView(next);
+    setConfirm(undefined);
+    setRenaming(undefined);
+    setActiveIndex(0);
+    if (next) post({ type: "listArchivedSessions" });
+    filterRef.current?.focus();
+  };
+  const dropArchived = (id: string) => setRemoved((prev) => new Set(prev).add(id));
   const focusRow = (index: number) => {
     if (visible.length === 0) return;
     const next = Math.min(visible.length - 1, Math.max(0, index));
@@ -102,10 +120,27 @@ export function SessionList(props: {
       }}
     >
       <div class="session-header">
-        <button type="button" class="session-new" onClick={() => post({ type: "newSession" })}>
-          <IconPlus /> {t("newSession")}
-        </button>
-        {props.sessions.length > 0 && (
+        {archiveView ? (
+          <button type="button" class="session-new session-back" onClick={toggleArchiveView}>
+            <IconChevron class="flip" /> {t("archivedSessions")}
+          </button>
+        ) : (
+          <button type="button" class="session-new" onClick={() => post({ type: "newSession" })}>
+            <IconPlus /> {t("newSession")}
+          </button>
+        )}
+        {!archiveView && (
+          <button
+            type="button"
+            class="icon-button tooltip-host session-archive-toggle"
+            data-tooltip={t("showArchivedSessions")}
+            aria-label={t("showArchivedSessions")}
+            onClick={toggleArchiveView}
+          >
+            <IconArchive />
+          </button>
+        )}
+        {!archiveView && props.sessions.length > 0 && (
           <button
             type="button"
             class="icon-button tooltip-host session-delete-all"
@@ -147,7 +182,7 @@ export function SessionList(props: {
           }}
         />
       </div>
-      {visible.length === 0 && <div class="empty">{t("noSessions")}</div>}
+      {visible.length === 0 && <div class="empty">{t(archiveView ? "noArchivedSessions" : "noSessions")}</div>}
       <ul>
         {visible.map((s, i) => (
           <li key={s.id} class={s.id === props.currentId ? "current" : ""}>
@@ -204,6 +239,7 @@ export function SessionList(props: {
                     class="primary danger compact"
                     onClick={() => {
                       post({ type: "deleteSession", id: s.id });
+                      if (archiveView) dropArchived(s.id);
                       closeInline();
                     }}
                   >
@@ -230,7 +266,7 @@ export function SessionList(props: {
                     props.onSelect?.();
                   }}
                 >
-                  {(s.busy || s.waiting || s.needsInput || s.error) && (
+                  {"busy" in s && (s.busy || s.waiting || s.needsInput || s.error) && (
                     <span
                       class={`status-dot session-busy ${s.needsInput || s.waiting ? "waiting" : s.error ? "error" : "running"}`}
                       aria-hidden="true"
@@ -238,33 +274,61 @@ export function SessionList(props: {
                   )}
                   <span class="session-name">
                     {s.title || t("untitled")}
-                    {s.folder && <span class="session-folder">{s.folder}</span>}
+                    {"folder" in s && s.folder && <span class="session-folder">{s.folder}</span>}
                   </span>
                   <span class="session-time">
-                    {s.needsInput
-                      ? t("needsInput")
-                      : s.error
-                        ? t(s.error === "interrupted" ? "interrupted" : "failed")
-                        : s.busy
-                          ? t("running")
-                          : s.waiting
-                            ? t(s.waitingJob ? jobKey(s.waitingJob) : "waitingForShell")
-                            : relativeTime(s.updated)}
+                    {!("busy" in s)
+                      ? relativeTime(s.updated)
+                      : s.needsInput
+                        ? t("needsInput")
+                        : s.error
+                          ? t(s.error === "interrupted" ? "interrupted" : "failed")
+                          : s.busy
+                            ? t("running")
+                            : s.waiting
+                              ? t(s.waitingJob ? jobKey(s.waitingJob) : "waitingForShell")
+                              : relativeTime(s.updated)}
                   </span>
                 </button>
-                <button
-                  type="button"
-                  class="icon-button tooltip-host tooltip-above"
-                  data-tooltip={t("renameSession")}
-                  aria-label={`${t("renameSession")}: ${s.title || t("untitled")}`}
-                  onClick={() => {
-                    setConfirm(undefined);
-                    setDraft(s.title);
-                    setRenaming(s.id);
-                  }}
-                >
-                  <IconEdit />
-                </button>
+                {archiveView ? (
+                  <button
+                    type="button"
+                    class="icon-button tooltip-host tooltip-above"
+                    data-tooltip={t("restoreSession")}
+                    aria-label={`${t("restoreSession")}: ${s.title || t("untitled")}`}
+                    onClick={() => {
+                      post({ type: "archiveSession", id: s.id, archived: false });
+                      dropArchived(s.id);
+                    }}
+                  >
+                    <IconRestore />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    class="icon-button tooltip-host tooltip-above"
+                    data-tooltip={t("archiveSession")}
+                    aria-label={`${t("archiveSession")}: ${s.title || t("untitled")}`}
+                    onClick={() => post({ type: "archiveSession", id: s.id, archived: true })}
+                  >
+                    <IconArchive />
+                  </button>
+                )}
+                {!archiveView && (
+                  <button
+                    type="button"
+                    class="icon-button tooltip-host tooltip-above"
+                    data-tooltip={t("renameSession")}
+                    aria-label={`${t("renameSession")}: ${s.title || t("untitled")}`}
+                    onClick={() => {
+                      setConfirm(undefined);
+                      setDraft(s.title);
+                      setRenaming(s.id);
+                    }}
+                  >
+                    <IconEdit />
+                  </button>
+                )}
                 <button
                   type="button"
                   class="icon-button tooltip-host tooltip-above"
@@ -279,7 +343,7 @@ export function SessionList(props: {
           </li>
         ))}
       </ul>
-      {props.hasMore && (
+      {!archiveView && props.hasMore && (
         <button type="button" class="session-more" onClick={props.onLoadMore}>
           {t("loadMoreSessions")}
         </button>

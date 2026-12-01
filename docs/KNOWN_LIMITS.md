@@ -158,8 +158,16 @@ test or a manual probe actually ran.
   on `darwin-x64`.
 - **Status bar usage is the same estimate** as the composer's context meter (see API_NOTES). It is
   unknown until the first reply (and after a compaction), so the item stays hidden until OpenCode
-  reports numbers. It mirrors the **open session** only and is cleared when that session closes;
-  the running cost of other sessions is not accumulated.
+  reports numbers. It mirrors the **open session** only and is cleared when that session closes. The
+  usage panel adds up the cost of the sessions **loaded in the session list**, so sessions on pages
+  not yet loaded (and archived ones) are not counted.
+- **Mermaid diagrams are images.** They cannot be selected, searched or clicked (links in a diagram do
+  nothing). While Mermaid lays a diagram out, the webview's CSP blocks its inline styles, which logs
+  CSP warnings in the webview developer tools; the finished image keeps its styles. The diagram bundle
+  (`dist/mermaid.js`, about 5.5 MB) ships in the VSIX but is loaded only for the first diagram.
+- **OpenCode Console limits** come from an experimental endpoint (`/api/experimental/usage/limits`)
+  and are shown only when the connected folder is signed in to OpenCode Console. Other providers'
+  quotas are not available through OpenCode.
 - **Context meter is an estimate** from the last step's token usage (see API_NOTES). It is unknown
   until the first reply and after a compaction, it is computed against the _selected_ model (the
   one the next message will use), and whether reasoning tokens stay in context depends on the

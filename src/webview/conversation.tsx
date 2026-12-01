@@ -37,6 +37,7 @@ export function Conversation({
   revealMessageId,
   onRevealed,
   onSuggestedPrompt,
+  onImplementPlan,
 }: {
   chat: ReturnType<typeof chatReducer>;
   /** Running jobs reported live by the host, already filtered to this session. */
@@ -52,6 +53,8 @@ export function Conversation({
   revealMessageId?: string;
   onRevealed?: () => void;
   onSuggestedPrompt?: (text: string) => void;
+  /** Only the main chat offers the plan hand-off; the subagent modal leaves it out. */
+  onImplementPlan?: () => void;
 }) {
   const t = useT();
   const openSubagent = useOpenSubagent();
@@ -140,6 +143,7 @@ export function Conversation({
   }, [jumpToTool, stepOverrides]);
 
   const openTurn = chat.busy ? [...chat.turns].reverse().find((turn) => turn.ended === undefined) : undefined;
+  const planReady = !!onImplementPlan && !chat.busy && pendingJobs.length === 0 && planAwaitsImplementation(chat);
   const now = useNow(pendingShells.length > 0 || pendingJobs.length > 0);
 
   // True once the saved scroll position (if any) has been applied for this view.
@@ -469,6 +473,18 @@ export function Conversation({
               )}
             </div>
           ))}
+          {planReady && (
+            <div class="plan-ready" role="status">
+              <IconCheck class="plan-ready-icon" />
+              <div class="plan-ready-body">
+                <strong>{t("planReady")}</strong>
+                <span>{t("planReadyDetail")}</span>
+              </div>
+              <button type="button" class="primary compact" onClick={onImplementPlan}>
+                {t("implementPlan")}
+              </button>
+            </div>
+          )}
           {openTurn && <LiveTurnRow stats={openTurn} />}
           {chat.busy && chat.messages.at(-1)?.kind !== "assistant" && (
             <div class="typing" aria-label={t("thinking")}>
@@ -499,6 +515,24 @@ import { SetupWelcome } from "./banners";
 import { conversationItems, itemSearchText } from "./conversationModel";
 import { SETUP_ERROR_KINDS } from "./setupErrors";
 import { StepBlock, StepControlContext } from "./stepFold";
+
+/**
+ * The last turn was answered by the plan agent and ended cleanly: no failure or interruption after
+ * it, no question or permission still open, and no newer prompt from the user.
+ */
+export function planAwaitsImplementation(chat: Pick<ReturnType<typeof chatReducer>, "messages" | "permissions" | "forms">): boolean {
+  if (chat.permissions.length > 0 || chat.forms.length > 0) return false;
+  for (let i = chat.messages.length - 1; i >= 0; i--) {
+    const message = chat.messages[i];
+    if (message.kind === "notice") {
+      if (message.level === "error" || message.code === "interrupted" || message.code === "failed") return false;
+      continue;
+    }
+    if (message.kind !== "assistant") return false;
+    return message.agent === "plan" && message.done && !message.error;
+  }
+  return false;
+}
 
 /** The step that renders a tool call, so it can be unfolded before scrolling to the call. */
 function stepKeyForTool(items: ConversationItem[], toolId: string): string | undefined {

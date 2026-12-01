@@ -3,7 +3,7 @@ import type { SessionInfo, SessionMessage } from "../shared/api";
 import { normalizeSessionInfo } from "../shared/adapter";
 import { sessionLooksBusy, toSessionSummary } from "../shared/chatReducer";
 import { mapWithConcurrency } from "../shared/concurrency";
-import type { HostMessage, PendingJob, SessionSummary } from "../shared/protocol";
+import type { ArchivedSession, HostMessage, PendingJob, SessionSummary } from "../shared/protocol";
 import { Generation } from "./generation";
 
 /** A hit in a session title or in one of its messages, opened from the palette search. */
@@ -125,6 +125,18 @@ export class SessionListService {
   /** Title of a loaded session, used to label requests that arrive from other clients. */
   titleOf(id: string): string | undefined {
     return this.items.find((s) => s.id === id)?.title;
+  }
+
+  /** Archived top-level sessions of the connected folder, for the session list's archive view. */
+  async archived(): Promise<ArchivedSession[]> {
+    const client = this.client();
+    const directory = this.directory();
+    if (!client || !directory) return [];
+    const items = await client.listArchivedSessions(directory);
+    return items
+      .map((raw) => normalizeSessionInfo(raw) ?? raw)
+      .filter((info) => !info.parentID)
+      .map((info) => ({ id: info.id, title: info.title ?? "", updated: info.time.updated }));
   }
 
   /** Keep the picker in sync after a rename; returns false when the id is not on a loaded page. */

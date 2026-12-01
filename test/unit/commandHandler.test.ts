@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { WebviewMessage } from "../../src/shared/protocol";
-import { ChatCommandHandler, type CommandHandlerHooks } from "../../src/chat/commandHandler";
+import { ChatCommandHandler, IMPLEMENT_PLAN_PROMPT, type CommandHandlerHooks } from "../../src/chat/commandHandler";
 import { ExecutionStateService } from "../../src/chat/executionState";
 import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "../../src/chat/storageKeys";
 
@@ -13,6 +13,8 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     getSession: vi.fn(async () => ({ id: "s1", time: {} })),
     deleteSession: vi.fn(async () => undefined),
     setInboxDelivery: vi.fn(async () => undefined),
+    archiveSession: vi.fn(async () => undefined),
+    switchAgent: vi.fn(async () => undefined),
   };
   const hooks: CommandHandlerHooks = {
     getClient: () => client as never,
@@ -52,7 +54,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     refreshInbox: vi.fn(async () => undefined),
     deleteAllSessions: vi.fn(async () => undefined),
     catalog: { selectedModel: { id: "old", providerID: "p" }, selectModel: vi.fn(), selectAgent: vi.fn() },
-    sessionList: { forget: vi.fn(), rename: vi.fn(() => true) },
+    sessionList: { forget: vi.fn(), rename: vi.fn(() => true), archived: vi.fn(async () => [{ id: "old", title: "Old", updated: 1 }]) },
     subagents: { snapshot: vi.fn(async () => undefined) },
     execution: new ExecutionStateService(),
     generation: { bump: vi.fn(() => 2), current: vi.fn(() => 2), is: vi.fn(() => true) } as never,
@@ -83,6 +85,32 @@ describe("ChatCommandHandler", () => {
     expect(hooks.postConnection).toHaveBeenCalledTimes(1);
     expect(hooks.postDrafts).toHaveBeenCalledTimes(1);
     expect(hooks.loadAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("archives the open session, replaces it and refreshes the archive view", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "archiveSession", id: "s1", archived: true }));
+    expect(client.archiveSession).toHaveBeenCalledWith("s1", true);
+    expect(hooks.sessionList.forget).toHaveBeenCalledWith(["s1"]);
+    expect(hooks.newSession).toHaveBeenCalledTimes(1);
+    expect(hooks.post).toHaveBeenCalledWith({ type: "archivedSessions", items: [{ id: "old", title: "Old", updated: 1 }] });
+  });
+
+  it("hands a plan over to the build agent and asks it to implement it", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "implementPlan" }));
+    expect(client.switchAgent).toHaveBeenCalledWith("s1", "build");
+    expect(hooks.catalog.selectAgent).toHaveBeenCalledWith("build");
+    expect(hooks.send).toHaveBeenCalledWith(IMPLEMENT_PLAN_PROMPT, [], []);
+  });
+
+  it("restores an archived session into the main list", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "archiveSession", id: "old", archived: false }));
+    expect(client.archiveSession).toHaveBeenCalledWith("old", false);
+    expect(hooks.sessionList.forget).not.toHaveBeenCalled();
+    expect(hooks.newSession).not.toHaveBeenCalled();
+    expect(hooks.refreshSessions).toHaveBeenCalledTimes(1);
   });
 
   it("releases the composer even when the interrupt request fails", async () => {

@@ -23,6 +23,7 @@ import type {
   SessionMessage,
 } from "../shared/api";
 import type { ServerEvent } from "../shared/api";
+import { normalizeUsageLimits, type UsageLimits } from "../shared/usage";
 
 /**
  * A connection is either the embedded SDK host or a generated client pointed at the user's own
@@ -167,6 +168,19 @@ export class OpenCodeClient {
     await this.call(() => this.api.session.update({ sessionID: id, title }));
   }
 
+  /** Archives (`true`) or restores (`false`) a session; archiving keeps its history on the server. */
+  async archiveSession(id: string, archived: boolean): Promise<void> {
+    await this.call(() => this.api.session.update({ sessionID: id, archived }));
+  }
+
+  /** Archived top-level sessions of `directory`, newest first. */
+  async listArchivedSessions(directory?: string, limit = 100, signal?: AbortSignal): Promise<SessionInfo[]> {
+    const res = await this.call(() =>
+      this.api.session.list({ directory, limit, order: "desc", parentID: null, archived: true }, this.req(signal)),
+    );
+    return res.data;
+  }
+
   /**
    * The newest `max` messages of a session, in chronological order. Pages are read newest first:
    * reading in ascending order kept the *oldest* `max` messages, so a long session showed its
@@ -289,6 +303,12 @@ export class OpenCodeClient {
 
   async cancelForm(sessionId: string, formId: string): Promise<void> {
     await this.call(() => this.api.session.form.cancel({ sessionID: sessionId, formID: formId }));
+  }
+
+  /** OpenCode Console limits for the connected location; `null` when it is not signed in. */
+  async usageLimits(signal?: AbortSignal): Promise<UsageLimits | null> {
+    const res = await this.call(() => this.api.experimental.usage.limits({ location: this.location() }, this.req(signal)));
+    return normalizeUsageLimits((res as { data?: unknown }).data);
   }
 
   /** Jobs still running on the server (all sessions); raw shapes, parsed by `parseJobInfo`. */

@@ -631,6 +631,15 @@ details[open] > summary > .chevron,
   background: var(--vscode-list-hoverBackground);
 }
 
+/* Archive view: the back button points left, the toggle stays as quiet as the trash icon. */
+.session-back .flip {
+  transform: rotate(180deg);
+}
+
+.session-archive-toggle {
+  color: var(--vscode-descriptionForeground);
+}
+
 /* Quiet trash icon beside "New session"; the destructive step is confirmed by VS Code. */
 .session-delete-all {
   color: var(--vscode-descriptionForeground);
@@ -1234,7 +1243,8 @@ details[open] > summary > .chevron,
 }
 
 .code-copy,
-.code-apply {
+.code-apply,
+.code-source-toggle {
   background: none;
   border: none;
   cursor: pointer;
@@ -2108,6 +2118,64 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* Mermaid: the rendered diagram replaces the code until "Source" is toggled on. */
+.code-block.has-diagram:not(.show-source) pre {
+  display: none;
+}
+
+/* A diagram's source is not a file edit. */
+.code-block.mermaid-block .code-apply {
+  display: none;
+}
+
+.mermaid-diagram {
+  margin: 0;
+  padding: 8px;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.mermaid-diagram img {
+  max-width: 100%;
+  height: auto;
+}
+
+.code-source-toggle {
+  color: var(--vscode-descriptionForeground);
+}
+
+.code-source-toggle[aria-pressed="true"] {
+  color: var(--vscode-textLink-foreground);
+}
+
+/* Hand-off card after a plan-agent turn: one click switches to Build and starts the work. */
+.plan-ready {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--opencode-border);
+  border-left: 3px solid var(--vscode-charts-green, #89d185);
+  border-radius: 4px;
+}
+
+.plan-ready-icon {
+  flex: none;
+  color: var(--vscode-charts-green, #89d185);
+}
+
+.plan-ready-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-ready-body span {
+  color: var(--vscode-descriptionForeground);
+}
+
 /* A background shell keeps the turn idle, so the waiting card is explicit in the transcript. */
 .waiting-shell {
   display: flex;
@@ -2417,6 +2485,7 @@ button:disabled {
 
 /* Compact and context meter share the file-picker row instead of crowding the toolbar. */
 .drop-hint-tools {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -3033,6 +3102,121 @@ button:disabled {
 
 .context-meter.critical .fill {
   stroke: var(--vscode-errorForeground, #f85149);
+}
+
+button.context-meter {
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85em;
+}
+
+button.context-meter:hover,
+button.context-meter[aria-expanded="true"] {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+/* Usage popover above the composer, opened from the context meter. */
+.usage-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  width: min(320px, calc(100vw - 24px));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 8px 10px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-editorWidget-border, var(--opencode-border));
+  border-radius: 6px;
+  box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+  text-align: left;
+  font-size: var(--vscode-font-size);
+}
+
+.usage-panel:focus {
+  outline: none;
+}
+
+.usage-panel section + section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--opencode-border);
+}
+
+.usage-panel h3 {
+  margin: 0 0 6px;
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.usage-note {
+  margin: 4px 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.usage-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.usage-grid dt {
+  color: var(--vscode-descriptionForeground);
+}
+
+.usage-grid dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-bar {
+  margin: 6px 0;
+}
+
+.usage-bar-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.usage-bar-label > span:first-child {
+  white-space: nowrap;
+}
+
+.usage-bar-value {
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.usage-bar-track {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--vscode-descriptionForeground) 25%, transparent);
+  overflow: hidden;
+}
+
+.usage-bar-fill {
+  height: 100%;
+  background: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+}
+
+.usage-bar.high .usage-bar-fill {
+  background: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.usage-bar.critical .usage-bar-fill {
+  background: var(--vscode-errorForeground, #f85149);
 }
 
 .context-meter.cost-only {

@@ -555,6 +555,7 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
       return send(res, 200, { location: { directory }, data: noModels ? [] : MODELS });
     }
     if (path === "/api/model/default") return send(res, 200, { location: { directory }, data: noModels ? null : MODELS[0] });
+    if (path === "/api/experimental/usage/limits") return send(res, 200, { location: { directory }, data: null });
     if (path === "/api/permission/request") {
       return send(res, 200, { location: { directory }, data: [...sessions.values()].flatMap((s) => s.permissions) });
     }
@@ -582,6 +583,11 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
         .map((s) => s.info)
         .filter((i) => !dir || (i.location as Json).directory === dir)
         .filter((i) => (parent === "null" ? !i.parentID : !parent || i.parentID === parent))
+        .filter((i) => {
+          const archived = url.searchParams.get("archived");
+          const isArchived = typeof (i.time as Json).archived === "number";
+          return archived === null || (archived === "true") === isArchived;
+        })
         .sort((a, b) => ((b.time as Json).updated as number) - ((a.time as Json).updated as number));
       const pageSize = (opts.sessionPageSize ?? Number(url.searchParams.get("limit") ?? 50)) || 50;
       const start = Number(url.searchParams.get("cursor") ?? 0) || 0;
@@ -614,6 +620,11 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
       }
       if (rest === "" && req.method === "PATCH") {
         if (typeof b.title === "string") s.info.title = b.title;
+        if (typeof b.archived === "boolean") {
+          const time = s.info.time as Json;
+          if (b.archived) time.archived = Date.now();
+          else delete time.archived;
+        }
         // The generated SDK client expects 204 for `session.update` (void output).
         return send(res, 204);
       }

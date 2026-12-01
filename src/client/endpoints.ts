@@ -43,6 +43,7 @@ export const ENDPOINTS = {
   formCancel: { method: "DELETE", path: "api/session/{sessionID}/form/{formID}" },
   pendingPermissions: { method: "GET", path: "api/permission/request" },
   pendingForms: { method: "GET", path: "api/form" },
+  usageLimits: { method: "GET", path: "api/experimental/usage/limits" },
   diff: { method: "GET", path: "api/session/{sessionID}/diff" },
   integrationList: { method: "GET", path: "api/integration" },
   integrationGet: { method: "GET", path: "api/integration/{integrationID}" },

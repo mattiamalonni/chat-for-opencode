@@ -55,6 +55,8 @@ export interface ComposerProps {
   contextEstimated?: boolean;
   /** Accumulated cost of the current session, when reported by the server. */
   cost?: number;
+  /** Data for the usage panel opened from the context meter. */
+  usage?: UsageData;
   /** A session is loaded and idle, so session-level actions (fork, compact) can be requested. */
   canActOnSession: boolean;
 }
@@ -65,6 +67,7 @@ import { commandTokenRanges, FILE_MENTION_RE, SKILL_COMMAND_RE, type Mention, ty
 import { MentionPopup } from "./mentionPopup";
 import { StatusBar } from "./statusBar";
 import { Toolbar } from "./toolbar";
+import type { UsageData } from "../usagePanel";
 
 export function Composer(props: ComposerProps) {
   const t = useT();
@@ -509,6 +512,7 @@ export function Composer(props: ComposerProps) {
         contextTokens={props.contextTokens}
         contextEstimated={props.contextEstimated}
         cost={props.cost}
+        usage={props.usage}
         currentModel={currentModel}
       />
     </div>

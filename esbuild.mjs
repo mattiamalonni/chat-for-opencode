@@ -73,6 +73,19 @@ const builds = [
     logLevel: "warning",
   },
   {
+    // Loaded on demand by the chat webview when a reply contains a Mermaid diagram.
+    entryPoints: ["src/webview/mermaid/entry.ts"],
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    outfile: "dist/mermaid.js",
+    sourcemap: false,
+    charset: "utf8",
+    minify: production,
+    logLevel: "warning",
+  },
+  {
     entryPoints: ["src/webview/connect/main.tsx"],
     bundle: true,
     format: "iife",

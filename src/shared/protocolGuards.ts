@@ -153,6 +153,26 @@ const isSessionRow: Check = shape({
   needsInput: bool,
   error: opt(oneOf(["failed", "interrupted"] as const)),
   folder: opt(str(MAX_LABEL)),
+  cost: opt((value) => typeof value === "number" && Number.isFinite(value)),
+});
+
+const isMeter: Check = shape({
+  percent: (value) => typeof value === "number" && value >= 0 && value <= 100,
+  limited: bool,
+  resetsAt: (value) => typeof value === "number" && Number.isFinite(value),
+});
+const isUsageLimits: Check = shape({
+  workspace: shape({ name: opt(str(MAX_LABEL)), usageURL: opt(str(MAX_URI)) }),
+  go: opt(shape({ rolling: isMeter, weekly: isMeter, monthly: isMeter })),
+  budgets: arr(
+    shape({
+      id: str(MAX_LABEL),
+      limit: (value) => typeof value === "number" && Number.isFinite(value),
+      spent: (value) => typeof value === "number" && Number.isFinite(value),
+      resetsAt: (value) => typeof value === "number" && Number.isFinite(value),
+      models: arr(str(MAX_LABEL)),
+    }),
+  ),
 });
 
 const isSessionPayload: Check = shape({
@@ -216,6 +236,10 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   deleteSession: shape({ id: str() }),
   deleteAllSessions: () => true,
   renameSession: shape({ id: str(), title: str(MAX_LABEL) }),
+  archiveSession: shape({ id: str(), archived: bool }),
+  listArchivedSessions: () => true,
+  implementPlan: () => true,
+  usageLimits: () => true,
   refreshSessions: () => true,
   loadMoreSessions: () => true,
   setModel: shape({ model: isModelRef }),
@@ -277,6 +301,10 @@ const HOST_VALIDATORS: Record<string, Check> = {
     selectedAgent: opt(str()),
   }),
   sessions: shape({ items: arr(isSessionRow), currentId: opt(str()), hasMore: opt(bool) }),
+  usageLimits: shape({ data: (value) => value === null || isUsageLimits(value), error: opt(bool) }),
+  archivedSessions: shape({
+    items: arr(shape({ id: str(), title: str(MAX_TEXT), updated: (value) => typeof value === "number" && Number.isFinite(value) })),
+  }),
   session: shape({ session: (value) => value === null || isSessionPayload(value) }),
   sessionDelta: shape({ delta: isSessionDelta }),
   event: shape({ event: isEvent }),

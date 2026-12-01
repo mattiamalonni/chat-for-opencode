@@ -1,5 +1,8 @@
 import type { ModelInfo } from "../../shared/api";
+import { useState } from "preact/hooks";
+
 import { ContextMeter } from "../contextMeter";
+import { UsagePanel, type UsageData } from "../usagePanel";
 import { useT } from "../i18n";
 import { IconCompact, IconFolder, IconFork, IconShield } from "../icons";
 import { post } from "../vscode";
@@ -18,9 +21,12 @@ export function StatusBar(props: {
   contextEstimated?: boolean;
   cost?: number;
   currentModel?: ModelInfo;
+  usage?: UsageData;
 }) {
   const { text, currentModel } = props;
   const t = useT();
+  const [usageOpen, setUsageOpen] = useState(false);
+  const toggleUsage = props.usage ? () => setUsageOpen((open) => !open) : undefined;
   return (
     <div class="drop-hint">
       <button
@@ -74,17 +80,43 @@ export function StatusBar(props: {
             estimated={props.contextEstimated}
             limit={currentModel.limit.context}
             cost={props.cost}
+            expanded={usageOpen}
+            onToggle={toggleUsage}
           />
         ) : props.cost !== undefined ? (
-          <span
-            class="context-meter cost-only tooltip-host tooltip-above"
-            role="img"
-            aria-label={t("sessionCost", `$${props.cost.toFixed(2)}`)}
+          <button
+            type="button"
+            class="context-meter usage-trigger cost-only tooltip-host tooltip-above"
+            aria-label={`${t("sessionCost", `$${props.cost.toFixed(2)}`)} · ${t("showUsage")}`}
+            aria-expanded={usageOpen}
+            aria-haspopup="dialog"
             data-tooltip={t("sessionCost", `$${props.cost.toFixed(2)}`)}
+            onClick={toggleUsage}
           >
             ${props.cost.toFixed(2)}
-          </span>
+          </button>
+        ) : props.usage ? (
+          <button
+            type="button"
+            class="context-meter usage-trigger cost-only tooltip-host tooltip-above"
+            aria-label={t("showUsage")}
+            aria-expanded={usageOpen}
+            aria-haspopup="dialog"
+            data-tooltip={t("showUsage")}
+            onClick={toggleUsage}
+          >
+            $
+          </button>
         ) : null}
+        {usageOpen && props.usage && (
+          <UsagePanel
+            contextUsed={props.contextTokens}
+            contextLimit={currentModel?.limit?.context}
+            estimated={props.contextEstimated}
+            usage={props.usage}
+            onClose={() => setUsageOpen(false)}
+          />
+        )}
       </div>
     </div>
   );

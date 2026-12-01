@@ -24,6 +24,7 @@ import type {
   PromptDefinition,
   SessionSummary,
   UiError,
+  ArchivedSession,
 } from "../shared/protocol";
 import { initialSubagentState, pushSubagentSession, subagentReducer, truncateSubagentStack, type SubagentEvent } from "../shared/subagents";
 import { STRINGS, type Strings } from "../shared/strings";
@@ -52,6 +53,7 @@ import { InboxPanel, ChangesPanel, TodoPanel } from "./panels";
 import { Picker } from "./picker";
 import { SessionList } from "./sessionList";
 import { SubagentModal } from "./subagentModal";
+import type { UsageData } from "./usagePanel";
 interface Catalog {
   models: ModelInfo[];
   agents: AgentInfo[];
@@ -88,6 +90,9 @@ export function App() {
   const [catalog, setCatalog] = useState<Catalog>({ models: [], agents: [], skills: [], commands: [] });
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsHasMore, setSessionsHasMore] = useState(false);
+  const [archivedSessions, setArchivedSessions] = useState<ArchivedSession[]>([]);
+  const [usageLimits, setUsageLimits] = useState<UsageData["limits"]>({ state: "idle", data: null });
+  const listedCost = useMemo(() => ({ cost: sessions.reduce((sum, s) => sum + (s.cost ?? 0), 0), count: sessions.length }), [sessions]);
   const [folders, setFolders] = useState<{ list: FolderInfo[]; active?: string }>({ list: [] });
   const [context, setContext] = useState<ContextItem[]>([]);
   const [prompts, setPrompts] = useState<PromptDefinition[]>([]);
@@ -228,6 +233,12 @@ export function App() {
         case "sessions":
           setSessions(msg.items);
           setSessionsHasMore(!!msg.hasMore);
+          break;
+        case "archivedSessions":
+          setArchivedSessions(msg.items);
+          break;
+        case "usageLimits":
+          setUsageLimits({ state: msg.error ? "error" : "ready", data: msg.data });
           break;
         case "session": {
           setErrorResetToken((n) => n + 1);
@@ -695,6 +706,7 @@ export function App() {
   const title = chat.title || sessions.find((s) => s.id === chat.sessionId)?.title || strings.untitled;
   // Inline attachments are sent as data URLs; their decoded content costs tokens too.
   const attachmentTokens = [...context, ...attachments].reduce((n, a) => n + estimateDataUrlTokens(a.uri), 0);
+  const usage: UsageData = { session: chat.usage, listed: listedCost, limits: usageLimits };
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchCount = useMemo(
@@ -807,6 +819,7 @@ export function App() {
               {showSessions && (
                 <SessionList
                   sessions={sessions}
+                  archived={archivedSessions}
                   currentId={chat.sessionId}
                   hasMore={sessionsHasMore}
                   onLoadMore={() => post({ type: "loadMoreSessions" })}
@@ -854,6 +867,7 @@ export function App() {
                 searchQuery={searchQuery}
                 revealMessageId={revealMessageId}
                 onRevealed={() => setRevealMessageId(undefined)}
+                onImplementPlan={() => post({ type: "implementPlan" })}
                 onSuggestedPrompt={(text) => {
                   setDraft(text, chat.sessionId ?? undefined);
                   setDraftToken((n) => n + 1);
@@ -895,6 +909,7 @@ export function App() {
                 selectedAgent={catalog.selectedAgent}
                 autoApprove={autoApprove}
                 cost={chat.usage?.cost}
+                usage={usage}
                 onToggleAutoApprove={(enabled) => post({ type: "setAutoApprove", enabled })}
                 context={context}
                 prompts={prompts}

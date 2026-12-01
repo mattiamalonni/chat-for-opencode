@@ -1,9 +1,11 @@
 import { toolOutputLabel } from "../../shared/toolOutput";
 import type { ComponentChildren } from "preact";
-import { useMemo } from "preact/hooks";
+import { useMemo, useRef } from "preact/hooks";
 import { type TextPart, type UiAssistantMessage, type UiMessage } from "../../shared/chatReducer";
 
+import { useT } from "../i18n";
 import { renderMarkdown } from "../markdown";
+import { useMermaidDiagrams } from "../mermaid";
 
 /** URI decoding can throw on malformed escapes; never let that take down the whole chat. */
 export function fileNameOf(uri: string): string {
@@ -23,7 +25,15 @@ export function splitFilePath(path: string): { name: string; dir: string } {
 
 export function Markdown({ text }: { text: string }) {
   const html = useMemo(() => renderMarkdown(text), [text]);
-  return <div class="md" dangerouslySetInnerHTML={{ __html: html }} />;
+  return <MarkdownHtml html={html} />;
+}
+
+/** Rendered Markdown plus the DOM passes that need a live element (Mermaid diagrams). */
+function MarkdownHtml({ html }: { html: string }) {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  useMermaidDiagrams(ref, html, { source: t("diagramSource"), diagram: t("diagramAlt") });
+  return <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 /**
@@ -89,5 +99,5 @@ export function Highlight({ text, query }: { text: string; query: string }) {
  */
 export function SearchableMarkdown({ text, query }: { text: string; query: string }) {
   const html = useMemo(() => renderMarkdown(text, query), [text, query]);
-  return <div class="md" dangerouslySetInnerHTML={{ __html: html }} />;
+  return <MarkdownHtml html={html} />;
 }

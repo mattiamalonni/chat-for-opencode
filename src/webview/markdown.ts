@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
 import { Marked, type Tokens } from "marked";
 import { fileRefToOpenPath, findFileRefs } from "../shared/fileRef";
+import { MERMAID_BLOCK } from "./mermaid";
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -52,7 +53,7 @@ const marked = new Marked({
     code({ text, lang }: Tokens.Code): string {
       const language = (lang ?? "").trim().split(/\s+/)[0] ?? "";
       return (
-        `<div class="code-block"><div class="code-header"><span class="code-lang">${escapeHtml(language)}</span>` +
+        `<div class="code-block${language.toLowerCase() === "mermaid" ? ` ${MERMAID_BLOCK}` : ""}"><div class="code-header"><span class="code-lang">${escapeHtml(language)}</span>` +
         `<button type="button" class="code-copy ${copyMarker}" data-action="copy-code">${escapeHtml(copyLabel)}</button>` +
         `<button type="button" class="code-apply ${applyMarker}" data-action="apply-code">${escapeHtml(applyLabel)}</button></div>` +
         `<pre><code class="hljs${language ? ` language-${escapeHtml(language)}` : ""}">${highlight(text, language)}</code></pre></div>`

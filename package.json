@@ -440,6 +440,7 @@
     "dompurify": "^3.4.18",
     "highlight.js": "^11.12.0",
     "marked": "^18.2.1",
+    "mermaid": "^12.4.0",
     "preact": "^11.2.0"
   },
   "devDependencies": {

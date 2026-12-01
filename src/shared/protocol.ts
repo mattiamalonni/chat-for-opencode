@@ -20,6 +20,7 @@ import type {
 import type { Compatibility } from "./compatibility";
 import type { ContractReport } from "./contract";
 import type { Strings } from "./strings";
+import type { UsageLimits } from "./usage";
 
 export type ConnectionStatus = "idle" | "starting" | "connected" | "reconnecting" | "error";
 
@@ -94,6 +95,15 @@ export interface SessionSummary {
   error?: "failed" | "interrupted";
   /** Name of the workspace folder this session belongs to (shown in multi-root workspaces). */
   folder?: string;
+  /** Total cost in US dollars reported by the server, when above zero. */
+  cost?: number;
+}
+
+/** A row of the session list's archive view. */
+export interface ArchivedSession {
+  id: string;
+  title: string;
+  updated: number;
 }
 
 /** A reusable prompt that can be inserted into the composer with `$variable` placeholders. */
@@ -246,6 +256,10 @@ export type HostMessage =
       selectedAgent?: string;
     }
   | { type: "sessions"; items: SessionSummary[]; currentId?: string; hasMore?: boolean }
+  /** OpenCode Console limits; `data` is null when not signed in, `error` when they could not be read. */
+  | { type: "usageLimits"; data: UsageLimits | null; error?: boolean }
+  /** Archived sessions of the connected folder, newest first, for the session list's archive view. */
+  | { type: "archivedSessions"; items: ArchivedSession[] }
   | { type: "session"; session: SessionPayload | null }
   | { type: "sessionDelta"; delta: SessionDelta }
   | { type: "event"; event: ServerEvent }
@@ -331,6 +345,13 @@ export type WebviewMessage =
   | { type: "deleteSession"; id: string }
   | { type: "deleteAllSessions" }
   | { type: "renameSession"; id: string; title: string }
+  /** Archive (`true`) or restore (`false`) a session; archived sessions leave the main list. */
+  | { type: "archiveSession"; id: string; archived: boolean }
+  | { type: "listArchivedSessions" }
+  /** Switch the open session from the plan agent to build and ask it to carry out the plan. */
+  | { type: "implementPlan" }
+  /** Ask for the OpenCode Console limits shown in the usage panel. */
+  | { type: "usageLimits" }
   | { type: "refreshSessions" }
   | { type: "loadMoreSessions" }
   | { type: "setModel"; model: ModelRef }

@@ -121,5 +121,6 @@ export function toSessionSummary(info: SessionInfo, messages?: SessionMessage[],
     waiting: sessionWaitingShell(messages),
     needsInput,
     ...(status === "failed" || status === "interrupted" ? { error: status } : {}),
+    ...(Number.isFinite(info.cost) && info.cost > 0 ? { cost: info.cost } : {}),
   };
 }
