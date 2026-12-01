@@ -30,10 +30,11 @@ screen readers and multi-window process management.
 3. **Open the sidebar**: click the OpenCode icon. Expect "Starting OpenCode…" then the welcome text.
    _OpenCode: Show Logs_ shows `[sdk] host ready (opencode …)` and no password.
    3b. **Connect panel**: run _OpenCode: Connect Provider…_ from the palette (or the plug icon in the
-   view's title bar). The provider grid loads and saved accounts, if any, appear in a **Connected
-   accounts** card at the top, active first. The chat must stay connected — no "Starting OpenCode…"
+   view's title bar). The _Accounts & providers_ tab opens: saved accounts, if any, are listed first
+   (active one marked), then the provider grid. The chat must stay connected — no "Starting OpenCode…"
    banner while the panel loads or after signing in. Environment-variable methods must not be
-   offered.
+   offered; an env-only provider shows which variable to set. Resize the editor to a narrow column:
+   account actions move under the account name and nothing scrolls sideways.
    - Click a provider card with one sign-in method (e.g. GitHub Copilot): the form opens directly.
      A provider with two methods (e.g. OpenAI: API key + ChatGPT) shows the small method picker;
      fields with options (GitHub deployment type) are `<select>`s and the Enterprise URL appears

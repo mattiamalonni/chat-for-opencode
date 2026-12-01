@@ -48,16 +48,11 @@ export class ConnectController implements vscode.Disposable {
       return;
     }
     const dist = vscode.Uri.joinPath(this.extensionUri, "dist");
-    const panel = vscode.window.createWebviewPanel(
-      "opencode.connect",
-      vscode.l10n.t("OpenCode – Connect provider"),
-      vscode.ViewColumn.Beside,
-      {
-        enableScripts: true,
-        localResourceRoots: [dist],
-        retainContextWhenHidden: false,
-      },
-    );
+    const panel = vscode.window.createWebviewPanel("opencode.connect", vscode.l10n.t("OpenCode – Accounts"), vscode.ViewColumn.Beside, {
+      enableScripts: true,
+      localResourceRoots: [dist],
+      retainContextWhenHidden: false,
+    });
     this.attachPanel(panel);
   }
 
@@ -65,7 +60,7 @@ export class ConnectController implements vscode.Disposable {
   attachPanel(panel: vscode.WebviewPanel): void {
     this.resetAbort();
     this.panel = panel;
-    loadBundle(panel.webview, this.extensionUri, "connect", vscode.l10n.t("OpenCode – Connect provider"));
+    loadBundle(panel.webview, this.extensionUri, "connect", vscode.l10n.t("OpenCode – Accounts"));
     for (const sub of this.subscriptions) sub.dispose();
     this.subscriptions = [
       panel.webview.onDidReceiveMessage((msg: unknown) => {

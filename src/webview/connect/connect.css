@@ -1,12 +1,18 @@
 /*
- * Connect panel styling: every colour comes from VS Code theme tokens so the panel follows light,
- * dark and high-contrast themes without hard-coded palettes. Only spacing and shape are ours.
+ * Accounts & providers panel. Every colour comes from VS Code theme tokens, so the panel follows
+ * light, dark and high-contrast themes; only spacing and shape are ours. Layout is fluid: grids fill
+ * the width, and container queries rearrange rows when the editor column is narrow.
  */
 :root {
-  --oc-border: var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-contrastBorder, transparent)));
+  --oc-border: var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-contrastBorder, rgba(128, 128, 128, 0.35))));
   --oc-surface: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
   --oc-hover: var(--vscode-list-hoverBackground, var(--vscode-editorWidget-background));
+  --oc-muted: var(--vscode-descriptionForeground);
+  --oc-accent: var(--vscode-focusBorder, var(--vscode-button-background));
+  --oc-success: var(--vscode-testing-iconPassed, var(--vscode-charts-green, #3fb950));
+  --oc-danger: var(--vscode-errorForeground, #f85149);
   --oc-radius: 6px;
+  --oc-gap: 12px;
 }
 
 * {
@@ -45,6 +51,16 @@ body {
   outline-offset: 2px;
 }
 
+svg {
+  flex: none;
+}
+
+.flip {
+  transform: rotate(180deg);
+}
+
+/* ---- controls ------------------------------------------------------------------------------- */
+
 button,
 input,
 select {
@@ -53,30 +69,65 @@ select {
 }
 
 button {
-  padding: 5px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 12px;
   border: 1px solid var(--vscode-button-border, transparent);
   border-radius: var(--oc-radius);
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
   cursor: pointer;
+  white-space: nowrap;
   transition:
     background-color 80ms ease-out,
     border-color 80ms ease-out;
 }
 
-button:hover:not(:disabled) {
-  background: var(--vscode-button-hoverBackground);
-}
-
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 
+button.primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button.secondary {
+  background: var(--vscode-button-secondaryBackground, var(--oc-surface));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+}
+
+button.secondary:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--oc-hover));
+}
+
+button.icon-button {
+  min-width: 28px;
+  padding: 4px;
+  background: none;
+  border-color: transparent;
+  color: var(--oc-muted);
+}
+
+button.icon-button:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, var(--oc-hover));
+  color: var(--vscode-foreground);
+}
+
+button.icon-button.danger:hover:not(:disabled) {
+  color: var(--oc-danger);
+}
+
 button.link {
+  min-height: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
   background: none;
   color: var(--vscode-textLink-foreground);
 }
@@ -86,33 +137,13 @@ button.link:hover:not(:disabled) {
   text-decoration: underline;
 }
 
-.connect-refresh {
-  flex: none;
-}
-
-.connect-action {
-  padding: 2px 8px;
-  border-color: var(--oc-border);
-  border-radius: 4px;
-  background: var(--vscode-button-secondaryBackground, var(--oc-surface));
-  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
-  font-size: 0.9em;
-}
-
-.connect-action:hover:not(:disabled) {
-  background: var(--vscode-button-secondaryHoverBackground, var(--oc-hover));
-}
-
-.connect-action-danger:hover:not(:disabled) {
-  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-testing-iconFailed, var(--oc-border)));
-  background: var(--vscode-inputValidation-errorBackground, var(--oc-hover));
-}
-
 input[type="text"],
 input[type="password"],
 input[type="number"],
+input[type="search"],
 select {
   width: 100%;
+  min-height: 30px;
   padding: 5px 8px;
   border: 1px solid var(--vscode-input-border, var(--oc-border));
   border-radius: 4px;
@@ -121,221 +152,333 @@ select {
 }
 
 input::placeholder {
-  color: var(--vscode-input-placeholderForeground, var(--vscode-descriptionForeground));
+  color: var(--vscode-input-placeholderForeground);
 }
 
 input:focus,
 select:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
   border-color: var(--vscode-focusBorder);
 }
 
 input[type="checkbox"] {
-  accent-color: var(--vscode-focusBorder);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--vscode-button-background);
 }
 
+/* ---- page ----------------------------------------------------------------------------------- */
+
 .connect-app {
-  max-width: 980px;
+  container-type: inline-size;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 8px 24px 48px;
+  padding: clamp(14px, 4vw, 32px);
 }
 
 .connect-header {
-  position: sticky;
-  top: 0;
-  z-index: 5;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
-  padding: 12px 0 14px;
+  gap: var(--oc-gap);
+  padding-bottom: 16px;
+  margin-bottom: 20px;
   border-bottom: 1px solid var(--oc-border);
-  background: var(--vscode-editor-background);
 }
 
-.connect-header > div:first-child {
+.connect-heading {
   min-width: 0;
 }
 
 .connect-header h1 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
-  font-size: 1.35em;
+  font-size: 1.45em;
   font-weight: 600;
-  letter-spacing: 0.2px;
-}
-
-.connect-header h1::before {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--vscode-testing-iconPassed, var(--vscode-charts-green, var(--vscode-focusBorder)));
-  content: "";
+  letter-spacing: -0.01em;
 }
 
 .connect-header p {
-  max-width: 76ch;
-  margin: 5px 0 0 15px;
+  margin: 4px 0 0;
+  max-width: 62ch;
 }
 
 .connect-muted {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.92em;
+  color: var(--oc-muted);
 }
 
-.connect-section {
-  padding-top: 18px;
+.connect-refresh .spin {
+  animation: connect-spin 900ms linear infinite;
 }
 
-.connect-section > h2 {
-  margin: 0 0 10px;
-  font-size: 1.08em;
-  font-weight: 600;
-}
+/* ---- notice --------------------------------------------------------------------------------- */
 
-.connect-connected {
-  padding: 12px 14px 6px;
+.connect-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 8px 8px 8px 12px;
   border: 1px solid var(--oc-border);
-  border-left: 3px solid var(--vscode-testing-iconPassed, var(--vscode-charts-green, var(--oc-border)));
+  border-left-width: 3px;
   border-radius: var(--oc-radius);
   background: var(--oc-surface);
 }
 
-.connect-connected h2 {
+.connect-notice > svg {
+  margin-top: 3px;
+}
+
+.connect-notice > span {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.connect-notice.success {
+  border-left-color: var(--oc-success);
+}
+
+.connect-notice.success > svg {
+  color: var(--oc-success);
+}
+
+.connect-notice.error {
+  border-left-color: var(--oc-danger);
+}
+
+.connect-notice.error > svg {
+  color: var(--oc-danger);
+}
+
+/* ---- sections ------------------------------------------------------------------------------- */
+
+.connect-section + .connect-section {
+  margin-top: 28px;
+}
+
+.connect-section-head {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 0 0 4px;
-  font-size: 1.02em;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.connect-section-head h2 {
+  margin: 0;
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--oc-muted);
+}
+
+.connect-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: 0.8em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.connect-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--oc-border);
+  border-radius: var(--oc-radius);
+  color: var(--oc-muted);
+}
+
+.connect-loading {
+  border-style: solid;
+}
+
+ul.connect-accounts,
+ul.connect-providers,
+ul.connect-methods,
+ol.connect-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- accounts ------------------------------------------------------------------------------- */
+
+.connect-accounts {
+  border: 1px solid var(--oc-border);
+  border-radius: var(--oc-radius);
+  background: var(--oc-surface);
+  overflow: hidden;
+}
+
+.connect-account {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "avatar main actions"
+    "rename rename rename";
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 12px;
+}
+
+.connect-account + .connect-account {
+  border-top: 1px solid var(--oc-border);
+}
+
+.connect-account > .connect-avatar {
+  grid-area: avatar;
+}
+
+.connect-account-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.connect-account-main strong,
+.connect-account-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connect-account-main span {
+  font-size: 0.9em;
+}
+
+.connect-account-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.connect-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
   font-weight: 600;
 }
 
-.connect-connected h2::before {
-  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green, var(--vscode-foreground)));
-  content: "✓";
+.connect-account.is-active .connect-avatar {
+  box-shadow:
+    0 0 0 2px var(--oc-surface),
+    0 0 0 3px var(--oc-success);
 }
+
+.connect-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 0.9em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.connect-badge-active {
+  border: 1px solid var(--oc-success);
+  color: var(--oc-success);
+}
+
+.connect-rename {
+  grid-area: rename;
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.connect-rename input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- providers ------------------------------------------------------------------------------ */
 
 .connect-search-wrap {
   position: relative;
-  margin: 16px 0 4px;
+  margin-bottom: 12px;
 }
 
 .connect-search-icon {
   position: absolute;
   top: 50%;
   left: 10px;
-  color: var(--vscode-descriptionForeground);
-  font-size: 1.2em;
-  line-height: 1;
   transform: translateY(-50%);
+  color: var(--oc-muted);
   pointer-events: none;
 }
 
-.connect-search {
-  width: 100%;
-  padding-left: 32px !important;
-}
-
-.connect-notice {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 14px;
-  padding: 9px 12px;
-  border-radius: var(--oc-radius);
-  cursor: pointer;
-}
-
-.connect-notice::before {
-  font-weight: 700;
-}
-
-.connect-notice.success {
-  border: 1px solid var(--vscode-testing-iconPassed, var(--vscode-charts-green, var(--oc-border)));
-  background: var(--vscode-inputValidation-infoBackground, var(--oc-surface));
-}
-
-.connect-notice.success::before {
-  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green, var(--vscode-foreground)));
-  content: "✓";
-}
-
-.connect-notice.error {
-  border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-testing-iconFailed, var(--oc-border)));
-  background: var(--vscode-inputValidation-errorBackground, var(--oc-surface));
-}
-
-.connect-notice.error::before {
-  color: var(--vscode-inputValidation-errorBorder, var(--vscode-testing-iconFailed, var(--vscode-foreground)));
-  content: "!";
-}
-
-.connect-state {
-  margin: 24px 0;
-  padding: 18px;
-  border: 1px dashed var(--oc-border);
-  border-radius: var(--oc-radius);
-  color: var(--vscode-descriptionForeground);
-  text-align: center;
-}
-
-.connect-providers,
-.connect-accounts,
-.connect-methods {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
+input.connect-search {
+  padding-left: 30px;
 }
 
 .connect-providers {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 10px;
-  margin-top: 14px;
+}
+
+.connect-providers > li {
+  display: flex;
 }
 
 .connect-provider {
-  display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: stretch;
-  gap: 9px;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  padding: 12px 13px;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 84px;
+  padding: 12px;
   border: 1px solid var(--oc-border);
-  border-radius: var(--oc-radius);
   background: var(--oc-surface);
-  color: var(--vscode-foreground);
-  font: inherit;
+  color: inherit;
   text-align: left;
-  transition:
-    border-color 80ms ease-out,
-    background-color 80ms ease-out;
+  white-space: normal;
 }
 
 .connect-provider:hover:not(:disabled) {
-  border-color: var(--vscode-focusBorder, var(--oc-border));
+  border-color: var(--oc-accent);
   background: var(--oc-hover);
-}
-
-.connect-provider:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: 2px;
 }
 
 .connect-provider-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  width: 100%;
+  min-width: 0;
+}
+
+.connect-provider-head .connect-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 0.85em;
 }
 
 .connect-provider-head strong {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -343,193 +486,205 @@ input[type="checkbox"] {
 .connect-provider-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-}
-
-.connect-provider .connect-muted {
-  margin: 0;
-  font-size: 0.85em;
+  gap: 4px;
 }
 
 .connect-chip {
-  padding: 1px 7px;
-  border: 1px solid var(--oc-border);
-  border-radius: 10px;
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.82em;
-}
-
-.connect-account {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 9px 2px;
-  border-top: 1px solid var(--oc-border);
-}
-
-.connect-account:first-child {
-  border-top: 0;
-}
-
-.connect-account-main {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  gap: 9px;
-  min-width: 160px;
-}
-
-.connect-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border: 1px solid var(--oc-border);
-  border-radius: 50%;
-  background: var(--vscode-badge-background, var(--oc-hover));
-  color: var(--vscode-badge-foreground, var(--vscode-foreground));
-  font-size: 0.85em;
-  font-weight: 600;
-}
-
-.connect-account-main strong {
-  font-weight: 600;
-}
-
-.connect-account-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.connect-badge {
   padding: 1px 8px;
-  border: 1px solid var(--vscode-badge-border, transparent);
-  border-radius: 10px;
-  background: var(--vscode-badge-background);
-  color: var(--vscode-badge-foreground);
-  font-size: 0.82em;
-  white-space: nowrap;
-}
-
-.connect-badge-active::before {
-  margin-right: 5px;
-  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green, var(--vscode-badge-foreground)));
-  content: "●";
-  font-size: 0.8em;
-}
-
-.connect-inline-form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  width: 100%;
-  margin-top: 2px;
-}
-
-.connect-inline-form input {
-  max-width: 260px;
-}
-
-.connect-subview {
-  max-width: 720px;
-  padding: 16px 18px 20px;
   border: 1px solid var(--oc-border);
-  border-radius: var(--oc-radius);
-  background: var(--oc-surface);
+  border-radius: 10px;
+  color: var(--oc-muted);
+  font-size: 0.85em;
 }
 
-.connect-subview > button.link:first-child {
-  display: inline-block;
+.connect-provider-hint {
+  color: var(--oc-muted);
+  font-size: 0.9em;
+}
+
+/* Env-only providers cannot be signed in from here: readable, but clearly not a button. */
+.connect-provider.is-env-only:disabled {
+  opacity: 1;
+  border-style: dashed;
+  background: none;
+}
+
+.connect-provider.is-env-only .connect-avatar {
+  opacity: 0.6;
+}
+
+/* ---- method picker, form and sign-in steps ---------------------------------------------------- */
+
+.connect-panel {
+  max-width: 600px;
+}
+
+.connect-back {
   margin-bottom: 12px;
 }
 
-.connect-methods li {
-  border-top: 1px solid var(--oc-border);
+.connect-panel-title {
+  margin: 0 0 4px;
+  font-size: 1.2em;
+  font-weight: 600;
 }
 
-.connect-methods li:first-child {
-  border-top: 0;
+.connect-panel-title .connect-muted {
+  font-weight: 400;
 }
 
-.connect-methods button {
+ul.connect-methods {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.connect-method {
   width: 100%;
-  margin: 6px 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--oc-border);
+  background: var(--oc-surface);
+  color: inherit;
   text-align: left;
+  white-space: normal;
 }
 
-.connect-methods button::after {
-  float: right;
-  color: var(--vscode-descriptionForeground);
-  content: "›";
+.connect-method:hover:not(:disabled) {
+  border-color: var(--oc-accent);
+  background: var(--oc-hover);
+}
+
+.connect-method-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.connect-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
 }
 
 .connect-field {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-  margin: 14px 0;
+  display: grid;
+  gap: 4px;
 }
 
 .connect-field label {
   font-weight: 600;
 }
 
-.connect-field small {
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
+.connect-field small,
+.connect-steps small {
+  color: var(--oc-muted);
+}
+
+.connect-field-check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.connect-field-check label {
+  order: 2;
+}
+
+.connect-field-check small {
+  grid-column: 1 / -1;
 }
 
 .connect-field select[multiple] {
-  min-height: 76px;
+  min-height: 96px;
 }
 
-.connect-field .link {
-  align-self: flex-start;
+.connect-required {
+  color: var(--oc-danger);
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.connect-callout {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--oc-accent);
+  border-radius: 0 var(--oc-radius) var(--oc-radius) 0;
+  background: var(--vscode-textBlockQuote-background, var(--oc-surface));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+ol.connect-steps {
+  counter-reset: step;
+  display: grid;
+  gap: 18px;
+  margin-top: 22px;
+}
+
+.connect-steps > li {
+  counter-increment: step;
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding-left: 34px;
+}
+
+.connect-steps > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--oc-border);
+  border-radius: 50%;
+  color: var(--oc-muted);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.connect-step-title {
+  font-weight: 600;
 }
 
 .connect-command {
   display: block;
-  padding: 9px 11px;
-  border: 1px solid var(--oc-border);
+  padding: 8px 10px;
   border-radius: 4px;
   background: var(--vscode-textCodeBlock-background, var(--oc-surface));
-  font-family: var(--vscode-editor-font-family, monospace);
-}
-
-.connect-form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--oc-border);
+  font-family: var(--vscode-editor-font-family);
+  overflow-wrap: anywhere;
 }
 
 .connect-status {
-  margin: 14px 0 0;
-  color: var(--vscode-descriptionForeground);
-}
-
-.connect-status-pending {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 18px 0 0;
+  color: var(--oc-muted);
 }
 
-.connect-status-pending::before {
-  width: 11px;
-  height: 11px;
-  border: 2px solid var(--vscode-focusBorder, var(--oc-border));
+.connect-status.is-error {
+  color: var(--oc-danger);
+}
+
+.connect-spinner {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--oc-accent);
   border-top-color: transparent;
   border-radius: 50%;
-  content: "";
   animation: connect-spin 900ms linear infinite;
 }
 
@@ -538,6 +693,49 @@ input[type="checkbox"] {
     transform: rotate(360deg);
   }
 }
+
+/* ---- narrow columns --------------------------------------------------------------------------- */
+
+@container (max-width: 520px) {
+  .connect-refresh-label {
+    display: none;
+  }
+
+  .connect-refresh {
+    padding: 4px;
+    min-width: 28px;
+  }
+
+  /* Actions move under the account name instead of squeezing it. */
+  .connect-account {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "avatar main"
+      ". actions"
+      "rename rename";
+    row-gap: 6px;
+  }
+
+  .connect-account-actions {
+    flex-wrap: wrap;
+  }
+
+  .connect-actions > button {
+    flex: 1 1 auto;
+  }
+}
+
+@container (max-width: 340px) {
+  .connect-rename {
+    flex-wrap: wrap;
+  }
+
+  .connect-rename input {
+    flex-basis: 100%;
+  }
+}
+
+/* ---- accessibility ---------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -553,16 +751,14 @@ input[type="checkbox"] {
   }
 
   .connect-provider,
-  .connect-connected,
-  .connect-subview,
+  .connect-method,
+  .connect-accounts,
   .connect-notice,
-  .connect-state {
-    border: 1px solid CanvasText;
-  }
-
-  .connect-badge,
+  .connect-empty,
+  .connect-count,
   .connect-chip,
-  .connect-avatar {
+  .connect-avatar,
+  .connect-badge {
     border: 1px solid CanvasText;
   }
 }

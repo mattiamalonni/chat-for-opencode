@@ -4,6 +4,7 @@ import type { ConnectAttemptView, ConnectHostMessage } from "../../shared/protoc
 import { fieldApplies as matches } from "../../shared/formWhen";
 import { STRINGS, type StringKey, type Strings } from "../../shared/strings";
 import { StringsContext, useT } from "../i18n";
+import { IconCheck, IconChevron, IconClose, IconCopy, IconEdit, IconOpen, IconRefresh, IconTrash, IconWarning } from "../icons";
 import { onHostMessage, post } from "./vscode";
 
 type View =
@@ -22,7 +23,9 @@ interface AttemptStatus {
   message?: string;
 }
 
-function methodLabel(type: IntegrationMethod["type"], t: (key: StringKey) => string, fallback?: string): string {
+type T = (key: StringKey, ...args: (string | number)[]) => string;
+
+function methodLabel(type: IntegrationMethod["type"], t: T, fallback?: string): string {
   if (fallback) return fallback;
   switch (type) {
     case "key":
@@ -36,6 +39,31 @@ function methodLabel(type: IntegrationMethod["type"], t: (key: StringKey) => str
     case "env":
       return t("connectMethodEnv");
   }
+}
+
+/** One line under a method's name in the picker: what the user will be asked to do. */
+function methodHint(type: IntegrationMethod["type"], t: T): string {
+  switch (type) {
+    case "key":
+      return t("connectMethodKeyHint");
+    case "oauth":
+      return t("connectMethodOAuthHint");
+    case "command":
+      return t("connectMethodCommandHint");
+    case "external":
+      return t("connectMethodExternalHint");
+    case "env":
+      return t("connectMethodEnv");
+  }
+}
+
+/** Saved credentials are typed `key` / `oauth` / `external`; show them the way sign-in methods are named. */
+function credentialType(type: CredentialSummary["type"], t: T): string {
+  return methodLabel(type, t);
+}
+
+function accountCount(count: number, t: T): string {
+  return count === 1 ? t("connectAccountCountOne") : t("connectAccountCountMany", count);
 }
 
 function initialValues(fields: FormField[]): Record<string, FormValue> {
@@ -78,6 +106,10 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
   const [code, setCode] = useState("");
   const [renaming, setRenaming] = useState<string | undefined>();
   const [renameValue, setRenameValue] = useState("");
+  // `autoFocus` only works on page load; move focus into the rename box when it opens.
+  useEffect(() => {
+    if (renaming) document.getElementById(`connect-rename-${renaming}`)?.focus();
+  }, [renaming]);
 
   useEffect(() => {
     const off = onHostMessage((msg: ConnectHostMessage) => {
@@ -196,7 +228,8 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
     if (field.hidden || !matches(field, values)) return null;
     const value = values[field.key];
     const id = `field-${field.key}`;
-    const common = { id, disabled: busy, title: field.description };
+    const help = field.description ? `${id}-help` : undefined;
+    const common = { id, disabled: busy, "aria-describedby": help };
     let input;
     const options = field.options ?? [];
     if (field.type === "boolean") {
@@ -276,20 +309,29 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
       );
     }
     return (
-      <div class="connect-field" key={field.key}>
-        <label for={id}>{field.title ?? field.key}</label>
+      <div class={`connect-field${field.type === "boolean" ? " connect-field-check" : ""}`} key={field.key}>
+        <label for={id}>
+          {field.title ?? field.key}
+          {field.required ? (
+            <span class="connect-required" aria-hidden="true">
+              {" "}
+              *
+            </span>
+          ) : null}
+        </label>
         {input}
         {field.type === "external" && field.url ? (
           <button type="button" class="link" onClick={() => post({ type: "openLink", href: field.url! })}>
             {t("connectOpenBrowser")}
           </button>
         ) : null}
-        {field.description ? <small>{field.description}</small> : null}
+        {field.description ? <small id={help}>{field.description}</small> : null}
       </div>
     );
   };
 
   const query = search.trim().toLowerCase();
+  const providerName = (id: string) => items.find((item) => item.id === id)?.name ?? id;
   const visibleItems = query
     ? items.filter(
         (item) =>
@@ -305,175 +347,237 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
     .sort((a, b) => Number(b.active) - Number(a.active) || a.label.localeCompare(b.label))
     .filter((credential) => {
       if (!query) return true;
-      const provider = items.find((item) => item.id === credential.integrationID);
-      return credential.label.toLowerCase().includes(query) || (provider?.name ?? credential.integrationID).toLowerCase().includes(query);
+      return credential.label.toLowerCase().includes(query) || providerName(credential.integrationID).toLowerCase().includes(query);
     });
 
-  const accountCard = (credential: CredentialSummary) => {
-    const integration = items.find((item) => item.id === credential.integrationID);
+  const accountRow = (credential: CredentialSummary) => {
+    const name = credential.label || providerName(credential.integrationID);
     return (
-      <li class="connect-account" key={credential.id}>
+      <li class={`connect-account${credential.active ? " is-active" : ""}`} key={credential.id}>
+        <span class="connect-avatar" aria-hidden="true">
+          {(providerName(credential.integrationID) || "?").slice(0, 1).toUpperCase()}
+        </span>
         <div class="connect-account-main">
-          <span class="connect-avatar" aria-hidden="true">
-            {(credential.label || "?").slice(0, 1).toUpperCase()}
-          </span>
-          <strong>{credential.label}</strong>
+          <strong title={name}>{name}</strong>
           <span class="connect-muted">
-            {integration?.name ?? credential.integrationID} · {credential.type}
+            {providerName(credential.integrationID)} · {credentialType(credential.type, t)}
           </span>
         </div>
         <div class="connect-account-actions">
           {credential.active ? (
-            <span class="connect-badge connect-badge-active">{t("connectActive")}</span>
+            <span class="connect-badge connect-badge-active">
+              <IconCheck aria-hidden="true" /> {t("connectActive")}
+            </span>
           ) : (
             <button
               type="button"
-              class="connect-action"
+              class="secondary"
               disabled={busy}
+              aria-label={`${t("connectActivate")}: ${name}`}
               onClick={() => post({ type: "activateCredential", id: credential.id })}
             >
-              {t("connectActivate")}
+              {t("connectUse")}
             </button>
           )}
           <button
             type="button"
-            class="connect-action"
+            class="icon-button"
             disabled={busy}
+            title={t("connectRename")}
+            aria-label={`${t("connectRename")}: ${name}`}
+            aria-expanded={renaming === credential.id}
             onClick={() => {
-              setRenaming(credential.id);
+              setRenaming(renaming === credential.id ? undefined : credential.id);
               setRenameValue(credential.label);
             }}
           >
-            {t("connectRename")}
+            <IconEdit />
           </button>
           <button
             type="button"
-            class="connect-action connect-action-danger"
+            class="icon-button danger"
             disabled={busy}
+            title={t("connectDelete")}
+            aria-label={`${t("connectDelete")}: ${name}`}
             onClick={() => post({ type: "deleteCredential", id: credential.id })}
           >
-            {t("connectDelete")}
+            <IconTrash />
           </button>
         </div>
         {renaming === credential.id ? (
-          <div class="connect-inline-form">
+          <form
+            class="connect-rename"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!renameValue.trim()) return;
+              post({ type: "renameCredential", id: credential.id, label: renameValue.trim() });
+              setRenaming(undefined);
+            }}
+          >
             <input
+              id={`connect-rename-${credential.id}`}
               type="text"
               value={renameValue}
               onInput={(e) => setRenameValue(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setRenaming(undefined);
+              }}
               aria-label={t("connectNewLabel")}
             />
-            <button
-              type="button"
-              disabled={busy || !renameValue.trim()}
-              onClick={() => {
-                if (!renameValue.trim()) return;
-                post({ type: "renameCredential", id: credential.id, label: renameValue.trim() });
-                setRenaming(undefined);
-              }}
-            >
+            <button type="submit" class="primary" disabled={busy || !renameValue.trim()}>
               {t("save")}
             </button>
-            <button type="button" onClick={() => setRenaming(undefined)}>
+            <button type="button" class="secondary" onClick={() => setRenaming(undefined)}>
               {t("connectCancel")}
             </button>
-          </div>
+          </form>
         ) : null}
       </li>
     );
   };
 
+  const providerCard = (integration: IntegrationInfo) => {
+    const accounts = credentials.filter((credential) => credential.integrationID === integration.id).length;
+    const methods = signInMethods(integration);
+    const envNames = integration.methods.flatMap((method) => (method.type === "env" ? (method.names ?? []) : []));
+    const envOnly = methods.length === 0;
+    return (
+      <li key={integration.id}>
+        <button
+          type="button"
+          class={`connect-provider${envOnly ? " is-env-only" : ""}`}
+          disabled={busy || envOnly}
+          aria-label={`${integration.name} — ${envOnly ? t("connectNoMethods") : t("connectAddAccount")}`}
+          onClick={() => signIn(integration)}
+        >
+          <span class="connect-provider-head">
+            <span class="connect-avatar" aria-hidden="true">
+              {integration.name.slice(0, 1).toUpperCase()}
+            </span>
+            <strong>{integration.name}</strong>
+            {accounts > 0 ? <span class="connect-count">{accountCount(accounts, t)}</span> : null}
+          </span>
+          {envOnly ? (
+            <span class="connect-provider-hint">
+              {envNames.length > 0 ? t("connectEnvOnly", envNames.join(", ")) : t("connectNoMethods")}
+            </span>
+          ) : (
+            <span class="connect-provider-meta">
+              {methods.map((method, index) => (
+                <span class="connect-chip" key={`${method.type}-${index}`}>
+                  {methodLabel(method.type, t, method.label)}
+                </span>
+              ))}
+            </span>
+          )}
+        </button>
+      </li>
+    );
+  };
+
+  const backLink = (
+    <button type="button" class="link connect-back" onClick={back}>
+      <IconChevron class="flip" aria-hidden="true" /> {t("connectBack")}
+    </button>
+  );
+
+  const pasteCode = attempt ? attempt.kind === "oauth" && (attempt.paste === true || attempt.mode === "code") : false;
+
   return (
     <main class="connect-app">
       <header class="connect-header">
-        <div>
-          <h1>{t("appName")} · /connect</h1>
+        <div class="connect-heading">
+          <h1>{t("connectTitle")}</h1>
           <p class="connect-muted">{t("connectSubtitle")}</p>
         </div>
-        <button type="button" class="connect-refresh" disabled={busy} onClick={() => post({ type: "refresh" })}>
-          <span aria-hidden="true">↻</span> {t("connectRefresh")}
+        <button
+          type="button"
+          class="secondary connect-refresh"
+          disabled={busy}
+          title={t("connectRefresh")}
+          aria-label={t("connectRefresh")}
+          onClick={() => post({ type: "refresh" })}
+        >
+          <IconRefresh class={busy && loaded ? "spin" : undefined} />
+          <span class="connect-refresh-label">{t("connectRefresh")}</span>
         </button>
       </header>
 
       {notice ? (
-        <div class={`connect-notice ${notice.kind}`} role="status" onClick={() => setNotice(null)}>
-          {notice.message}
+        <div class={`connect-notice ${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
+          {notice.kind === "error" ? <IconWarning aria-hidden="true" /> : <IconCheck aria-hidden="true" />}
+          <span>{notice.message}</span>
+          <button type="button" class="icon-button" aria-label={t("dismiss")} title={t("dismiss")} onClick={() => setNotice(null)}>
+            <IconClose />
+          </button>
         </div>
       ) : null}
 
       {view.kind === "list" ? (
-        <section class="connect-section">
-          {visibleAccounts.length > 0 ? (
-            <div class="connect-connected">
-              <h2>{t("connectConnectedAccounts")}</h2>
-              <ul class="connect-accounts">{visibleAccounts.map(accountCard)}</ul>
+        <>
+          <section class="connect-section connect-connected" aria-labelledby="connect-accounts-title">
+            <div class="connect-section-head">
+              <h2 id="connect-accounts-title">{t("connectConnectedAccounts")}</h2>
+              {credentials.length > 0 ? <span class="connect-count">{credentials.length}</span> : null}
             </div>
-          ) : null}
-          {loaded && items.length > 0 ? (
-            <div class="connect-search-wrap">
-              <span class="connect-search-icon" aria-hidden="true">
-                ⌕
-              </span>
-              <input
-                type="text"
-                class="connect-search"
-                placeholder={t("connectSearch")}
-                value={search}
-                aria-label={t("connectSearch")}
-                onInput={(e) => setSearch(e.currentTarget.value)}
-              />
+            {visibleAccounts.length > 0 ? (
+              <ul class="connect-accounts">{visibleAccounts.map(accountRow)}</ul>
+            ) : (
+              <p class="connect-empty">{credentials.length > 0 ? t("connectNoAccountMatch") : t("connectNoAccountsYet")}</p>
+            )}
+          </section>
+
+          <section class="connect-section" aria-labelledby="connect-providers-title">
+            <div class="connect-section-head">
+              <h2 id="connect-providers-title">{t("connectProviders")}</h2>
+              {loaded && items.length > 0 ? <span class="connect-count">{items.length}</span> : null}
             </div>
-          ) : null}
-          {!loaded ? <p class="connect-state">{t("connectLoading")}</p> : null}
-          {loaded && items.length === 0 ? <p class="connect-state">{t("connectEmpty")}</p> : null}
-          {loaded && items.length > 0 && visibleItems.length === 0 ? <p class="connect-state">{t("noFilesOrSkillsFound")}</p> : null}
-          <ul class="connect-providers">
-            {visibleItems.map((integration) => {
-              const accounts = credentials.filter((credential) => credential.integrationID === integration.id);
-              const methods = signInMethods(integration);
-              return (
-                <li key={integration.id}>
-                  <button
-                    type="button"
-                    class="connect-provider"
-                    disabled={busy || methods.length === 0}
-                    aria-label={`${integration.name} — ${t("connectAddAccount")}`}
-                    onClick={() => signIn(integration)}
-                  >
-                    <span class="connect-provider-head">
-                      <strong>{integration.name}</strong>
-                    </span>
-                    <span class="connect-provider-meta">
-                      {methods.map((method, index) => (
-                        <span class="connect-chip" key={`${method.type}-${index}`}>
-                          {methodLabel(method.type, t, method.label)}
-                        </span>
-                      ))}
-                      {accounts.length > 0 ? (
-                        <span class="connect-badge">
-                          {accounts.length} {t("connectAccounts").toLowerCase()}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+            {loaded && items.length > 0 ? (
+              <div class="connect-search-wrap">
+                <svg class="connect-search-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="6.8" cy="6.8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5" />
+                  <path d="m10.2 10.2 3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+                <input
+                  type="search"
+                  class="connect-search"
+                  placeholder={t("connectSearch")}
+                  value={search}
+                  aria-label={t("connectSearch")}
+                  onInput={(e) => setSearch(e.currentTarget.value)}
+                />
+              </div>
+            ) : null}
+            {!loaded ? (
+              <p class="connect-empty connect-loading">
+                <span class="connect-spinner" aria-hidden="true" /> {t("connectLoading")}
+              </p>
+            ) : null}
+            {loaded && items.length === 0 ? <p class="connect-empty">{t("connectEmpty")}</p> : null}
+            {loaded && items.length > 0 && visibleItems.length === 0 ? (
+              <p class="connect-empty">{t("connectNoMatch", search.trim())}</p>
+            ) : null}
+            <ul class="connect-providers">{visibleItems.map(providerCard)}</ul>
+          </section>
+        </>
       ) : null}
 
       {view.kind === "methods" ? (
-        <section class="connect-section connect-subview">
-          <button type="button" class="link" onClick={back}>
-            ← {t("connectBack")}
-          </button>
-          <h2>{view.integration.name}</h2>
+        <section class="connect-section connect-panel" aria-labelledby="connect-methods-title">
+          {backLink}
+          <h2 id="connect-methods-title" class="connect-panel-title">
+            {view.integration.name}
+          </h2>
+          <p class="connect-muted">{t("connectChooseMethod")}</p>
           <ul class="connect-methods">
             {signInMethods(view.integration).map((method, index) => (
               <li key={`${method.type}-${index}`}>
-                <button type="button" disabled={busy} onClick={() => openForm(view.integration, method)}>
-                  {methodLabel(method.type, t, method.label)}
+                <button type="button" class="connect-method" disabled={busy} onClick={() => openForm(view.integration, method)}>
+                  <span class="connect-method-text">
+                    <strong>{methodLabel(method.type, t, method.label)}</strong>
+                    <span class="connect-muted">{methodHint(method.type, t)}</span>
+                  </span>
+                  <IconChevron aria-hidden="true" />
                 </button>
               </li>
             ))}
@@ -482,110 +586,148 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
       ) : null}
 
       {view.kind === "form" ? (
-        <section class="connect-section connect-subview connect-form-panel">
-          <button type="button" class="link" onClick={back}>
-            ← {t("connectBack")}
-          </button>
-          <h2>
-            {view.integration.name} · {methodLabel(view.method.type, t, view.method.label)}
+        <section class="connect-section connect-panel" aria-labelledby="connect-form-title">
+          {backLink}
+          <h2 id="connect-form-title" class="connect-panel-title">
+            {view.integration.name}
+            <span class="connect-muted"> · {methodLabel(view.method.type, t, view.method.label)}</span>
           </h2>
-          {view.method.type === "key" ? (
+          <form
+            class="connect-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            {view.method.type === "key" ? (
+              <div class="connect-field">
+                <label for="connect-key">
+                  {t("connectApiKey")}
+                  <span class="connect-required" aria-hidden="true">
+                    {" "}
+                    *
+                  </span>
+                </label>
+                <input
+                  id="connect-key"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck={false}
+                  placeholder={t("connectApiKeyPlaceholder")}
+                  value={key}
+                  disabled={busy}
+                  aria-describedby="connect-key-help"
+                  onInput={(e) => setKey(e.currentTarget.value)}
+                />
+                <small id="connect-key-help">{t("connectKeyHelp")}</small>
+              </div>
+            ) : null}
+            {(view.method.form ?? []).map(fieldInput)}
             <div class="connect-field">
-              <label for="connect-key">{t("connectApiKey")}</label>
+              <label for="connect-label">{t("connectAccountLabel")}</label>
               <input
-                id="connect-key"
-                type="password"
-                autocomplete="off"
-                placeholder={t("connectApiKeyPlaceholder")}
-                value={key}
+                id="connect-label"
+                type="text"
+                placeholder={t("connectAccountLabelPlaceholder")}
+                value={label}
                 disabled={busy}
-                onInput={(e) => setKey(e.currentTarget.value)}
+                onInput={(e) => setLabel(e.currentTarget.value)}
               />
-              <small>{t("connectKeyHelp")}</small>
             </div>
-          ) : null}
-          {(view.method.form ?? []).map(fieldInput)}
-          <div class="connect-field">
-            <label for="connect-label">{t("connectAccountLabel")}</label>
-            <input
-              id="connect-label"
-              type="text"
-              placeholder={t("connectAccountLabelPlaceholder")}
-              value={label}
-              disabled={busy}
-              onInput={(e) => setLabel(e.currentTarget.value)}
-            />
-          </div>
-          <div class="connect-form-actions">
-            <button type="button" disabled={busy || (view.method.type === "key" && !key.trim())} onClick={submit}>
-              {t("connectSubmit")}
-            </button>
-            <button type="button" disabled={busy} onClick={back}>
-              {t("connectCancel")}
-            </button>
-          </div>
+            <div class="connect-actions">
+              <button type="submit" class="primary" disabled={busy || (view.method.type === "key" && !key.trim())}>
+                {t("connectSubmit")}
+              </button>
+              <button type="button" class="secondary" disabled={busy} onClick={back}>
+                {t("connectCancel")}
+              </button>
+            </div>
+          </form>
         </section>
       ) : null}
 
       {view.kind === "attempt" && attempt ? (
-        <section class="connect-section connect-subview connect-attempt-panel">
-          <h2>
-            {attempt.integrationName} · {attempt.methodLabel}
+        <section class="connect-section connect-panel" aria-labelledby="connect-attempt-title">
+          <h2 id="connect-attempt-title" class="connect-panel-title">
+            {attempt.integrationName}
+            <span class="connect-muted"> · {attempt.methodLabel}</span>
           </h2>
-          {attempt.instructions ? <p>{attempt.instructions}</p> : null}
-          {attempt.url ? (
-            <div class="connect-form-actions">
-              <button type="button" onClick={() => post({ type: "openLink", href: attempt.url! })}>
-                {t("connectOpenBrowser")}
-              </button>
-              <button type="button" onClick={() => post({ type: "copy", text: `${attempt.instructions ?? ""}\n${attempt.url}` })}>
-                {t("connectCopyDetails")}
-              </button>
-            </div>
-          ) : null}
-          {attempt.command && attempt.command.length > 0 ? (
-            <div class="connect-field">
-              <code class="connect-command">{attempt.command.join(" ")}</code>
-              <button type="button" disabled={busy} onClick={() => post({ type: "runCommand" })}>
-                {t("connectRunCommand")}
-              </button>
-            </div>
-          ) : null}
-          {attempt.paste || attempt.kind === "oauth" ? (
-            <div class="connect-field">
-              <label for="connect-code">{t("connectCode")}</label>
-              <input
-                id="connect-code"
-                type="text"
-                placeholder={t("connectCodePlaceholder")}
-                value={code}
-                disabled={busy}
-                onInput={(e) => setCode(e.currentTarget.value)}
-              />
-              <small>{t("connectCodeHelp")}</small>
-            </div>
-          ) : null}
-          <div class="connect-form-actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                if (attempt.kind === "oauth" && (attempt.paste || attempt.mode === "code") && code.trim()) {
-                  post({ type: "completeOAuth", code: code.trim() });
-                  setCode("");
-                } else {
-                  post({ type: "checkAttempt" });
-                }
-              }}
-            >
-              {t("connectComplete")}
-            </button>
-            <button type="button" disabled={busy} onClick={() => post({ type: "cancelAttempt" })}>
-              {t("connectCancel")}
-            </button>
-          </div>
+          {attempt.instructions ? <p class="connect-callout">{attempt.instructions}</p> : null}
+          <ol class="connect-steps">
+            {attempt.url ? (
+              <li>
+                <span class="connect-step-title">{t("connectStepOpen")}</span>
+                <div class="connect-actions">
+                  <button type="button" class="primary" onClick={() => post({ type: "openLink", href: attempt.url! })}>
+                    <IconOpen aria-hidden="true" /> {t("connectOpenBrowser")}
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary"
+                    onClick={() => post({ type: "copy", text: `${attempt.instructions ?? ""}\n${attempt.url}`.trim() })}
+                  >
+                    <IconCopy aria-hidden="true" /> {t("connectCopyDetails")}
+                  </button>
+                </div>
+              </li>
+            ) : null}
+            {attempt.command && attempt.command.length > 0 ? (
+              <li>
+                <span class="connect-step-title">{t("connectStepCommand")}</span>
+                <code class="connect-command">{attempt.command.join(" ")}</code>
+                <div class="connect-actions">
+                  <button type="button" class="primary" disabled={busy} onClick={() => post({ type: "runCommand" })}>
+                    {t("connectRunCommand")}
+                  </button>
+                </div>
+              </li>
+            ) : null}
+            {pasteCode ? (
+              <li>
+                <label class="connect-step-title" for="connect-code">
+                  {t("connectStepPaste")}
+                </label>
+                <input
+                  id="connect-code"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck={false}
+                  placeholder={t("connectCodePlaceholder")}
+                  value={code}
+                  disabled={busy}
+                  aria-describedby="connect-code-help"
+                  onInput={(e) => setCode(e.currentTarget.value)}
+                />
+                <small id="connect-code-help">{t("connectCodeHelp")}</small>
+              </li>
+            ) : null}
+            <li>
+              <span class="connect-step-title">{t("connectStepConfirm")}</span>
+              <div class="connect-actions">
+                <button
+                  type="button"
+                  class={attempt.url && !pasteCode ? "secondary" : "primary"}
+                  disabled={busy}
+                  onClick={() => {
+                    if (pasteCode && code.trim()) {
+                      post({ type: "completeOAuth", code: code.trim() });
+                      setCode("");
+                    } else {
+                      post({ type: "checkAttempt" });
+                    }
+                  }}
+                >
+                  {t("connectComplete")}
+                </button>
+                <button type="button" class="secondary" disabled={busy} onClick={() => post({ type: "cancelAttempt" })}>
+                  {t("connectCancel")}
+                </button>
+              </div>
+            </li>
+          </ol>
           {status ? (
-            <p class={`connect-status ${status.status === "pending" ? "connect-status-pending" : ""}`} role="status">
+            <p class={`connect-status${status.status === "pending" ? " is-pending" : " is-error"}`} role="status">
+              {status.status === "pending" ? <span class="connect-spinner" aria-hidden="true" /> : <IconWarning aria-hidden="true" />}
               {status.status === "pending" ? t("connectWaiting") : (status.message ?? status.status)}
             </p>
           ) : null}

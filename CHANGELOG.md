@@ -6,6 +6,12 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Accounts & providers, redesigned:** the Connect panel is now a responsive _Accounts &
+  providers_ tab. Accounts list their provider and sign-in type, with **Use**, rename and remove as
+  compact controls that move under the name in a narrow column; provider cards count accounts
+  correctly and say which variable an environment-only provider needs; sign-in runs as numbered
+  steps with one primary action, and asks for a code only when the provider expects one. Notices can
+  be dismissed.
 - **User — Buttons by scope:** the view's title bar now holds the extension's actions — Tools &
   permissions, Connect provider, Open chat in editor and Settings, with reload, restart, stop, logs,
   setup, layout and What's New grouped in the **…** menu (also on the chat's editor tab). The chat

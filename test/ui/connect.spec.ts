@@ -23,7 +23,7 @@ const ANTHROPIC = {
 
 test.beforeEach(async ({ page }) => {
   await page.goto(HARNESS);
-  await expect(page.getByRole("heading", { name: "OpenCode · /connect" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: STRINGS.connectTitle })).toBeVisible();
   await host(page, { type: "init", strings: STRINGS, platform: "mac" });
   await host(page, { type: "integrations", items: [ANTHROPIC], credentials: [] });
   // The real host clears the busy flag after loading; the harness has no controller to do it.
@@ -194,4 +194,89 @@ test("hides env-only methods and keeps the picker for multiple sign-in methods",
   await expect(page.getByRole("button", { name: STRINGS.connectMethodKey })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with ChatGPT" })).toBeVisible();
   await expect(page.getByRole("button", { name: STRINGS.connectMethodEnv })).toHaveCount(0);
+});
+
+const SHOTS = join(__dirname, "screenshots");
+const ACCOUNTS = [
+  { id: "c1", integrationID: "anthropic", label: "Work", active: true, type: "key" as const },
+  { id: "c2", integrationID: "anthropic", label: "Personal", active: false, type: "oauth" as const },
+];
+const OLLAMA = { id: "ollama", name: "Ollama", methods: [{ type: "env" as const, names: ["OLLAMA_HOST"] }], connections: [] };
+
+test("account rows switch, rename and remove with labelled controls", async ({ page }) => {
+  await host(page, { type: "integrations", items: [ANTHROPIC, OLLAMA], credentials: ACCOUNTS });
+  const rows = page.locator(".connect-account");
+  await expect(rows.first()).toContainText(STRINGS.connectActive);
+  // Saved credential types read like sign-in methods, not raw ids.
+  await expect(rows.nth(1)).toContainText(`Anthropic · ${STRINGS.connectMethodOAuth}`);
+
+  await page.getByRole("button", { name: `${STRINGS.connectActivate}: Personal` }).click();
+  expect((await posted(page)).at(-1)).toEqual({ type: "activateCredential", id: "c2" });
+
+  await page.getByRole("button", { name: `${STRINGS.connectRename}: Personal` }).click();
+  const input = page.getByRole("textbox", { name: STRINGS.connectNewLabel });
+  await expect(input).toBeFocused();
+  await input.fill("Home");
+  await input.press("Enter");
+  expect((await posted(page)).at(-1)).toEqual({ type: "renameCredential", id: "c2", label: "Home" });
+  await expect(input).toHaveCount(0);
+
+  await page.getByRole("button", { name: `${STRINGS.connectDelete}: Work` }).click();
+  expect((await posted(page)).at(-1)).toEqual({ type: "deleteCredential", id: "c1" });
+});
+
+test("provider cards count accounts and explain env-only providers", async ({ page }) => {
+  await host(page, { type: "integrations", items: [ANTHROPIC, OLLAMA], credentials: ACCOUNTS });
+  const anthropic = page.locator(".connect-provider", { hasText: "Anthropic" });
+  await expect(anthropic.locator(".connect-count")).toHaveText(STRINGS.connectAccountCountMany.replace("{0}", "2"));
+  await host(page, { type: "integrations", items: [ANTHROPIC, OLLAMA], credentials: [ACCOUNTS[0]] });
+  await expect(anthropic.locator(".connect-count")).toHaveText(STRINGS.connectAccountCountOne);
+  const ollama = page.locator(".connect-provider", { hasText: "Ollama" });
+  await expect(ollama).toBeDisabled();
+  await expect(ollama).toContainText(STRINGS.connectEnvOnly.replace("{0}", "OLLAMA_HOST"));
+  await page.screenshot({ path: join(SHOTS, "connect-list-dark.png"), fullPage: true });
+
+  await page.getByRole("searchbox", { name: STRINGS.connectSearch }).fill("zzz");
+  await expect(page.getByText(STRINGS.connectNoMatch.replace("{0}", "zzz"))).toBeVisible();
+});
+
+test("a sign-in without a code to paste asks only to confirm, and notices can be dismissed", async ({ page }) => {
+  await host(page, {
+    type: "attempt",
+    attempt: {
+      kind: "oauth",
+      integrationID: "github-copilot",
+      integrationName: "GitHub Copilot",
+      methodID: "device",
+      methodLabel: "Device sign-in",
+      attemptID: "a1",
+      url: "https://github.com/login/device",
+      instructions: "Enter code ABCD-1234",
+      mode: "auto",
+      paste: false,
+    },
+  });
+  await expect(page.locator("#connect-code")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: STRINGS.connectOpenBrowser })).toHaveClass(/primary/);
+  await page.getByRole("button", { name: STRINGS.connectComplete }).click();
+  expect((await posted(page)).at(-1)).toEqual({ type: "checkAttempt" });
+  await page.screenshot({ path: join(SHOTS, "connect-attempt-dark.png") });
+
+  await host(page, { type: "notice", kind: "error", message: "Sign-in failed" });
+  const notice = page.getByRole("alert");
+  await expect(notice).toContainText("Sign-in failed");
+  await notice.getByRole("button", { name: STRINGS.dismiss }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test("a narrow editor column stacks account actions without horizontal scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await host(page, { type: "integrations", items: [ANTHROPIC, OLLAMA], credentials: ACCOUNTS });
+  const row = page.locator(".connect-account").nth(1);
+  const name = await row.locator(".connect-account-main").boundingBox();
+  const actions = await row.locator(".connect-account-actions").boundingBox();
+  expect(actions!.y).toBeGreaterThanOrEqual(name!.y + name!.height - 1);
+  await expect(page.locator(".connect-refresh-label")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.screenshot({ path: join(SHOTS, "connect-narrow-dark.png"), fullPage: true });
 });
