@@ -2,16 +2,28 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { ModelInfo } from "../shared/api";
 import { chatReducer, selectPendingShells } from "../shared/chatReducer";
 
-import type { ConnectionStatus, PendingJob, UiError } from "../shared/protocol";
+import type { AsideAnswer, ConnectionStatus, PendingJob, UiError } from "../shared/protocol";
 
 import { useT } from "./i18n";
-import { IconCheck, IconChevron, IconFileDoc, IconOpen, IconJumpTo, IconOpenCode, IconStop, IconTool, IconWarning } from "./icons";
+import {
+  IconCheck,
+  IconChevron,
+  IconClose,
+  IconFileDoc,
+  IconOpen,
+  IconJumpTo,
+  IconOpenCode,
+  IconStop,
+  IconTool,
+  IconWarning,
+} from "./icons";
 import { useOpenSubagent } from "./subagents";
 import { jobKey } from "./jobs";
 import { fileRefToPath } from "../shared/fileRef";
 
 import {
   AssistantStatus,
+  Markdown,
   formatDuration,
   LiveTurnRow,
   MessageView,
@@ -38,6 +50,8 @@ export function Conversation({
   onRevealed,
   onSuggestedPrompt,
   onImplementPlan,
+  asides = [],
+  onDismissAside,
 }: {
   chat: ReturnType<typeof chatReducer>;
   /** Running jobs reported live by the host, already filtered to this session. */
@@ -55,6 +69,9 @@ export function Conversation({
   onSuggestedPrompt?: (text: string) => void;
   /** Only the main chat offers the plan hand-off; the subagent modal leaves it out. */
   onImplementPlan?: () => void;
+  /** `/btw` side questions of this session; they are never part of the conversation itself. */
+  asides?: AsideAnswer[];
+  onDismissAside?: (id: string) => void;
 }) {
   const t = useT();
   const openSubagent = useOpenSubagent();
@@ -554,6 +571,42 @@ export function Conversation({
               </button>
             </div>
           )}
+          {asides.map((aside) => (
+            <aside key={aside.id} class={`aside-card ${aside.state}`} aria-label={t("asideTitle")}>
+              <div class="aside-header">
+                <strong>{t("asideTitle")}</strong>
+                <span class="aside-hint">{t("asideHint")}</span>
+                {onDismissAside && (
+                  <button
+                    type="button"
+                    class="icon-button tooltip-host"
+                    data-tooltip={t("dismiss")}
+                    aria-label={t("dismiss")}
+                    onClick={() => onDismissAside(aside.id)}
+                  >
+                    <IconClose />
+                  </button>
+                )}
+              </div>
+              <p class="aside-question">{aside.question}</p>
+              {aside.state === "loading" ? (
+                <div class="typing" aria-label={t("asideLoading")}>
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              ) : aside.state === "error" ? (
+                <p class="aside-error">{t("asideFailed")}</p>
+              ) : (
+                <>
+                  <Markdown text={aside.text ?? ""} />
+                  {aside.cost !== undefined && aside.cost > 0 && (
+                    <span class="aside-cost">{t("asideCost", `$${aside.cost.toFixed(4)}`)}</span>
+                  )}
+                </>
+              )}
+            </aside>
+          ))}
           {openTurn && <LiveTurnRow stats={openTurn} />}
           {chat.busy && chat.messages.at(-1)?.kind !== "assistant" && (
             <div class="typing" aria-label={t("thinking")}>

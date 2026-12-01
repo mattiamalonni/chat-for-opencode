@@ -34,6 +34,8 @@ export interface CommandHandlerHooks {
   postLocalIdle(sid: string, generation: number): void;
   connect(): Promise<void>;
   loadAll(): Promise<void>;
+  /** Re-read models, agents, skills and commands from the server. */
+  refreshCatalog(): Promise<void>;
   loadSession(info: SessionInfo, stale?: () => boolean): Promise<void>;
   send(text: string, attachments: Attachment[], context: ContextItem[], delivery?: "steer" | "queue", sessionId?: string): Promise<boolean>;
   /** Fills a library prompt's `$variables` from the editor and workspace as they are now. */
@@ -258,6 +260,38 @@ export class ChatCommandHandler {
           await this.postToolsPanel();
         }
         return;
+      case "reloadConfig": {
+        const client = h.getClient();
+        if (!client) return;
+        // The server cancels pending permissions and forms on reload: say so before doing it.
+        const pending = await client.pendingInputSessions().catch(() => undefined);
+        if (pending && pending.permissions.size + pending.forms.size > 0) {
+          const reload = h.t("Reload");
+          const answer = await h.confirmDanger({
+            title: h.t("Reload OpenCode configuration?"),
+            detail: h.t("Pending permission requests and questions will be cancelled. Running conversations continue at their next step."),
+            choices: [reload],
+          });
+          if (answer !== reload) return;
+        }
+        await client.reloadConfig();
+        h.post({ type: "configChanged", changed: false });
+        await h.refreshCatalog().catch((err) => h.log(`[config] catalog refresh after reload failed: ${String(err)}`));
+        return this.postToolsPanel();
+      }
+      case "checkPlugins":
+        if (!h.getClient()) return;
+        await h.getClient()!.checkPlugins();
+        return this.postToolsPanel();
+      case "updatePlugins":
+        if (!h.getClient() || msg.targets.length === 0) return;
+        try {
+          await h.getClient()!.updatePlugins(msg.targets);
+        } finally {
+          // A failed update still changes plugin states (failed / still outdated): show them.
+          await this.postToolsPanel();
+        }
+        return;
       case "cancelJob":
         if (!h.getClient()) return;
         await h.getClient()!.cancelJob(msg.id);
@@ -434,14 +468,15 @@ export class ChatCommandHandler {
       h.log(`[tools] ${what} unavailable: ${String(err)}`);
       return null;
     };
-    const [mcp, permissions] = await Promise.all([
+    const [mcp, permissions, plugins] = await Promise.all([
       client.mcpServers().catch(log("MCP servers")),
       client
         .projectId()
         .then((project) => (project ? client.savedPermissions(project) : []))
         .catch(log("saved permissions")),
+      client.plugins().catch(log("plugins")),
     ]);
-    h.post({ type: "toolsPanel", mcp, permissions });
+    h.post({ type: "toolsPanel", mcp, permissions, plugins });
   }
 
   private async deleteDraft(id: string): Promise<void> {

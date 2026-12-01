@@ -54,6 +54,26 @@ export class ChatPromptActions {
   }
 
   /** Compact the open session; returns false when it was refused or the server rejected it. */
+  /** Answers `question` from the session's context and posts it as an aside card, outside the history. */
+  async askAside(sessionId: string, question: string): Promise<boolean> {
+    if (!this.d.getClient()) await this.d.connect();
+    const client = this.d.getClient();
+    const id = `aside-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    this.d.post({ type: "aside", aside: { id, sessionId, question, state: "loading" } });
+    if (!client) {
+      this.d.post({ type: "aside", aside: { id, sessionId, question, state: "error" } });
+      return false;
+    }
+    try {
+      const answer = await client.askAside(sessionId, question);
+      this.d.post({ type: "aside", aside: { id, sessionId, question, state: "done", text: answer.text, cost: answer.cost } });
+      return true;
+    } catch {
+      this.d.post({ type: "aside", aside: { id, sessionId, question, state: "error" } });
+      return false;
+    }
+  }
+
   async compact(): Promise<boolean> {
     const s = translatedStrings();
     const sid = this.d.state.sessionId;
@@ -247,6 +267,17 @@ export class ChatPromptActions {
       }
       const continuation = (compactCommand[1] ?? "").trim();
       return continuation ? await this.send(continuation, attachments, context, delivery) : true;
+    }
+    // Local `/btw`: a side question answered from the session's context, never added to its history.
+    const asideCommand = child ? undefined : /^\/btw(?:\s+([\s\S]*))?$/.exec(text);
+    if (asideCommand) {
+      const question = (asideCommand[1] ?? "").trim();
+      if (!question || !this.d.state.sessionId) {
+        // Nothing to ask, or no conversation to ask about: give the text back instead of dropping it.
+        this.d.prefillDraft(text, attachments);
+        return false;
+      }
+      return await this.askAside(this.d.state.sessionId, question);
     }
     // A queued message starts no turn yet: leave the current turn's reconcile generation alone.
     const turn = {

@@ -16,6 +16,8 @@ type EmbeddedHost = Awaited<ReturnType<typeof OpenCode.create>>;
 /** The generated client groups shared by the embedded host and a remote endpoint client. */
 export type SdkHost = Omit<EmbeddedHost, "close" | "sessions" | "events" | "plugin" | typeof Symbol.asyncDispose> & {
   close?: () => Promise<void>;
+  /** The plugin client group only: on the embedded host `plugin` is also a function that registers one. */
+  plugin: Pick<EmbeddedHost["plugin"], "list" | "check" | "update">;
 };
 
 export interface CreateHostOptions {

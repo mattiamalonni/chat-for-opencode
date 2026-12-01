@@ -22,6 +22,11 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     setMcpConnected: vi.fn(async () => undefined),
     cancelJob: vi.fn(async () => undefined),
     sessionStats: vi.fn(async () => null),
+    pendingInputSessions: vi.fn(async () => ({ permissions: new Set<string>(), forms: new Set<string>() })),
+    reloadConfig: vi.fn(async () => undefined),
+    plugins: vi.fn(async () => [{ name: "opencode-wakatime", kind: "package", status: "active", outdated: true }]),
+    checkPlugins: vi.fn(async () => []),
+    updatePlugins: vi.fn(async () => undefined),
   };
   const hooks: CommandHandlerHooks = {
     getClient: () => client as never,
@@ -36,6 +41,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     postLocalIdle: vi.fn(),
     connect: vi.fn(async () => undefined),
     loadAll: vi.fn(async () => undefined),
+    refreshCatalog: vi.fn(async () => undefined),
     loadSession: vi.fn(async () => undefined),
     send: vi.fn(async () => true),
     fillPromptVariables: vi.fn(async (text: string) => text.replace("$diff", "DIFF@SEND")),
@@ -119,6 +125,7 @@ describe("ChatCommandHandler", () => {
       type: "toolsPanel",
       mcp: [{ name: "github", status: "connected" }],
       permissions: [{ id: "per_1", action: "shell", resource: "npm test", created: 1 }],
+      plugins: [{ name: "opencode-wakatime", kind: "package", status: "active", outdated: true }],
     };
     expect(hooks.post).toHaveBeenLastCalledWith(panel);
 
@@ -144,6 +151,39 @@ describe("ChatCommandHandler", () => {
     const [from, to] = client.sessionStats.mock.calls[0] as unknown as [number, number];
     expect(to - from).toBe(7 * 86_400_000);
     expect(hooks.post).toHaveBeenLastCalledWith({ type: "usageStats", days: 7, data: null });
+  });
+
+  it("reloads the configuration, then refreshes the catalog and the tools panel", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "reloadConfig" }));
+    expect(hooks.confirmDanger).not.toHaveBeenCalled();
+    expect(client.reloadConfig).toHaveBeenCalledTimes(1);
+    expect(hooks.post).toHaveBeenCalledWith({ type: "configChanged", changed: false });
+    expect(hooks.refreshCatalog).toHaveBeenCalledTimes(1);
+    expect(hooks.post).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: "toolsPanel",
+        plugins: [{ name: "opencode-wakatime", kind: "package", status: "active", outdated: true }],
+      }),
+    );
+  });
+
+  it("asks before a reload that would cancel pending requests, and stops on Cancel", async () => {
+    const { handler, hooks, client } = setup();
+    client.pendingInputSessions.mockResolvedValueOnce({ permissions: new Set(["s1"]), forms: new Set<string>() });
+    await handler.handle(msg({ type: "reloadConfig" }));
+    expect(hooks.confirmDanger).toHaveBeenCalledTimes(1);
+    expect(client.reloadConfig).not.toHaveBeenCalled();
+  });
+
+  it("checks and updates plugins, refreshing the panel even when an update fails", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "checkPlugins" }));
+    expect(client.checkPlugins).toHaveBeenCalledTimes(1);
+    client.updatePlugins.mockRejectedValueOnce(new Error("503"));
+    await expect(handler.handle(msg({ type: "updatePlugins", targets: ["opencode-wakatime"] }))).rejects.toThrow("503");
+    expect(client.updatePlugins).toHaveBeenCalledWith(["opencode-wakatime"]);
+    expect(hooks.post).toHaveBeenCalledTimes(2);
   });
 
   it("restores an archived session into the main list", async () => {

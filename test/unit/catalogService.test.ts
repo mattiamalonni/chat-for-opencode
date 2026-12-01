@@ -57,6 +57,7 @@ describe("CatalogService", () => {
       { name: "init", description: "cmd" },
       { name: "fork", description: "Fork the conversation, then send the rest of the prompt in the new branch" },
       { name: "compact", description: "Compact the conversation, then send the rest of the prompt" },
+      { name: "btw", description: "Ask a side question that is not added to the conversation" },
     ]);
   });
 
@@ -75,6 +76,7 @@ describe("CatalogService", () => {
       { name: "init", description: "cmd" },
       { name: "fork", description: "Fork the conversation, then send the rest of the prompt in the new branch" },
       { name: "compact", description: "Compact the conversation, then send the rest of the prompt" },
+      { name: "btw", description: "Ask a side question that is not added to the conversation" },
     ]);
   });
 

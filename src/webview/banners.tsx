@@ -197,6 +197,33 @@ export function ContractBanner({ failures, issuesUrl }: { failures: ContractRepo
   );
 }
 
+/** An OpenCode config file changed on disk: offer to reload it into the running host. */
+export function ConfigChangedBanner({ onDismiss }: { onDismiss: () => void }) {
+  const t = useT();
+  return (
+    <div class="banner info" role="status">
+      <div class="banner-main">
+        <IconWarning />
+        <span>
+          <strong>{t("configChanged")}</strong> {t("configChangedDetail")}
+        </span>
+        <button type="button" class="secondary compact" onClick={() => post({ type: "reloadConfig" })}>
+          {t("reloadConfig")}
+        </button>
+        <button
+          type="button"
+          class="icon-button dismiss tooltip-host"
+          data-tooltip={t("dismiss")}
+          aria-label={t("dismiss")}
+          onClick={onDismiss}
+        >
+          <IconClose />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function NoticeBanner({ error, onDismiss }: { error: UiError; onDismiss: () => void }) {
   return <ErrorBlock error={error} onDismiss={onDismiss} />;
 }

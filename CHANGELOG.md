@@ -19,6 +19,14 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   and carry the plan out in one click.
 - **User — Mermaid diagrams:** `mermaid` code blocks in replies are drawn as diagrams, with **Source**
   to see the code. The diagram library is a separate bundle loaded only when a reply needs it.
+- **User — Reload configuration:** edits to `opencode.json`, `.opencode/` or the global OpenCode config
+  apply without restarting: from the Tools & permissions panel, the view menu or the command palette.
+  A banner offers the reload when one of those files changes, and the extension asks first when the
+  reload would cancel pending permission requests.
+- **User — Plugins:** the Tools & permissions panel lists installed plugins with their state and load
+  errors, checks for updates and updates outdated ones.
+- **User — Side questions:** `/btw <question>` answers from the conversation's context without adding
+  anything to it; the answer shows in a card under the chat.
 - **User — Tools & permissions:** a header panel lists the rules saved by **Always allow**, each with a
   **Revoke** button, and the folder's MCP servers with their state and error, with **Connect** /
   **Disconnect** until OpenCode restarts.

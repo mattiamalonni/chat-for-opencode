@@ -21,7 +21,7 @@ import type { Compatibility } from "./compatibility";
 import type { ContractReport } from "./contract";
 import type { Strings } from "./strings";
 import type { UsageLimits, UsageStats } from "./usage";
-import type { McpServerInfo, SavedPermission } from "./workspaceTools";
+import type { McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
 
 export type ConnectionStatus = "idle" | "starting" | "connected" | "reconnecting" | "error";
 
@@ -97,6 +97,17 @@ export interface SessionSummary {
   /** Name of the workspace folder this session belongs to (shown in multi-root workspaces). */
   folder?: string;
   /** Total cost in US dollars reported by the server, when above zero. */
+  cost?: number;
+}
+
+/** A `/btw` side question and its answer, shown under the conversation until dismissed. */
+export interface AsideAnswer {
+  id: string;
+  sessionId: string;
+  question: string;
+  state: "loading" | "done" | "error";
+  text?: string;
+  /** US dollars, counted in the session's totals by the server. */
   cost?: number;
 }
 
@@ -260,7 +271,11 @@ export type HostMessage =
   /** Local activity for the usage panel; `data` is null when the server cannot report it. */
   | { type: "usageStats"; days: number; data: UsageStats | null }
   /** `null` lists could not be read from this server. */
-  | { type: "toolsPanel"; mcp: McpServerInfo[] | null; permissions: SavedPermission[] | null }
+  | { type: "toolsPanel"; mcp: McpServerInfo[] | null; permissions: SavedPermission[] | null; plugins?: PluginInfo[] | null }
+  /** An OpenCode config file changed on disk (`changed`), or the configuration was just reloaded. */
+  | { type: "configChanged"; changed: boolean }
+  /** A side question (`/btw`): answered from the session's context, never added to its history. */
+  | { type: "aside"; aside: AsideAnswer }
   /** OpenCode Console limits; `data` is null when not signed in, `error` when they could not be read. */
   | { type: "usageLimits"; data: UsageLimits | null; error?: boolean }
   /** Archived sessions of the connected folder, newest first, for the session list's archive view. */
@@ -365,6 +380,10 @@ export type WebviewMessage =
   | { type: "setMcpConnected"; server: string; connected: boolean }
   /** Stop a running background job (subagent, shell, image or video generation). */
   | { type: "cancelJob"; id: string }
+  /** Rebuild OpenCode's configuration (opencode.json, .opencode/, global config) without a restart. */
+  | { type: "reloadConfig" }
+  | { type: "checkPlugins" }
+  | { type: "updatePlugins"; targets: string[] }
   | { type: "refreshSessions" }
   | { type: "loadMoreSessions" }
   | { type: "setModel"; model: ModelRef }

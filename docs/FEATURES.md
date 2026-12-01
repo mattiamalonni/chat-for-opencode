@@ -11,6 +11,10 @@ settings, see [REFERENCE.md](REFERENCE.md).
   are keyed per turn and never leak into another reply. A `mermaid` code block is drawn as a diagram
   (as an image, so it runs no script); **Source** in its header shows the code again, and a block that
   does not parse stays as code. The diagram library is loaded only for the first reply that needs it.
+- **Side questions**: `/btw <question>` answers from the open conversation's context without adding
+  the question or the answer to it, so the agent's work is not disturbed. The answer appears in a
+  dashed card under the conversation, with its cost (counted in the session's totals by OpenCode),
+  until you dismiss it or switch sessions.
 - **Plan hand-off**: when a turn answered by the _Plan_ agent ends cleanly, a card under it offers
   **Implement this plan**, which switches the session to _Build_ and asks it to carry the plan out.
 - **Collapsible reasoning** ("Thoughts") and **tool cards** that work with any tool name (input,
@@ -150,7 +154,15 @@ matching rule wins) or set it to `[]` and rely on your OpenCode config only.
 **Tools & permissions** (the wrench in the chat header) lists the rules **Always allow** saved for the
 project, each with a **Revoke** button, and the folder's MCP servers with their state (connected,
 connecting, disabled, failed or needs sign-in, with the error). **Connect** / **Disconnect** apply until
-OpenCode restarts and leave your OpenCode config unchanged.
+OpenCode restarts and leave your OpenCode config unchanged. The panel also lists installed plugins
+(package and local; OpenCode's built-in ones are left out) with their state and any load error,
+**Check for updates**, and **Update** / **Update all** for outdated packages.
+
+**Reload configuration** (in the same panel, the view's **…** menu and the command palette) applies
+edits to `opencode.json`, `.opencode/` (agents, commands, skills, plugins) and the global OpenCode
+config folder without restarting. When one of those files changes on disk the chat shows a banner
+offering the reload. OpenCode cancels pending permission requests and questions on reload, so the
+extension asks first when there are any; running conversations continue at their next step.
 
 `opencode.autoApprovePermissions`, or the **Auto-approve** toggle at the bottom of the composer,
 bypasses the panel: every request is granted once, so saved rules are untouched. The toggle is

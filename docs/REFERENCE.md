@@ -20,6 +20,7 @@ Do not edit the generated blocks by hand; change the manifest and regenerate.
 | OpenCode: Connect Provider…                            | –                    |                                                                              |
 | OpenCode: Show Logs                                    | –                    | toolbar overflow menu                                                        |
 | OpenCode: Set Server Password…                         | –                    | external server only                                                         |
+| OpenCode: Reload Configuration                         | –                    |                                                                              |
 | OpenCode: Stop Server                                  | –                    |                                                                              |
 | OpenCode: Move Chat View… (left/right side bar, panel) | –                    | left/right side bar or panel                                                 |
 | OpenCode: Check setup…                                 | –                    | show the bundled-SDK setup help, open settings or logs, retry the connection |

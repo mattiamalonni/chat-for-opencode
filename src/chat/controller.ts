@@ -52,6 +52,7 @@ export type { ExecutionState, ExecutionStatus, TerminalStatus } from "./executio
 import { SESSION_KEY, COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./storageKeys";
 
 import { ServerRegistry, toUiError, translatedStrings } from "./services/controllerSupport";
+import { watchOpenCodeConfig } from "./configWatcher";
 
 export { ServerRegistry, translatedStrings } from "./services/controllerSupport";
 
@@ -292,6 +293,7 @@ export class ChatController implements vscode.Disposable {
       postLocalIdle: (sid, generation) => this.postLocalIdle(sid, generation),
       connect: () => this.connectionService.connect(),
       loadAll: () => this.sessionService.loadAll(),
+      refreshCatalog: () => this.refreshCatalog(),
       loadSession: (info, stale) => {
         this.ownership.learn(info);
         return this.sessionService.loadSession(info, stale);
@@ -466,6 +468,10 @@ export class ChatController implements vscode.Disposable {
       this.post({ type: "fileIcons", icons: {}, fonts: {}, reset: true });
     };
     this.disposables.push(
+      // Config edits only reach OpenCode after a reload; offer one in the chat.
+      watchOpenCodeConfig(() => {
+        if (this.client) this.post({ type: "configChanged", changed: true });
+      }),
       this.context,
       vscode.window.onDidChangeActiveColorTheme(refreshFileIcons),
       vscode.extensions.onDidChange(refreshFileIcons),

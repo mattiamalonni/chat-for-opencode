@@ -9,6 +9,7 @@ import { STRINGS } from "../shared/strings";
 const LOCAL_COMMANDS: CommandInfo[] = [
   { name: "fork", description: STRINGS.forkCommand },
   { name: "compact", description: STRINGS.compactCommand },
+  { name: "btw", description: STRINGS.btwCommand },
 ];
 
 const MODEL_KEY = "opencode.lastModel";

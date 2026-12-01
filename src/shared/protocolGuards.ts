@@ -175,6 +175,15 @@ const isMcpServer: Check = shape({
   status: oneOf(["connected", "pending", "disabled", "failed", "needs_auth"] as const),
   error: opt(str(MAX_TEXT)),
 });
+const isPlugin: Check = shape({
+  name: str(MAX_TEXT),
+  kind: oneOf(["package", "local"] as const),
+  version: opt(str(MAX_LABEL)),
+  outdated: opt(bool),
+  updating: opt(bool),
+  status: oneOf(["active", "failed"] as const),
+  error: opt(str(MAX_TEXT)),
+});
 const isSavedPermission: Check = shape({ id: str(MAX_LABEL), action: str(MAX_LABEL), resource: str(MAX_TEXT), created: finite });
 
 const isMeter: Check = shape({
@@ -266,6 +275,9 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   removeSavedPermission: shape({ id: str(MAX_LABEL) }),
   setMcpConnected: shape({ server: str(MAX_LABEL), connected: bool }),
   cancelJob: shape({ id: str(MAX_LABEL) }),
+  reloadConfig: () => true,
+  checkPlugins: () => true,
+  updatePlugins: shape({ targets: arr(str(MAX_LABEL)) }),
   refreshSessions: () => true,
   loadMoreSessions: () => true,
   setModel: shape({ model: isModelRef }),
@@ -332,6 +344,18 @@ const HOST_VALIDATORS: Record<string, Check> = {
   toolsPanel: shape({
     mcp: (value) => value === null || arr(isMcpServer)(value),
     permissions: (value) => value === null || arr(isSavedPermission)(value),
+    plugins: opt((value) => value === null || arr(isPlugin)(value)),
+  }),
+  configChanged: shape({ changed: bool }),
+  aside: shape({
+    aside: shape({
+      id: str(MAX_LABEL),
+      sessionId: str(),
+      question: str(MAX_TEXT),
+      state: oneOf(["loading", "done", "error"] as const),
+      text: opt(str(MAX_TEXT)),
+      cost: opt(finite),
+    }),
   }),
   archivedSessions: shape({
     items: arr(shape({ id: str(), title: str(MAX_TEXT), updated: (value) => typeof value === "number" && Number.isFinite(value) })),

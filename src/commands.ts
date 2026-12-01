@@ -75,6 +75,7 @@ export function registerCommands(deps: CommandDependencies): vscode.Disposable[]
     vscode.commands.registerCommand("opencode.status.pin", () => vscode.commands.executeCommand("workbench.action.showHover")),
     // Available from the palette; the status bar hover itself only pins on click.
     vscode.commands.registerCommand("opencode.stopTurn", () => void chat.receive({ type: "abort" })),
+    vscode.commands.registerCommand("opencode.reloadConfig", () => chat.receive({ type: "reloadConfig" })),
     vscode.commands.registerCommand("opencode.openChatInEditor", () => chat.openChatInEditor()),
     vscode.commands.registerCommand("opencode.account", async () => {
       let credentials: CredentialSummary[];

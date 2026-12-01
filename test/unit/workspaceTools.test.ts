@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeMcpServers, normalizeSavedPermissions } from "../../src/shared/workspaceTools";
+import { normalizeMcpServers, normalizePlugins, normalizeSavedPermissions } from "../../src/shared/workspaceTools";
 import { normalizeUsageStats } from "../../src/shared/usage";
 
 describe("normalizeMcpServers", () => {
@@ -20,6 +20,35 @@ describe("normalizeMcpServers", () => {
   it("drops rows with an unknown status or no name", () => {
     expect(normalizeMcpServers([{ name: "x", status: { status: "exploded" } }, { status: { status: "connected" } }, "nope"])).toEqual([]);
     expect(normalizeMcpServers({ data: [] })).toEqual([]);
+  });
+});
+
+describe("normalizePlugins", () => {
+  it("lists package and local plugins and hides OpenCode's own", () => {
+    expect(
+      normalizePlugins([
+        { source: { type: "builtin" }, features: {}, state: { status: "active" } },
+        { source: { type: "sdk" }, features: {}, state: { status: "active" } },
+        {
+          source: { type: "package", target: "opencode-wakatime", version: "1.2.0", outdated: true },
+          features: {},
+          state: { status: "active" },
+        },
+        { source: { type: "local", path: "/repo/.opencode/plugin/x.ts" }, features: {}, state: { status: "failed", error: "SyntaxError" } },
+      ]),
+    ).toEqual([
+      { name: "opencode-wakatime", kind: "package", status: "active", version: "1.2.0", outdated: true },
+      { name: "/repo/.opencode/plugin/x.ts", kind: "local", status: "failed", error: "SyntaxError" },
+    ]);
+  });
+
+  it("drops rows without a usable state or target", () => {
+    expect(
+      normalizePlugins([
+        { source: { type: "package" }, state: { status: "active" } },
+        { source: { type: "local", path: "/x" }, state: {} },
+      ]),
+    ).toEqual([]);
   });
 });
 

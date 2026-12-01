@@ -555,6 +555,11 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
       return send(res, 200, { location: { directory }, data: noModels ? [] : MODELS });
     }
     if (path === "/api/model/default") return send(res, 200, { location: { directory }, data: noModels ? null : MODELS[0] });
+    if (path === "/api/location/reload" && req.method === "POST") {
+      emit({ type: "location.shutdown", data: { directory } });
+      return send(res, 204);
+    }
+    if (path === "/api/plugin") return send(res, 200, { location: { directory }, data: [] });
     if (path === "/api/mcp") return send(res, 200, { location: { directory }, data: [] });
     if (path === "/api/permission/saved" && req.method === "GET") return send(res, 200, { data: [] });
     if (path === "/api/experimental/usage/limits") return send(res, 200, { location: { directory }, data: null });
@@ -658,6 +663,13 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
           emit({ type: "session.inbox.cancelled", data: { sessionID: s.info.id, inboxID: inboxId } });
           return send(res, 204);
         }
+      }
+      if (rest === "generate" && req.method === "POST") {
+        // Answers from the session without touching its history, like OpenCode's session.generate.
+        const prompt = typeof b.prompt === "string" ? b.prompt : "";
+        return send(res, 200, {
+          data: { text: `aside: ${prompt}`, tokens: { input: 3, output: 2, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0.01 },
+        });
       }
       if (rest === "compact" && req.method === "POST") {
         const compaction: Json = {

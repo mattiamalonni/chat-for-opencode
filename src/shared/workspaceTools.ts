@@ -13,6 +13,18 @@ export interface McpServerInfo {
   error?: string;
 }
 
+export interface PluginInfo {
+  /** Package name (the update target) or local path. */
+  name: string;
+  kind: "package" | "local";
+  version?: string;
+  /** A newer version is available (set after a check). */
+  outdated?: boolean;
+  updating?: boolean;
+  status: "active" | "failed";
+  error?: string;
+}
+
 export interface SavedPermission {
   id: string;
   action: string;
@@ -39,6 +51,40 @@ export function normalizeMcpServers(raw: unknown): McpServerInfo[] {
     const title = text(server?.title, 200);
     const error = text(state?.error, 2000);
     return [{ name, status, ...(title && title !== name ? { title } : {}), ...(error ? { error } : {}) }];
+  });
+}
+
+/** Built-in and SDK plugins are part of OpenCode itself and are not listed. */
+export function normalizePlugins(raw: unknown): PluginInfo[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_ITEMS).flatMap((item): PluginInfo[] => {
+    const plugin = record(item);
+    const source = record(plugin?.source);
+    const state = record(plugin?.state);
+    const status = state?.status === "active" || state?.status === "failed" ? state.status : undefined;
+    if (!status) return [];
+    const error = status === "failed" ? text(state?.error, 2000) : undefined;
+    if (source?.type === "package") {
+      const name = text(source.target, 300);
+      if (!name) return [];
+      const version = text(source.version, 100);
+      return [
+        {
+          name,
+          kind: "package",
+          status,
+          ...(version ? { version } : {}),
+          ...(source.outdated === true ? { outdated: true } : {}),
+          ...(source.updating === true ? { updating: true } : {}),
+          ...(error ? { error } : {}),
+        },
+      ];
+    }
+    if (source?.type === "local") {
+      const name = text(source.path, 1000);
+      return name ? [{ name, kind: "local", status, ...(error ? { error } : {}) }] : [];
+    }
+    return [];
   });
 }
 

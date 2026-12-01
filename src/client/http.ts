@@ -24,7 +24,14 @@ import type {
 } from "../shared/api";
 import type { ServerEvent } from "../shared/api";
 import { normalizeUsageLimits, normalizeUsageStats, type UsageLimits, type UsageStats } from "../shared/usage";
-import { normalizeMcpServers, normalizeSavedPermissions, type McpServerInfo, type SavedPermission } from "../shared/workspaceTools";
+import {
+  normalizeMcpServers,
+  normalizePlugins,
+  normalizeSavedPermissions,
+  type McpServerInfo,
+  type PluginInfo,
+  type SavedPermission,
+} from "../shared/workspaceTools";
 
 /**
  * A connection is either the embedded SDK host or a generated client pointed at the user's own
@@ -335,6 +342,40 @@ export class OpenCodeClient {
     await this.call(() =>
       connected ? this.api.experimental.mcp.connect({ server, location }) : this.api.experimental.mcp.disconnect({ server, location }),
     );
+  }
+
+  /**
+   * Rebuilds every loaded location from its configuration (opencode.json, .opencode/, global config).
+   * The server cancels pending permissions and forms; running sessions continue at the next step.
+   */
+  async reloadConfig(): Promise<void> {
+    await this.call(() => this.api.location.reload());
+  }
+
+  /** Package and local plugins of the connected location (built-in ones are left out). */
+  async plugins(signal?: AbortSignal): Promise<PluginInfo[]> {
+    const res = await this.call(() => this.api.plugin.list({ location: this.location() }, this.req(signal)));
+    return normalizePlugins((res as { data?: unknown }).data);
+  }
+
+  /** Asks the registry for newer versions; outdated plugins come back flagged. */
+  async checkPlugins(): Promise<PluginInfo[]> {
+    const res = await this.call(() => this.api.plugin.check({ location: this.location() }));
+    return normalizePlugins((res as { data?: unknown }).data);
+  }
+
+  /** Updates package plugins and reloads them in every active location. */
+  async updatePlugins(targets: string[]): Promise<void> {
+    await this.call(() => this.api.plugin.update({ location: this.location(), targets }));
+  }
+
+  /** Answers from the session's context without adding anything to its history. */
+  async askAside(sessionID: string, prompt: string): Promise<{ text: string; cost: number }> {
+    const res = (await this.call(() => this.api.session.generate({ sessionID, prompt }))) as { text?: unknown; cost?: unknown };
+    return {
+      text: typeof res?.text === "string" ? res.text : "",
+      cost: typeof res?.cost === "number" && Number.isFinite(res.cost) ? res.cost : 0,
+    };
   }
 
   /** Cancels a running background job; a job that already finished is left alone by the server. */

@@ -90,7 +90,7 @@ describe("chat-for-opencode extension", () => {
     );
     assert.deepEqual(
       catalog.commands?.map((c) => c.name),
-      ["mock-init", "fork", "compact"],
+      ["mock-init", "fork", "compact", "btw"],
     );
     assert.deepEqual(catalog.selectedModel, { id: "mock-fast", providerID: "mock" });
     const sessions = await waitFor(() => lastPosted("sessions"), "sessions");
@@ -816,6 +816,37 @@ describe("chat-for-opencode extension", () => {
           ),
       "fork answered the continuation",
     );
+  });
+
+  it("/btw answers a side question without adding it to the conversation", async () => {
+    await controller.receive({ type: "newSession" });
+    const mark = posted.length;
+    await controller.receive({ type: "send", text: "start a conversation", attachments: [], context: [] });
+    await waitFor(() => {
+      const p = lastPosted("session", mark);
+      return p?.session?.busy === false && p.session.messages.length >= 2 ? p : undefined;
+    }, "a settled turn to ask about");
+    const sid = controller.debugState.sessionId!;
+
+    const asked = posted.length;
+    await controller.receive({ type: "send", text: "/btw what is X?", attachments: [], context: [] });
+    const done = await waitFor(() => posted.slice(asked).find((m) => m.type === "aside" && m.aside.state === "done"), "the aside answer");
+    assert.ok(done.type === "aside");
+    assert.equal(done.aside.sessionId, sid);
+    assert.equal(done.aside.text, "aside: what is X?");
+    assert.ok(
+      !posted
+        .slice(asked)
+        .some((m) => m.type === "sessionDelta" && m.delta.messages.some((x) => x.type === "user" && x.text.includes("what is X?"))),
+      "the side question is not sent as a prompt",
+    );
+  });
+
+  it("reloads the OpenCode configuration and clears the change banner", async () => {
+    const mark = posted.length;
+    await controller.receive({ type: "reloadConfig" });
+    await waitFor(() => posted.slice(mark).find((m) => m.type === "configChanged" && !m.changed), "reload confirmation");
+    await waitFor(() => posted.slice(mark).find((m) => m.type === "toolsPanel"), "tools panel refresh");
   });
 
   it("/compact compacts the current session without sending a prompt", async () => {

@@ -25,6 +25,7 @@ import type {
   SessionSummary,
   UiError,
   ArchivedSession,
+  AsideAnswer,
 } from "../shared/protocol";
 import { initialSubagentState, pushSubagentSession, subagentReducer, truncateSubagentStack, type SubagentEvent } from "../shared/subagents";
 import { STRINGS, type Strings } from "../shared/strings";
@@ -44,7 +45,7 @@ import { hydrateDrafts, onHostMessage, post, setDraft } from "./vscode";
 
 /** Bounded queue: a hidden webview gets no requestAnimationFrame, so SSE events cannot drain. */
 const MAX_QUEUED_EVENTS = 500;
-import { StatusBanner, CompatibilityBanner, ContractBanner, NoticeBanner } from "./banners";
+import { StatusBanner, CompatibilityBanner, ContractBanner, NoticeBanner, ConfigChangedBanner } from "./banners";
 import { Conversation } from "./conversation";
 import { WebviewErrorBoundary } from "./errorBoundary";
 import { conversationMarkdown, downloadFile } from "./exportConversation";
@@ -119,6 +120,8 @@ export function App() {
   const [showSessions, setShowSessions] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [toolsData, setToolsData] = useState<ToolsData>({});
+  const [configChanged, setConfigChanged] = useState(false);
+  const [asides, setAsides] = useState<AsideAnswer[]>([]);
   // The capture-phase shortcut listener is installed once; reach the latest toggle through a ref.
   const showSessionsRef = useRef(showSessions);
   showSessionsRef.current = showSessions;
@@ -242,7 +245,14 @@ export function App() {
           setArchivedSessions(msg.items);
           break;
         case "toolsPanel":
-          setToolsData({ mcp: msg.mcp, permissions: msg.permissions });
+          setToolsData({ mcp: msg.mcp, permissions: msg.permissions, plugins: msg.plugins });
+          break;
+        case "configChanged":
+          setConfigChanged(msg.changed);
+          break;
+        case "aside":
+          // Updates replace the card with the same id; at most five recent ones are kept.
+          setAsides((prev) => [...prev.filter((a) => a.id !== msg.aside.id), msg.aside].slice(-5));
           break;
         case "usageStats":
           setUsageStats({ days: msg.days, data: msg.data });
@@ -868,6 +878,7 @@ export function App() {
                 <ContractBanner failures={contract.report.failures} issuesUrl={issuesUrl} />
               )}
               {notice && <NoticeBanner error={notice} onDismiss={() => setNotice(undefined)} />}
+              {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}
               <Conversation
                 chat={chat}
                 pendingJobs={pendingJobs.filter((job) => job.sessionID === chat.sessionId)}
@@ -881,6 +892,8 @@ export function App() {
                 revealMessageId={revealMessageId}
                 onRevealed={() => setRevealMessageId(undefined)}
                 onImplementPlan={() => post({ type: "implementPlan" })}
+                asides={asides.filter((a) => a.sessionId === chat.sessionId)}
+                onDismissAside={(id) => setAsides((prev) => prev.filter((a) => a.id !== id))}
                 onSuggestedPrompt={(text) => {
                   setDraft(text, chat.sessionId ?? undefined);
                   setDraftToken((n) => n + 1);

@@ -4556,6 +4556,68 @@ test("tools & permissions lists MCP servers and revokes saved permissions", asyn
   await expect(panel).toHaveCount(0);
 });
 
+test("a changed OpenCode config offers a reload; the tools panel lists and updates plugins", async ({ page }) => {
+  await boot(page);
+  await host(page, { type: "configChanged", changed: true });
+  const banner = page.locator(".banner", { hasText: STRINGS.configChanged });
+  await expect(banner).toBeVisible();
+  await banner.getByRole("button", { name: STRINGS.reloadConfig }).click();
+  expect(await lastPosted(page, "reloadConfig")).toEqual({ type: "reloadConfig" });
+  await host(page, { type: "configChanged", changed: false });
+  await expect(banner).toHaveCount(0);
+
+  await page.getByRole("button", { name: STRINGS.toolsPanel }).click();
+  const panel = page.getByRole("dialog", { name: STRINGS.toolsPanel });
+  await host(page, {
+    type: "toolsPanel",
+    mcp: [],
+    permissions: [],
+    plugins: [
+      { name: "opencode-wakatime", kind: "package", status: "active", version: "1.2.0", outdated: true },
+      { name: "opencode-notify", kind: "package", status: "active", version: "0.4.1", outdated: true },
+      { name: "/repo/.opencode/plugin/lint.ts", kind: "local", status: "failed", error: "SyntaxError: Unexpected token" },
+    ],
+  });
+  await expect(panel).toContainText("SyntaxError");
+  await page.screenshot({ path: join(SHOTS, "tools-plugins-dark.png") });
+  await panel.getByRole("button", { name: `${STRINGS.updatePlugin}: opencode-wakatime` }).click();
+  expect(await lastPosted(page, "updatePlugins")).toEqual({ type: "updatePlugins", targets: ["opencode-wakatime"] });
+  // Busy until the host sends the refreshed list.
+  await expect(panel.getByRole("button", { name: STRINGS.updateAllPlugins })).toBeDisabled();
+  await host(page, {
+    type: "toolsPanel",
+    mcp: [],
+    permissions: [],
+    plugins: [{ name: "opencode-notify", kind: "package", status: "active", outdated: true }],
+  });
+  await panel.getByRole("button", { name: STRINGS.checkPluginUpdates }).click();
+  expect(await lastPosted(page, "checkPlugins")).toEqual({ type: "checkPlugins" });
+  await panel.getByRole("button", { name: STRINGS.reloadConfig }).click();
+  expect(await lastPosted(page, "reloadConfig")).toEqual({ type: "reloadConfig" });
+});
+
+test("a /btw side question shows its answer outside the conversation", async ({ page }) => {
+  await boot(page);
+  await host(page, { type: "session", session: { id: S1, busy: false, messages: [], permissions: [], forms: [] } });
+  const aside = { id: "aside-1", sessionId: S1, question: "what does X mean?" };
+  await host(page, { type: "aside", aside: { ...aside, state: "loading" } });
+  const card = page.getByRole("complementary", { name: STRINGS.asideTitle });
+  await expect(card).toContainText("what does X mean?");
+  await expect(card.locator(".typing")).toBeVisible();
+  await host(page, { type: "aside", aside: { ...aside, state: "done", text: "**X** is the cache key.", cost: 0.0021 } });
+  await expect(card).toHaveCount(1);
+  await expect(card.locator("strong", { hasText: "X" })).toBeVisible();
+  await expect(card).toContainText("$0.0021");
+  await expect(page.locator(".msg.user")).toHaveCount(0);
+  await page.screenshot({ path: join(SHOTS, "aside-dark.png") });
+  // Asides belong to their session.
+  await host(page, { type: "session", session: { id: S2, busy: false, messages: [], permissions: [], forms: [] } });
+  await expect(card).toHaveCount(0);
+  await host(page, { type: "session", session: { id: S1, busy: false, messages: [], permissions: [], forms: [] } });
+  await card.getByRole("button", { name: STRINGS.dismiss }).click();
+  await expect(card).toHaveCount(0);
+});
+
 test("live jobs show a waiting card and synthetics show a compact notice", async ({ page }) => {
   await boot(page);
   await host(page, { type: "session", session: { id: "ses_jobs_ui", busy: false, messages: [], permissions: [], forms: [] } });

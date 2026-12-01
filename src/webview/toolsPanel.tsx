@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
-import type { McpServerInfo, SavedPermission } from "../shared/workspaceTools";
+import type { McpServerInfo, PluginInfo, SavedPermission } from "../shared/workspaceTools";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
@@ -11,6 +11,7 @@ import { post } from "./vscode";
 export interface ToolsData {
   mcp?: McpServerInfo[] | null;
   permissions?: SavedPermission[] | null;
+  plugins?: PluginInfo[] | null;
 }
 
 const STATUS_KEY = {
@@ -50,7 +51,15 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
       document.removeEventListener("keydown", escape, true);
     };
   }, []);
-  const { mcp, permissions } = props.data;
+  const { mcp, permissions, plugins } = props.data;
+  // Plugin checks and updates can take a while; the next panel refresh from the host ends them.
+  const [pluginsBusy, setPluginsBusy] = useState(false);
+  useEffect(() => setPluginsBusy(false), [plugins]);
+  const outdated = (plugins ?? []).filter((p) => p.kind === "package" && p.outdated && !p.updating).map((p) => p.name);
+  const updatePlugins = (targets: string[]) => {
+    setPluginsBusy(true);
+    post({ type: "updatePlugins", targets });
+  };
   return (
     <div
       class="tools-panel"
@@ -69,9 +78,14 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
     >
       <div class="tools-panel-header">
         <strong>{t("toolsPanel")}</strong>
-        <button type="button" class="icon-button" aria-label={t("close")} onClick={props.onClose}>
-          <IconClose />
-        </button>
+        <span class="tools-panel-actions">
+          <button type="button" class="secondary compact" onClick={() => post({ type: "reloadConfig" })}>
+            {t("reloadConfig")}
+          </button>
+          <button type="button" class="icon-button" aria-label={t("close")} onClick={props.onClose}>
+            <IconClose />
+          </button>
+        </span>
       </div>
       <section aria-label={t("mcpServers")}>
         <h3>{t("mcpServers")}</h3>
@@ -110,6 +124,72 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
           </ul>
         )}
         <p class="usage-note tools-hint">{t("mcpHint")}</p>
+      </section>
+      <section aria-label={t("plugins")}>
+        <div class="usage-section-header">
+          <h3>{t("plugins")}</h3>
+          {plugins && plugins.some((p) => p.kind === "package") && (
+            <span class="tools-panel-actions">
+              {outdated.length > 1 && (
+                <button type="button" class="secondary compact" disabled={pluginsBusy} onClick={() => updatePlugins(outdated)}>
+                  {t("updateAllPlugins")}
+                </button>
+              )}
+              <button
+                type="button"
+                class="secondary compact"
+                disabled={pluginsBusy}
+                onClick={() => {
+                  setPluginsBusy(true);
+                  post({ type: "checkPlugins" });
+                }}
+              >
+                {pluginsBusy ? t("toolsLoading") : t("checkPluginUpdates")}
+              </button>
+            </span>
+          )}
+        </div>
+        {plugins === undefined ? (
+          <p class="usage-note">{t("toolsLoading")}</p>
+        ) : plugins === null ? (
+          <p class="usage-note">{t("pluginsUnavailable")}</p>
+        ) : plugins.length === 0 ? (
+          <p class="usage-note">{t("pluginsNone")}</p>
+        ) : (
+          <ul class="tools-list">
+            {plugins.map((plugin) => (
+              <li key={`${plugin.kind}:${plugin.name}`}>
+                <span class={`mcp-dot ${plugin.status === "active" ? "connected" : "failed"}`} aria-hidden="true" />
+                <div class="tools-row-text">
+                  <span class="tools-row-title" title={plugin.name}>
+                    {plugin.name}
+                    {plugin.version && <span class="tools-row-detail"> {plugin.version}</span>}
+                  </span>
+                  <span class="tools-row-detail" title={plugin.error}>
+                    {plugin.updating
+                      ? t("pluginUpdating")
+                      : plugin.outdated
+                        ? t("pluginOutdated")
+                        : t(plugin.status === "active" ? "pluginActive" : "pluginFailed")}
+                    {plugin.kind === "local" ? ` · ${t("pluginLocal")}` : ""}
+                    {plugin.error ? ` · ${plugin.error}` : ""}
+                  </span>
+                </div>
+                {plugin.kind === "package" && plugin.outdated && !plugin.updating && (
+                  <button
+                    type="button"
+                    class="secondary compact"
+                    disabled={pluginsBusy}
+                    aria-label={`${t("updatePlugin")}: ${plugin.name}`}
+                    onClick={() => updatePlugins([plugin.name])}
+                  >
+                    {t("updatePlugin")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section aria-label={t("savedPermissions")}>
         <h3>{t("savedPermissions")}</h3>

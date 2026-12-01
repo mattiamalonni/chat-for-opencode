@@ -185,6 +185,11 @@
         "category": "OpenCode"
       },
       {
+        "command": "opencode.reloadConfig",
+        "title": "%command.reloadConfig%",
+        "category": "OpenCode"
+      },
+      {
         "command": "opencode.stopServer",
         "title": "%command.stopServer%",
         "category": "OpenCode"
@@ -235,6 +240,11 @@
         },
         {
           "command": "opencode.moveView",
+          "when": "view == opencode.chatView",
+          "group": "overflow"
+        },
+        {
+          "command": "opencode.reloadConfig",
           "when": "view == opencode.chatView",
           "group": "overflow"
         }

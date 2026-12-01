@@ -3249,6 +3249,52 @@ button.context-meter[aria-expanded="true"] {
   background: var(--vscode-errorForeground, #f85149);
 }
 
+.tools-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* `/btw` answer: visibly outside the conversation (dashed, muted header). */
+.aside-card {
+  margin: 8px 0;
+  padding: 6px 10px 8px;
+  border: 1px dashed var(--opencode-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vscode-editorWidget-background, transparent) 60%, transparent);
+}
+
+.aside-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aside-header strong {
+  white-space: nowrap;
+}
+
+.aside-header .icon-button {
+  margin-left: auto;
+}
+
+.aside-hint,
+.aside-cost {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.aside-question {
+  margin: 4px 0;
+  font-style: italic;
+  color: var(--vscode-descriptionForeground);
+}
+
+.aside-error {
+  margin: 4px 0;
+  color: var(--vscode-errorForeground);
+}
+
 /* Usage popover above the composer, opened from the context meter. */
 .usage-panel {
   position: absolute;

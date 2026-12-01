@@ -170,6 +170,14 @@ test or a manual probe actually ran.
 - **Activity stats** (`/api/experimental/session/stats`, experimental) cover every project that uses
   the same OpenCode database, not only the open folder; with an external server they come from that
   server's database.
+- **Reloading the configuration** rebuilds every location the OpenCode host has loaded (with an
+  external server, every client's), not only the open folder, and cancels pending permission requests
+  and questions. The change banner watches `opencode.json`, `opencode.jsonc`, `.opencode/` and the
+  global config folder; other files OpenCode reads (for example instructions referenced from the
+  config) do not raise it.
+- **Side questions** are answered by OpenCode's `session.generate`, which returns text only: `/btw`
+  is for questions about the conversation, not for work that needs files or commands. Answers live
+  only in the webview and are gone after a window reload.
 - **MCP connect/disconnect** uses experimental endpoints and lasts until OpenCode restarts. Servers are
   added or removed in your OpenCode config; a server that needs sign-in is authorised outside the
   extension.
