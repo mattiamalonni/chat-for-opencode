@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.6.1 — 2026-12-01
 
 - **User — Reasoning effort picker never blank:** OpenCode reports a model's default effort as
   `"default"`, which the picker did not know, so it showed an empty box. That is now the _Default_
