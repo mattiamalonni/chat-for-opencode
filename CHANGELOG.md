@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.6.0 — 2026-12-01
 
 - **User — Waiting sessions stay amber after a reload:** a session paused on a permission or question
   is marked amber in the session list even when its timestamps look settled. The list now reads the
