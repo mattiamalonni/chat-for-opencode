@@ -194,6 +194,14 @@ the red _Failed_ / _Interrupted_ indicator correct after a VS Code reload and wh
 server that never wrote its `idle` marker, and it clears naturally when the next prompt arrives — no
 separate event-driven flag can go stale. `needsInput` is the deliberate exception: pending permissions
 and forms are not messages, have ids that never appear in history, and cannot be distinguished from a
-tool that is merely running, so the amber dot still comes from the live permission/form endpoints.
-`SessionListService` therefore fetches history for every listed session but only asks for those
-endpoints when the session can have a pending request.
+tool that is merely running, so the amber dot comes from the live endpoints. `SessionListService`
+reads the location-wide lists (`GET /api/permission/request`, `GET /api/form`) once per refresh, so
+every listed session is covered, including after a reload. A server without those lists falls back to
+the per-session endpoints, probed only when the session can have a pending request.
+
+## D23 — No `@opencode` chat participant
+
+The official docs mark the Chat Participant API as deprecated and "not supported in the Copilot
+harness" (https://code.visualstudio.com/api/extension-guides/ai/chat, checked 2026-11-16), and the
+native Chat view depends on the Copilot Chat extension. The extension keeps its own webview chat
+instead of registering a participant.

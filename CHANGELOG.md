@@ -4,6 +4,16 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — Waiting sessions stay amber after a reload:** a session paused on a permission or question
+  is marked amber in the session list even when its timestamps look settled. The list now reads the
+  server's location-wide pending requests, one call for permissions and one for questions, instead of
+  probing only the sessions that look busy.
+- **User — Todo list setting:** `opencode.todoList` enables OpenCode's experimental `todowrite` tool in
+  the embedded host, so the agent's todo list shows in the chat without editing your OpenCode config.
+  Changing it offers a window reload.
+
 ## 0.5.4 — 2026-11-30
 
 - **User — Arrow keys in a multi-line prompt:** `↑`/`↓` in the composer move between the lines of the

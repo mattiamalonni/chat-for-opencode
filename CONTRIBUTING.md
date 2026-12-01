@@ -66,6 +66,8 @@ This is the single list of test commands. Other docs link here instead of repeat
 
 These need a provider configured; see [MANUAL_TEST.md](docs/MANUAL_TEST.md) for what they leave to a
 human.
+The e2e test uses a free OpenCode model (`hy4-flash-free`); answers vary, so its assertions are
+loose (for example, the reply contains "pong").
 
 ### Generated artefacts and documentation
 

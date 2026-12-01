@@ -10,7 +10,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
   answer visible. **Expand all steps in this turn** and each **Step N** header reopen them; choices
   are keyed per turn and never leak into another reply.
 - **Collapsible reasoning** ("Thoughts") and **tool cards** that work with any tool name (input,
-  output, errors). A **Todo list** appears when the agent uses OpenCode's `todowrite` tool.
+  output, errors). A **Todo list** appears when the agent uses OpenCode's `todowrite` tool; turn on `opencode.todoList`
+  to enable that tool in the embedded host.
 - **Rollback to any turn**: OpenCode restores the files changed after it and removes that prompt,
   its reply and all later turns, while the prompt returns to the composer so you can edit and resend
   it. A native confirmation lets you keep the current files (_Messages only_). **Fork conversation**

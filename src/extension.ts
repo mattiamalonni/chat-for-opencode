@@ -3,6 +3,7 @@ import { registerCommands } from "./commands";
 import { ChatController, ServerRegistry } from "./chat/controller";
 import { DIFF_SCHEME, DiffService } from "./chat/diff";
 import { ChatViewProvider } from "./chat/viewProvider";
+import { TODO_FLAG, withFlag } from "./sdk/flags";
 import { setSdkBridgeModule } from "./sdk/loader";
 import { ConnectController } from "./connect/controller";
 import { createStatusBar } from "./status/bar";
@@ -17,6 +18,10 @@ export interface ExtensionApi {
 export function activate(context: vscode.ExtensionContext): ExtensionApi {
   // The SDK lives in its own bundle and is imported on first connect, not at activation.
   setSdkBridgeModule(context.asAbsolutePath("dist/sdk.mjs"));
+  // The embedded host reads OPENCODE_FLAGS once per process: set it before any host exists.
+  const todoList = vscode.workspace.getConfiguration("opencode").get<boolean>("todoList", false);
+  const flags = withFlag(process.env.OPENCODE_FLAGS, TODO_FLAG, todoList);
+  if (flags !== undefined) process.env.OPENCODE_FLAGS = flags;
   const output = vscode.window.createOutputChannel("OpenCode", { log: true });
   const log = (line: string) => output.info(line);
   const logError = (line: string) => output.error(line);
@@ -77,6 +82,15 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       void chat.onWorkspaceTrustChanged(true);
     }),
     ...registerCommands({ chat, statusBar, connect, output, logError }),
+    vscode.workspace.onDidChangeConfiguration(async (e) => {
+      if (!e.affectsConfiguration("opencode.todoList")) return;
+      const reload = vscode.l10n.t("Reload Window");
+      const choice = await vscode.window.showInformationMessage(
+        vscode.l10n.t("Reload the window to apply the OpenCode todo list setting."),
+        reload,
+      );
+      if (choice === reload) await vscode.commands.executeCommand("workbench.action.reloadWindow");
+    }),
   );
 
   // `loadCredentials()` runs on the first "connected" event above; at activation there is no client yet.

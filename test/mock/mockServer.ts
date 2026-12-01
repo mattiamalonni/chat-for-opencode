@@ -555,6 +555,10 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
       return send(res, 200, { location: { directory }, data: noModels ? [] : MODELS });
     }
     if (path === "/api/model/default") return send(res, 200, { location: { directory }, data: noModels ? null : MODELS[0] });
+    if (path === "/api/permission/request") {
+      return send(res, 200, { location: { directory }, data: [...sessions.values()].flatMap((s) => s.permissions) });
+    }
+    if (path === "/api/form") return send(res, 200, { location: { directory }, data: [...sessions.values()].flatMap((s) => s.forms) });
     if (path === "/api/agent") return send(res, 200, { location: { directory }, data: AGENTS });
     if (sessions.size > 0) catalogEverReady = true;
     const catalogReady = !lateCatalog || catalogEverReady;

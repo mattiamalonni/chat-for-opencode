@@ -49,22 +49,14 @@ test or a manual probe actually ran.
   release, because it needs a real binary and provider credentials. A failure writes a
   run summary and opens (or comments on) a `contract-drift` issue, so it cannot pass unnoticed; all
   CI jobs also have explicit timeouts. The deterministic half is
-  a blocking gate in release CI: `test:unit` checks that all 989 recorded 2.2.7 SSE events
-  normalize and that the OpenAPI snapshot lists every endpoint the client calls.
+  a blocking gate in release CI: `test:unit` checks that every recorded 2.2.7 SSE event
+  normalizes and that the OpenAPI snapshot lists every endpoint the client calls.
 - **Untrusting a workspace mid-session.** The VS Code API (still in 1.134) exposes only `onDidGrantWorkspaceTrust`;
   removing trust takes effect in VS Code after a window reload. The extension re-checks `isTrusted`
   on every connect/reconnect, so no process is started or secret read in the meantime.
 
 ## Architectural debt
 
-- **`ChatController` orchestrates many concerns through dedicated services.**
-  Connection supervision, session listing, subagents, attachments, diffs, permissions, turn state,
-  server-event routing and webview command dispatch live in dedicated services (`ConnectionSupervisor`,
-  `SessionListService`, `SubagentTracker`, `AttachmentService`, `DiffService`, `PermissionService`,
-  `ExecutionStateService`, `ChatEventRouter`, `ChatCommandHandler`). The controller wires them
-  together and owns the session/conversation lifecycle; it is under 1,000 lines, but the two previous
-  dispatch units are independently testable through explicit hooks objects. Turn state itself
-  is kept in one place — see `src/chat/executionState.ts`.
 - **The webview's `busy` flag is still derived from server events**, not from the host's execution
   status. This is deliberate: it renders per-step history and queued turns. The two state machines
   can still disagree briefly during a resync, but the host-side one (status bar, composer unlocking)
@@ -72,10 +64,10 @@ test or a manual probe actually ran.
 
 ## Behaviour limits
 
-- **Jobs are recovered on connect, then followed live.** The registry is seeded from
-  `experimental.job.list` when the chat connects and after every stream reconnect, then kept current by
-  `experimental.job.updated`. An external server older than 2.4.1 without that endpoint falls back to
-  live updates only, so jobs started while disconnected appear with their next update.
+- **External servers older than 2.4.1** lack some location-wide endpoints. Without
+  `experimental.job.list`, jobs started while disconnected appear only with their next update. Without
+  `GET /api/permission/request` and `GET /api/form`, the amber session-list dot is probed per session
+  and only for sessions whose timestamps look busy.
 - **Multi-root still has one active connection.** The chat talks to one folder's server at a time;
   files and sessions from other folders are available for context, navigation and switching, but
   there is no combined stream or single session spanning folders. Sessions from another folder are
@@ -104,12 +96,6 @@ test or a manual probe actually ran.
   approval panel docked in the modal, or from the main chat's overlay: the reply carries the child's
   session id. The inline card stays the place to follow live progress.
 
-- **The amber session-list dot needs the server's live state.** Green and red come from the session
-  history, but a pending permission or form is not a message: the server keeps it only in
-  `GET …/permission` / `GET …/form` and in its event stream. The history has the tool call (with a
-  `running` state) but neither the request id nor a reliable marker for "answered", so a tool that is
-  merely executing must not be marked as waiting. The amber dot therefore cannot be reconstructed
-  from history alone after a reload and is only shown for sessions that can have a pending request.
 - **External live updates are polled, not pushed.** A turn started in the TUI (or any other client
   that only shares the on-disk session storage) shows up in the open chat within ~2 seconds, while
   the chat is visible; when it is hidden, opening it re-syncs immediately. Only the **currently open
@@ -128,11 +114,6 @@ test or a manual probe actually ran.
   `opencode.sessionPermissions` default). Sessions created elsewhere, or after setting that option
   to `[]`, still follow OpenCode's permissive defaults. **Always allow** saves a project-scoped
   approval; use OpenCode's `permissions` config for stricter, global rules.
-- **Auto-approval grants each request once.** With `opencode.autoApprovePermissions` enabled (or the
-  composer's **Auto-approve** toggle for a single chat) the approval panel is skipped and every
-  request is granted once on arrival; saved rules are untouched, so turning it off restores prompting
-  immediately. A per-chat choice overrides the setting and is remembered across reloads. Subagents
-  inherit the chat's choice, so their requests are granted the same way.
 - **Session rules override `opencode.json` rules** (verified with 2.2.7: a config rule
   `shell echo * allow` was still prompted with the default `shell * ask` session rule). Users with
   an allowlist in their OpenCode config must copy it into `opencode.sessionPermissions` or set that
@@ -183,8 +164,10 @@ test or a manual probe actually ran.
   until the first reply and after a compaction, it is computed against the _selected_ model (the
   one the next message will use), and whether reasoning tokens stay in context depends on the
   provider.
-- **Todo list** requires OpenCode's experimental flag `experimental.todo` (tool `todowrite`);
-  without it there is no todo data to show.
+- **The todo list setting needs a window reload.** `opencode.todoList` turns on OpenCode's opt-in
+  `todo` flag through `OPENCODE_FLAGS`, which the SDK reads once per process. The variable is set in
+  the extension host, so child processes started there inherit it. A server reached through
+  `opencode.endpoint` ignores the setting and needs its own `experimental.todo: true`.
 - **Session diff** (`GET /session/{id}/diff`) is empty outside git repositories. The webview
   fills the changed-files panel from completed tools' patch metadata as a fallback, but the panel
   can miss a change whose tool did not record `metadata.files`.
@@ -192,15 +175,3 @@ test or a manual probe actually ran.
   the file changed again afterwards and the patch does not apply, the fallback shows the hunk-only
   before/after. The combined turn/session diff always uses that hunk-only form, so it shows only the
   recorded changes and never the full file content.
-- **Auto context** shows the whole active file as a chip, but the file is attached only when you add
-  it to the message. Selections are attached automatically. For very large files this costs tokens
-  once added; disable `opencode.autoContext` to hide both chips.
-- **Forms** support the field types of OpenCode's form schema (string with/without options, number,
-  integer, boolean, multiselect, external) and their `when` conditions (`eq`/`neq` on earlier answers),
-  both in the chat's question cards and in the Connect panel.
-- **Phase 5 (`@opencode` chat participant) skipped**: the official docs mark the Chat Participant API as
-  deprecated and "not supported in the Copilot harness"
-  (https://code.visualstudio.com/api/extension-guides/ai/chat, checked 2026-11-16), and the native
-  Chat view depends on the Copilot Chat extension.
-- The e2e test uses a free OpenCode model (`hy4-flash-free`); LLM answers can vary, so the
-  assertions are loose (e.g. response contains "pong").

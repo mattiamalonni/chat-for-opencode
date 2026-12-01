@@ -197,6 +197,61 @@ describe("session list summaries", () => {
     expect(needsInputOf(post)).toBe(true);
   });
 
+  describe("with the location-wide pending lists", () => {
+    const idle = { id: "s1", title: "Session", time: { created: 1, updated: 100, idle: 100 } };
+
+    function withPending(pending: { permissions: string[]; forms: string[] }, autoApproves?: (sid: string) => boolean) {
+      const post = vi.fn();
+      const client = {
+        messages: vi.fn().mockResolvedValue([]),
+        permissions: vi.fn().mockResolvedValue([]),
+        forms: vi.fn().mockResolvedValue([]),
+        pendingInputSessions: vi.fn().mockResolvedValue({ permissions: new Set(pending.permissions), forms: new Set(pending.forms) }),
+        listSessionsPage: vi.fn().mockResolvedValue({ items: [idle], next: undefined }),
+      };
+      const s = new SessionListService(
+        () => client as never,
+        () => "/work",
+        () => "s1",
+        new Generation(),
+        post,
+        vi.fn(),
+        () => 10,
+        undefined,
+        autoApproves,
+      );
+      return { s, post, client };
+    }
+
+    it("marks a session whose timestamps look settled, without per-session probes", async () => {
+      const { s, post, client } = withPending({ permissions: ["s1"], forms: [] }, () => false);
+      await s.refresh();
+      expect(needsInputOf(post)).toBe(true);
+      expect(client.pendingInputSessions).toHaveBeenCalledTimes(1);
+      expect(client.permissions).not.toHaveBeenCalled();
+      expect(client.forms).not.toHaveBeenCalled();
+    });
+
+    it("keeps auto-approval and questions semantics", async () => {
+      const approved = withPending({ permissions: ["s1"], forms: [] }, () => true);
+      await approved.s.refresh();
+      expect(needsInputOf(approved.post)).toBe(false);
+
+      const asked = withPending({ permissions: [], forms: ["s1"] }, () => true);
+      await asked.s.refresh();
+      expect(needsInputOf(asked.post)).toBe(true);
+    });
+
+    it("falls back to per-session probes when the lists are unavailable", async () => {
+      const { s, post, client } = withPending({ permissions: [], forms: [] });
+      client.pendingInputSessions.mockRejectedValue(new Error("404"));
+      client.forms.mockResolvedValue([pendingForm]);
+      await s.refresh();
+      expect(client.forms).toHaveBeenCalledWith("s1", expect.anything());
+      expect(needsInputOf(post)).toBe(true);
+    });
+  });
+
   const settled = { id: "s1", title: "Session", time: { created: 1, updated: 100, idle: 100 } };
 
   function withHistory(messages: unknown[], session: unknown = settled) {

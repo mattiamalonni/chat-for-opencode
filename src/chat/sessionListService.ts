@@ -142,6 +142,9 @@ export class SessionListService {
   private async toSummaries(sessions: SessionInfo[], signal?: AbortSignal): Promise<SessionSummary[]> {
     const client = this.client();
     const now = Date.now();
+    // Pending permissions and forms are not in the history: read them once for the whole location.
+    // A server without the location-wide lists falls back to probing the sessions that look busy.
+    const pending = await client?.pendingInputSessions?.(signal).catch(() => undefined);
     return mapWithConcurrency(sessions, 6, async (info) => {
       const safe = normalizeSessionInfo(info) ?? info;
       const cached = this.summaryCache.get(info.id);
@@ -157,18 +160,20 @@ export class SessionListService {
       }
       if (!client) return this.withExtras(toSessionSummary(safe));
       // Busy and error come from the history, so every session needs its messages — including the
-      // ones whose busy/idle timestamps look settled (a failed turn can leave them stale). The live
-      // endpoints are only needed for the pending permission/question badge, which is not part of
-      // the history; skip them when the session cannot have a pending request.
-      const deep = sessionLooksBusy(safe.time) || info.id === this.sessionId();
+      // ones whose busy/idle timestamps look settled (a failed turn can leave them stale). Without
+      // the location-wide lists, the per-session endpoints are probed only for sessions that can
+      // have a pending request.
+      const deep = !pending && (sessionLooksBusy(safe.time) || info.id === this.sessionId());
       const [messages, permissions, forms] = await Promise.all([
         client.messages(info.id, 2000, signal).catch(() => undefined),
         deep ? client.permissions(info.id, signal).catch(() => []) : [],
         deep ? client.forms(info.id, signal).catch(() => []) : [],
       ]);
+      const hasForm = pending ? pending.forms.has(info.id) : forms.length > 0;
+      const hasPermission = pending ? pending.permissions.has(info.id) : permissions.length > 0;
       // Auto-approved permissions never reach the user, so they must not mark the row as waiting.
       // Questions always do: they are answered by the user even with auto-approval enabled.
-      const needsInput = forms.length > 0 || (permissions.length > 0 && !this.autoApproves?.(info.id));
+      const needsInput = hasForm || (hasPermission && !this.autoApproves?.(info.id));
       const summary = toSessionSummary(safe, messages && messages, needsInput);
       if (this.summaryCache.size > 200) this.summaryCache.delete(this.summaryCache.keys().next().value as string);
       this.summaryCache.set(info.id, {

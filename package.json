@@ -349,6 +349,11 @@
           "maximum": 100,
           "markdownDescription": "%config.sessionPageSize%"
         },
+        "opencode.todoList": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.todoList%"
+        },
         "opencode.toolOutputLimit": {
           "type": "number",
           "default": 4000,

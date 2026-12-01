@@ -259,6 +259,22 @@ export class OpenCodeClient {
     return await this.call(() => this.api.permission.list({ sessionID: id }, this.req(signal)));
   }
 
+  /**
+   * Sessions with a pending permission request or form in this location, from the location-wide
+   * lists. One call each replaces a per-session probe, so the session list can mark every waiting
+   * row, including the ones whose timestamps look settled.
+   */
+  async pendingInputSessions(signal?: AbortSignal): Promise<{ permissions: Set<string>; forms: Set<string> }> {
+    const location = this.location();
+    const [permissions, forms] = await Promise.all([
+      this.call(() => this.api.permission.request.list({ location }, this.req(signal))),
+      this.call(() => this.api.form.list({ location }, this.req(signal))),
+    ]);
+    const ids = (items: readonly { sessionID?: unknown }[]): Set<string> =>
+      new Set(items.flatMap((item) => (typeof item.sessionID === "string" ? [item.sessionID] : [])));
+    return { permissions: ids(permissions.data ?? []), forms: ids(forms.data ?? []) };
+  }
+
   async replyPermission(sessionId: string, requestId: string, decision: PermissionDecision): Promise<void> {
     await this.call(() => this.api.permission.reply({ sessionID: sessionId, requestID: requestId, decision }));
   }
