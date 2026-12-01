@@ -42,6 +42,34 @@ describe("CatalogService", () => {
     expect(catalog.selectedAgent).toBe("build");
   });
 
+  it("keeps a saved variant the model still offers and drops one it no longer does", () => {
+    const thinking = [
+      { id: "think", modelID: "think", providerID: "p", name: "Think", enabled: true, variants: [{ id: "low" }, { id: "high" }] },
+    ] as never;
+    const kept = service([]);
+    kept.globalState.get.mockImplementation(((key: string) =>
+      key === "opencode.lastModel" ? { id: "think", providerID: "p", variant: "high" } : undefined) as never);
+    kept.catalog.setModelsAndAgents(thinking, null, agents);
+    expect(kept.catalog.selectedModel).toEqual({ id: "think", providerID: "p", variant: "high" });
+
+    const stale = service([]);
+    stale.globalState.get.mockImplementation(((key: string) =>
+      key === "opencode.lastModel" ? { id: "think", providerID: "p", variant: "max" } : undefined) as never);
+    stale.catalog.setModelsAndAgents(thinking, null, agents);
+    expect(stale.catalog.selectedModel).toEqual({ id: "think", providerID: "p" });
+  });
+
+  it('stores the server\'s "default" variant as no variant', () => {
+    const thinking = [
+      { id: "think", modelID: "think", providerID: "p", name: "Think", enabled: true, variants: [{ id: "low" }, { id: "high" }] },
+    ] as never;
+    const { catalog, globalState } = service([]);
+    catalog.setModelsAndAgents(thinking, null, agents);
+    catalog.selectModel({ id: "think", providerID: "p", variant: "default" });
+    expect(catalog.selectedModel).toEqual({ id: "think", providerID: "p" });
+    expect(globalState.update).toHaveBeenLastCalledWith("opencode.lastModel", { id: "think", providerID: "p" });
+  });
+
   it("publishes the catalog with suggestions shaped for the webview", () => {
     const posted: HostMessage[] = [];
     const { catalog } = service(posted);

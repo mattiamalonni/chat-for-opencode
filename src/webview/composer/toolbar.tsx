@@ -2,6 +2,7 @@ import type { AgentInfo, ModelInfo, ModelRef } from "../../shared/api";
 import { useT } from "../i18n";
 import { IconSend, IconStop } from "../icons";
 import { Picker } from "../picker";
+import { variantItems, variantValue } from "./variants";
 import { post } from "../vscode";
 import { ModePicker } from "./modePicker";
 
@@ -69,8 +70,8 @@ export function Toolbar(props: {
         <Picker
           label={t("variant")}
           class="variant"
-          items={[{ value: "", label: t("defaultVariant") }, ...currentModel.variants.map((v) => ({ value: v.id, label: v.id }))]}
-          value={props.selectedModel?.variant ?? ""}
+          items={variantItems(currentModel.variants, props.selectedModel?.variant, t("defaultVariant"))}
+          value={variantValue(currentModel.variants, props.selectedModel?.variant)}
           onChange={(v) =>
             post({
               type: "setModel",

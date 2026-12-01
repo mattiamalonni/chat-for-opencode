@@ -2563,6 +2563,48 @@ test("session list: switch and delete with confirmation", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
 });
 
+test("a selected variant the model does not list still shows in the effort picker", async ({ page }) => {
+  await boot(page);
+  const variant = page.getByRole("button", { name: new RegExp(`^${STRINGS.variant}:`) });
+  await expect(variant.locator(".picker-value")).toHaveText(STRINGS.defaultVariant);
+  // A session started elsewhere can carry a variant the model list does not have: never a blank box.
+  await host(page, {
+    type: "catalog",
+    models: MODELS as never,
+    agents: AGENTS as never,
+    skills: [],
+    selectedModel: { id: "hy4-flash-free", providerID: "opencode", variant: "max" },
+    selectedAgent: "build",
+  });
+  await expect(variant.locator(".picker-value")).toHaveText("max");
+  // OpenCode names the model's default effort "default": that is the Default entry, not a second one.
+  await host(page, {
+    type: "catalog",
+    models: MODELS as never,
+    agents: AGENTS as never,
+    skills: [],
+    selectedModel: { id: "hy4-flash-free", providerID: "opencode", variant: "default" },
+    selectedAgent: "build",
+  });
+  await expect(variant.locator(".picker-value")).toHaveText(STRINGS.defaultVariant);
+  await variant.click();
+  const efforts = page.getByRole("listbox", { name: STRINGS.variant }).getByRole("option");
+  await expect(efforts).toHaveCount(3);
+  await expect(efforts.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await host(page, {
+    type: "catalog",
+    models: MODELS as never,
+    agents: AGENTS as never,
+    skills: [],
+    selectedModel: { id: "hy4-flash-free", providerID: "opencode", variant: "max" },
+    selectedAgent: "build",
+  });
+  await variant.click();
+  await page.getByRole("listbox", { name: STRINGS.variant }).getByRole("option", { name: STRINGS.defaultVariant }).click();
+  expect(await lastPosted(page, "setModel")).toEqual({ type: "setModel", model: { providerID: "opencode", id: "hy4-flash-free" } });
+});
+
 test("session list: archive a session, browse the archive and restore it", async ({ page }) => {
   await boot(page);
   await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();

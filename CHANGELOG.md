@@ -6,6 +6,10 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Reasoning effort picker never blank:** OpenCode reports a model's default effort as
+  `"default"`, which the picker did not know, so it showed an empty box. That is now the _Default_
+  entry; any other variant the model does not list is shown by name, and a saved choice the model no
+  longer offers falls back to _Default_.
 - **User — Chat polish:** in a wide view (the chat in an editor tab) the conversation, docked panels
   and composer keep a centred, readable column, and the session list and tools panel no longer span
   the whole width. Requests waiting for you get an amber accent and a quieter header; error banners

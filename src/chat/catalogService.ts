@@ -4,6 +4,7 @@ import { normalizeAgent, normalizeCommand, normalizeList, normalizeModel, normal
 import type { AgentInfo, CommandInfo, ModelInfo, ModelRef, SkillInfo } from "../shared/api";
 import type { HostMessage } from "../shared/protocol";
 import { STRINGS } from "../shared/strings";
+import { chosenVariant } from "../shared/variants";
 
 /** Slash commands the extension resolves itself, advertised like server commands for discovery. */
 const LOCAL_COMMANDS: CommandInfo[] = [
@@ -57,9 +58,21 @@ export class CatalogService {
     this.agents = normalizeList(rawAgents, normalizeAgent).filter((a) => a.mode !== "subagent" && !a.hidden);
 
     const saved = this.ctx.globalState.get<ModelRef>(MODEL_KEY);
-    const exists = (ref?: ModelRef) => !!ref && this.models.some((m) => m.id === ref.id && m.providerID === ref.providerID);
+    const find = (ref?: ModelRef) => (ref ? this.models.find((m) => m.id === ref.id && m.providerID === ref.providerID) : undefined);
+    const savedModel = find(saved);
     const fallback = defaultModel ?? this.models[0];
-    this.selectedModel = exists(saved) ? saved : fallback ? { id: fallback.id, providerID: fallback.providerID } : undefined;
+    // The saved choice is a local preference: a variant the model no longer offers (the server's list
+    // changed since it was picked) falls back to the default instead of leaving the picker blank.
+    const savedVariantGone = !!saved?.variant && !savedModel?.variants.some((v) => v.id === saved.variant);
+    this.selectedModel =
+      savedModel && saved
+        ? savedVariantGone
+          ? { id: saved.id, providerID: saved.providerID }
+          : saved
+        : fallback
+          ? { id: fallback.id, providerID: fallback.providerID }
+          : undefined;
+    if (this.selectedModel) this.selectedModel = this.withoutServerDefault(this.selectedModel);
 
     const savedAgent = this.ctx.globalState.get<string>(AGENT_KEY);
     // Even when the server exposes no agents, build/plan are built in: keep Build as the default.
@@ -68,7 +81,16 @@ export class CatalogService {
       this.agents.length === 0 ? (savedAgent ?? "build") : this.agents.some((a) => a.id === savedAgent) ? savedAgent : fallbackAgent;
   }
 
+  /** The server's `"default"` variant means "no variant" (see `chosenVariant`): store it that way. */
+  private withoutServerDefault(model: ModelRef): ModelRef {
+    if (!model.variant) return model;
+    const info = this.models.find((m) => m.id === model.id && m.providerID === model.providerID);
+    if (chosenVariant(model.variant, info?.variants ?? []) !== undefined) return model;
+    return { id: model.id, providerID: model.providerID };
+  }
+
   selectModel(model: ModelRef): void {
+    model = this.withoutServerDefault(model);
     this.selectedModel = model;
     void this.ctx.globalState.update(MODEL_KEY, model);
     this.publish();
