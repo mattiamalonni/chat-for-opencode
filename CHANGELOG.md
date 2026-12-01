@@ -4,6 +4,12 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **Internal — Release preparation:** `npm run release:prepare -- X.Y.Z` bumps the version, dates the
+  Unreleased section and retires changelog sections beyond the newest six in the release commit
+  itself, replacing the clean-up that had to follow the release workflow.
+
 ## 0.6.1 — 2026-12-01
 
 - **User — Reasoning effort picker never blank:** OpenCode reports a model's default effort as

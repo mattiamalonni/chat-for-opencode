@@ -493,6 +493,7 @@
     "compile:prod": "npm run typecheck && node esbuild.mjs --production",
     "typecheck": "tsc -p . --noEmit && tsc -p src/webview --noEmit && tsc -p test/ui --noEmit && tsc -p test/integration --noEmit",
     "gen:types": "node scripts/gen-openapi-types.mjs",
+    "release:prepare": "node scripts/release-prepare.mjs",
     "gen:docs": "node scripts/gen-docs.mjs",
     "gen:vscodeignore": "node scripts/gen-vscodeignore.mjs",
     "verify:vscodeignore": "node scripts/gen-vscodeignore.mjs --check",

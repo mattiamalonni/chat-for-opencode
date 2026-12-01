@@ -21,21 +21,30 @@ when a tag `vX.Y.Z` matching `package.json` `version` is pushed.
 
 ## Release
 
+Write the changes under `## Unreleased` at the top of `CHANGELOG.md` as you go. Then:
+
 ```sh
-# 1. bump the version and add a "## X.Y.Z — date" section at the TOP of CHANGELOG.md
-npm version X.Y.Z --no-git-tag-version   # replace X.Y.Z with the version you are releasing
+# 1. prepare: bump the version, date the Unreleased section and retire old sections
+npm run release:prepare -- X.Y.Z   # replace X.Y.Z with the version you are releasing
+git diff                           # review package.json, package-lock.json and CHANGELOG.md
+# 2. commit and push the release
 git commit -am "Release X.Y.Z"
 git push
-# 2. tag → CI runs, then one .vsix per platform is published and a GitHub release is created
+# 3. tag → CI runs, then one .vsix per platform is published and a GitHub release is created
 git tag vX.Y.Z
 git push origin vX.Y.Z
-#    The "**User — …**" entries of the newest three sections are what users see in "What's New"
-#    after updating, so write them for users; "**Internal — …**" entries are left out.
-# 3. ONLY AFTER the Release workflow finishes: drop the oldest section from CHANGELOG.md
-#    (keep the recent ones) and update the version in the "Older releases" pointer.
 ```
 
-Do step 3 only after the workflow completes: it extracts the release notes from this file at tag time.
+`release:prepare` turns `## Unreleased` into `## X.Y.Z — date` and keeps the newest
+**six** released sections, the new one included (`RELEASES_KEPT` in
+[`scripts/changelog.mjs`](../scripts/changelog.mjs)); older ones are removed and the "Older releases"
+pointer names the oldest version still in the file. The clean-up is part of the release commit, so
+nothing is left to do after the workflow. It stops without changing anything when `Unreleased` is
+missing or empty, when the version is not newer than `package.json`, or when a section it would
+retire has no `vX.Y.Z` tag (its notes would not be on GitHub Releases yet).
+
+The "**User — …**" entries of the newest three sections are what users see in "What's New" after
+updating, so write them for users; "**Internal — …**" entries are left out.
 
 `Actions → Release → Run workflow` with _dry-run_ checked builds and uploads the `.vsix` artifacts
 (one per platform) without publishing. To publish manually (without a tag), uncheck _dry-run_ and set **version** to the
@@ -76,11 +85,11 @@ npx vsce package --target "$(node -p "process.platform + '-' + process.arch")"
 
 ## Notes
 
-- `CHANGELOG.md` keeps only the recent releases (step 3 above is not optional — without it the
-  file grows again). Older notes are not deleted: they were published as
-  [GitHub Releases](https://github.com/mattiamalonni/chat-for-opencode/releases) from this file at
+- `CHANGELOG.md` keeps only the recent releases; `release:prepare` retires the older ones in the
+  release commit. Their notes are not lost: each was published as a
+  [GitHub Release](https://github.com/mattiamalonni/chat-for-opencode/releases) from this file at
   tag time. The release workflow extracts the notes from the `## X.Y.Z — date` section of the version
-  being published, so that section must exist before you tag.
+  being published, so that section must exist before you tag (it is the newest one, never retired).
 - The Marketplace requires both the extension `name` and the `displayName` to be unique across
   **all** publishers (`opencode-chat` and "OpenCode Chat" were already taken). Check before renaming:
   search https://marketplace.visualstudio.com/ for the exact name.
