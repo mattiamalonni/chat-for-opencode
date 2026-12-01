@@ -37,10 +37,12 @@ test or a manual probe actually ran.
 - **Long sessions / performance.** History shows the newest 2000 messages (older ones are not loaded); markdown is
   re-rendered per streaming frame (cached, batched with `requestAnimationFrame`). Reconnects fetch
   only the tail and merge it via `sessionDelta`. Every top-level conversation card (messages, tools,
-  steps and turn summaries) is laid out: `content-visibility: auto` was removed because its intrinsic
-  height estimate left a newly opened long conversation far short of the real bottom and made the view
-  feel unscrollable. This is **not DOM windowing** — every message is still built as a node and
-  `conversationItems()` is recomputed on each update, so the cost grows with the length of the history. The remote caches (auto-approved ids, virtual diffs, subagents and
+  steps and turn summaries) is laid out until the first 150; older items are added a page at a time
+  from the top (`content-visibility: auto` was removed earlier because its height estimate left a long
+  conversation short of the real bottom). Items already added stay in the DOM, and search, a reveal or
+  a restored reading position outside the window render the whole conversation, so those paths still
+  cost as much as before. `conversationItems()` is still recomputed over the whole history on each
+  update. The remote caches (auto-approved ids, virtual diffs, subagents and
   their metadata, touched files) and the webview's live-event queues are bounded to prevent unbounded
   growth, but a single conversation with very large messages or patches is still not profiled.
 - **External server mode with a real remote server** — tested only against the mock server (unit).
@@ -165,6 +167,12 @@ test or a manual probe actually ran.
   nothing). While Mermaid lays a diagram out, the webview's CSP blocks its inline styles, which logs
   CSP warnings in the webview developer tools; the finished image keeps its styles. The diagram bundle
   (`dist/mermaid.js`, about 5.5 MB) ships in the VSIX but is loaded only for the first diagram.
+- **Activity stats** (`/api/experimental/session/stats`, experimental) cover every project that uses
+  the same OpenCode database, not only the open folder; with an external server they come from that
+  server's database.
+- **MCP connect/disconnect** uses experimental endpoints and lasts until OpenCode restarts. Servers are
+  added or removed in your OpenCode config; a server that needs sign-in is authorised outside the
+  extension.
 - **OpenCode Console limits** come from an experimental endpoint (`/api/experimental/usage/limits`)
   and are shown only when the connected folder is signed in to OpenCode Console. Other providers'
   quotas are not available through OpenCode.

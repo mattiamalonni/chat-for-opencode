@@ -230,6 +230,38 @@ export class ChatCommandHandler {
         await h.send(IMPLEMENT_PLAN_PROMPT, [], []);
         return;
       }
+      case "usageStats": {
+        if (!h.getClient()) return;
+        const to = Date.now();
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        try {
+          const data = await h.getClient()!.sessionStats(to - msg.days * 86_400_000, to, timezone);
+          h.post({ type: "usageStats", days: msg.days, data });
+        } catch (err) {
+          h.log(`[usage] stats unavailable: ${String(err)}`);
+          h.post({ type: "usageStats", days: msg.days, data: null });
+        }
+        return;
+      }
+      case "toolsPanel":
+        return this.postToolsPanel();
+      case "removeSavedPermission":
+        if (!h.getClient()) return;
+        await h.getClient()!.removeSavedPermission(msg.id);
+        return this.postToolsPanel();
+      case "setMcpConnected":
+        if (!h.getClient()) return;
+        try {
+          await h.getClient()!.setMcpConnected(msg.server, msg.connected);
+        } finally {
+          // A failed connect still changes the server's status (failed / needs auth): show it.
+          await this.postToolsPanel();
+        }
+        return;
+      case "cancelJob":
+        if (!h.getClient()) return;
+        await h.getClient()!.cancelJob(msg.id);
+        return;
       case "usageLimits": {
         if (!h.getClient()) return;
         try {
@@ -391,6 +423,25 @@ export class ChatCommandHandler {
         h.postConnection();
         return;
     }
+  }
+
+  /** MCP servers and saved permissions of the connected folder; a list the server cannot give is `null`. */
+  private async postToolsPanel(): Promise<void> {
+    const h = this.hooks;
+    const client = h.getClient();
+    if (!client) return;
+    const log = (what: string) => (err: unknown) => {
+      h.log(`[tools] ${what} unavailable: ${String(err)}`);
+      return null;
+    };
+    const [mcp, permissions] = await Promise.all([
+      client.mcpServers().catch(log("MCP servers")),
+      client
+        .projectId()
+        .then((project) => (project ? client.savedPermissions(project) : []))
+        .catch(log("saved permissions")),
+    ]);
+    h.post({ type: "toolsPanel", mcp, permissions });
   }
 
   private async deleteDraft(id: string): Promise<void> {

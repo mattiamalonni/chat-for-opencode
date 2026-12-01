@@ -2148,6 +2148,25 @@ button:disabled {
   color: var(--vscode-textLink-foreground);
 }
 
+/* Top of a windowed conversation: older items are laid out on demand. */
+.load-earlier {
+  display: block;
+  margin: 4px auto 8px;
+  padding: 2px 10px;
+  background: none;
+  border: 1px solid var(--opencode-border);
+  border-radius: 10px;
+  color: var(--vscode-descriptionForeground);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.load-earlier:hover {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
 /* Hand-off card after a plan-agent turn: one click switches to Build and starts the work. */
 .plan-ready {
   display: flex;
@@ -2215,6 +2234,11 @@ button:disabled {
 
 .waiting-shell-body {
   flex: 1;
+}
+
+.waiting-shell-cancel:hover,
+.waiting-shell-cancel:focus-visible {
+  color: var(--vscode-errorForeground, #f85149);
 }
 
 .waiting-shell-open {
@@ -3118,6 +3142,113 @@ button.context-meter[aria-expanded="true"] {
   background: var(--vscode-toolbar-hoverBackground);
 }
 
+/* Tools & permissions: MCP servers and saved rules, below the header like the session list. */
+.tools-panel {
+  position: absolute;
+  top: 36px;
+  left: 4px;
+  right: 4px;
+  z-index: 20;
+  max-height: 70%;
+  overflow: auto;
+  padding: 6px 8px 8px;
+  background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background));
+  color: var(--vscode-quickInput-foreground, var(--vscode-foreground));
+  border: 1px solid var(--opencode-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+.tools-panel:focus {
+  outline: none;
+}
+
+.tools-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.tools-panel section + section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--opencode-border);
+}
+
+.tools-panel h3 {
+  margin: 0 0 4px;
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tools-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tools-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  border-radius: 4px;
+}
+
+.tools-list li:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.tools-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tools-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools-row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tools-hint {
+  font-size: 0.9em;
+}
+
+.mcp-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vscode-descriptionForeground);
+}
+
+.mcp-dot.connected {
+  background: var(--vscode-testing-iconPassed, var(--vscode-charts-green, #89d185));
+}
+
+.mcp-dot.pending,
+.mcp-dot.needs_auth {
+  background: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.mcp-dot.failed {
+  background: var(--vscode-errorForeground, #f85149);
+}
+
 /* Usage popover above the composer, opened from the context meter. */
 .usage-panel {
   position: absolute;
@@ -3154,6 +3285,56 @@ button.context-meter[aria-expanded="true"] {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--vscode-descriptionForeground);
+}
+
+.usage-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.usage-section-header h3 {
+  margin: 0;
+}
+
+.usage-periods {
+  display: flex;
+  gap: 2px;
+}
+
+.usage-period {
+  padding: 1px 6px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--vscode-descriptionForeground);
+  font: inherit;
+  font-size: 0.85em;
+  cursor: pointer;
+}
+
+.usage-period[aria-pressed="true"] {
+  border-color: var(--opencode-border);
+  color: var(--vscode-foreground);
+}
+
+.usage-models {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.usage-models li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.usage-models li span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .usage-note {

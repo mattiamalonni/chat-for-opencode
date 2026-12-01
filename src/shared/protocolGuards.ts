@@ -156,6 +156,27 @@ const isSessionRow: Check = shape({
   cost: opt((value) => typeof value === "number" && Number.isFinite(value)),
 });
 
+const finite: Check = (value) => typeof value === "number" && Number.isFinite(value);
+const isUsageStats: Check = shape({
+  from: finite,
+  to: finite,
+  sessions: finite,
+  prompts: finite,
+  steps: finite,
+  cost: finite,
+  tokens: shape({ input: finite, output: finite, reasoning: finite, cacheRead: finite, cacheWrite: finite }),
+  activeDays: finite,
+  tools: opt(shape({ calls: finite, failed: finite })),
+  models: arr(shape({ name: str(MAX_LABEL), cost: finite, steps: finite })),
+});
+const isMcpServer: Check = shape({
+  name: str(MAX_LABEL),
+  title: opt(str(MAX_LABEL)),
+  status: oneOf(["connected", "pending", "disabled", "failed", "needs_auth"] as const),
+  error: opt(str(MAX_TEXT)),
+});
+const isSavedPermission: Check = shape({ id: str(MAX_LABEL), action: str(MAX_LABEL), resource: str(MAX_TEXT), created: finite });
+
 const isMeter: Check = shape({
   percent: (value) => typeof value === "number" && value >= 0 && value <= 100,
   limited: bool,
@@ -240,6 +261,11 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   listArchivedSessions: () => true,
   implementPlan: () => true,
   usageLimits: () => true,
+  usageStats: shape({ days: (value) => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 366 }),
+  toolsPanel: () => true,
+  removeSavedPermission: shape({ id: str(MAX_LABEL) }),
+  setMcpConnected: shape({ server: str(MAX_LABEL), connected: bool }),
+  cancelJob: shape({ id: str(MAX_LABEL) }),
   refreshSessions: () => true,
   loadMoreSessions: () => true,
   setModel: shape({ model: isModelRef }),
@@ -302,6 +328,11 @@ const HOST_VALIDATORS: Record<string, Check> = {
   }),
   sessions: shape({ items: arr(isSessionRow), currentId: opt(str()), hasMore: opt(bool) }),
   usageLimits: shape({ data: (value) => value === null || isUsageLimits(value), error: opt(bool) }),
+  usageStats: shape({ days: finite, data: (value) => value === null || isUsageStats(value) }),
+  toolsPanel: shape({
+    mcp: (value) => value === null || arr(isMcpServer)(value),
+    permissions: (value) => value === null || arr(isSavedPermission)(value),
+  }),
   archivedSessions: shape({
     items: arr(shape({ id: str(), title: str(MAX_TEXT), updated: (value) => typeof value === "number" && Number.isFinite(value) })),
   }),

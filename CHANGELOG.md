@@ -19,6 +19,15 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   and carry the plan out in one click.
 - **User — Mermaid diagrams:** `mermaid` code blocks in replies are drawn as diagrams, with **Source**
   to see the code. The diagram library is a separate bundle loaded only when a reply needs it.
+- **User — Tools & permissions:** a header panel lists the rules saved by **Always allow**, each with a
+  **Revoke** button, and the folder's MCP servers with their state and error, with **Connect** /
+  **Disconnect** until OpenCode restarts.
+- **User — Stop a background job:** background job cards (subagent, shell, codemode, image, video)
+  have a stop button.
+- **User — Activity in the usage panel:** the last 7 or 30 days of local activity — cost, sessions,
+  prompts, tokens, active days, tool failure rate and the most expensive models.
+- **User — Faster long conversations:** only the newest 150 items are laid out; older ones are added as
+  you scroll up, without moving what is on screen.
 - **User — Usage panel:** the context meter opens a panel with the session's cost and token totals, the
   cost of the sessions in the list, and OpenCode Go allowance and Console budgets when signed in.
 

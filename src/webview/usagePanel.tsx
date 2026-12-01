@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TokenUsage } from "../shared/api";
 import { formatTokens } from "../shared/format";
-import type { UsageLimits, UsageMeter } from "../shared/usage";
+import type { UsageLimits, UsageMeter, UsageStats } from "../shared/usage";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
@@ -15,7 +15,12 @@ export interface UsageData {
   /** Sum over the sessions currently loaded in the session list. */
   listed: { cost: number; count: number };
   limits: { state: "idle" | "loading" | "ready" | "error"; data: UsageLimits | null };
+  /** Local activity for the last `days` days; `data` is null when the server cannot report it. */
+  stats?: { days: number; data: UsageStats | null };
 }
+
+/** Periods offered by the activity section. */
+const STATS_DAYS = [7, 30] as const;
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
 
@@ -64,6 +69,10 @@ export function UsagePanel(props: {
 }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
+  const [days, setDays] = useState<number>(STATS_DAYS[0]);
+  useEffect(() => {
+    post({ type: "usageStats", days });
+  }, [days]);
   useEffect(() => {
     ref.current?.focus();
     post({ type: "usageLimits" });
@@ -72,10 +81,23 @@ export function UsagePanel(props: {
       if (ref.current?.contains(target) || (target as Element).closest?.(".usage-trigger")) return;
       props.onClose();
     };
+    // Escape closes the panel even when focus left it (a revoked row takes its button with it). The
+    // capture phase keeps it from also reaching the chat's own Escape (stop the reply).
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.stopPropagation();
+      props.onClose();
+    };
     document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", escape, true);
+    };
   }, []);
   const { session, listed, limits } = props.usage;
+  // A reply for another period (or none yet) is still loading for the one selected now.
+  const stats = props.usage.stats?.days === days ? props.usage.stats : undefined;
   const contextKnown = props.contextUsed !== undefined && !!props.contextLimit;
   const meter = (label: string, m: UsageMeter) => (
     <Bar
@@ -137,6 +159,59 @@ export function UsagePanel(props: {
           <p class="usage-note">{t("usageNoSession")}</p>
         )}
         {listed.count > 0 && <p class="usage-note usage-listed">{t("usageListedSessions", usd(listed.cost), listed.count)}</p>}
+      </section>
+      <section>
+        <div class="usage-section-header">
+          <h3>{t("usageActivity")}</h3>
+          <div class="usage-periods" role="group" aria-label={t("usageActivity")}>
+            {STATS_DAYS.map((n) => (
+              <button type="button" key={n} class="usage-period" aria-pressed={days === n} onClick={() => setDays(n)}>
+                {t("usageDays", n)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {!stats ? (
+          <p class="usage-note">{t("usageLoading")}</p>
+        ) : !stats.data ? (
+          <p class="usage-note">{t("usageStatsUnavailable")}</p>
+        ) : (
+          <>
+            <dl class="usage-grid">
+              <dt>{t("usageCost")}</dt>
+              <dd>{usd(stats.data.cost)}</dd>
+              <dt>{t("usageSessionsPrompts")}</dt>
+              <dd>{t("usageSessionsPromptsDetail", stats.data.sessions, stats.data.prompts)}</dd>
+              <dt>{t("usageTokens")}</dt>
+              <dd>{t("usageTokensDetail", formatTokens(stats.data.tokens.input), formatTokens(stats.data.tokens.output))}</dd>
+              <dt>{t("usageActiveDays")}</dt>
+              <dd>{stats.data.activeDays}</dd>
+              {stats.data.tools && stats.data.tools.calls > 0 && (
+                <>
+                  <dt>{t("usageToolCalls")}</dt>
+                  <dd>
+                    {t(
+                      "usageToolCallsDetail",
+                      stats.data.tools.calls,
+                      Math.round((stats.data.tools.failed / stats.data.tools.calls) * 100),
+                    )}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {stats.data.models.length > 0 && (
+              <ul class="usage-models" aria-label={t("usageTopModels")}>
+                {stats.data.models.map((m) => (
+                  <li key={m.name}>
+                    <span title={m.name}>{m.name}</span>
+                    <span class="usage-bar-value">{usd(m.cost)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p class="usage-note tools-hint">{t("usageActivityScope")}</p>
+          </>
+        )}
       </section>
       <section>
         <h3>{t("usageAccount")}</h3>

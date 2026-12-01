@@ -33,6 +33,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
   click closes it. Its compact composer replies to the child (`Enter` queues while it works,
   `Ctrl/Cmd+Enter` sends now) and **Stop** interrupts that child without leaving the modal. The same
   button sits on a _Background subagent_ card and on a permission or question raised by a subagent.
+- **Stop a background job**: every background job card (subagent, shell, codemode, image or video)
+  has a stop button that cancels that job on the server.
 - **Background shells**: when the agent starts a long shell command in the background and ends its
   turn, the chat does not look finished. A spinner card with the command stays at the end of the
   conversation, the composer explains that the chat resumes automatically, and the session row gets
@@ -63,7 +65,12 @@ settings, see [REFERENCE.md](REFERENCE.md).
   the context window, the open session's cost and token totals (input, output, reasoning, cache), the
   summed cost of the sessions loaded in the session list, and — when the folder is signed in to
   OpenCode Console — the OpenCode Go allowance (rolling, weekly, monthly) and workspace budgets, each
-  with its reset time and a link to the Console usage page.
+  with its reset time and a link to the Console usage page. **Activity** sums the last 7 or 30 days
+  from the local OpenCode database: cost, sessions and prompts, tokens, active days, tool calls with
+  their failure rate, and the most expensive models.
+- **Long conversations** lay out only their newest items. Scrolling to the top (or **Show N earlier
+  items**) adds older ones without moving what is on screen; search, the session timeline, a restored
+  reading position and **Show in chat** render the whole conversation when they need an older item.
 - **Session timeline**: `Cmd/Ctrl+G` opens a searchable list of the current session's turns,
   newest first, with the prompt text, time, step count, tokens and changed-line count. Selecting a
   turn scrolls to its prompt, highlights it and puts the focus back in the composer; `Esc` closes the
@@ -139,6 +146,11 @@ workspace — OpenCode's own base policy would otherwise approve them silently. 
 permission card saves the rule for the project. These session rules take precedence over the
 `permissions` in your `opencode.json`; copy the rules into `opencode.sessionPermissions` (the last
 matching rule wins) or set it to `[]` and rely on your OpenCode config only.
+
+**Tools & permissions** (the wrench in the chat header) lists the rules **Always allow** saved for the
+project, each with a **Revoke** button, and the folder's MCP servers with their state (connected,
+connecting, disabled, failed or needs sign-in, with the error). **Connect** / **Disconnect** apply until
+OpenCode restarts and leave your OpenCode config unchanged.
 
 `opencode.autoApprovePermissions`, or the **Auto-approve** toggle at the bottom of the composer,
 bypasses the panel: every request is granted once, so saved rules are untouched. The toggle is

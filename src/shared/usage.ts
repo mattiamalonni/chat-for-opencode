@@ -77,3 +77,64 @@ export function normalizeUsageLimits(raw: unknown): UsageLimits | null {
     budgets: Array.isArray(info.budgets) ? info.budgets.flatMap((b) => budget(b) ?? []).slice(0, 20) : [],
   };
 }
+
+/** Local activity over a period (`GET /api/experimental/session/stats`), across every project. */
+export interface UsageStats {
+  from: number;
+  to: number;
+  sessions: number;
+  prompts: number;
+  steps: number;
+  cost: number;
+  tokens: { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number };
+  activeDays: number;
+  /** Tool calls in the period and how many of them failed. */
+  tools?: { calls: number; failed: number };
+  /** Most expensive models first, at most five. */
+  models: Array<{ name: string; cost: number; steps: number }>;
+}
+
+const count = (value: unknown): number => {
+  const n = num(value);
+  return n !== undefined && n > 0 ? n : 0;
+};
+
+/** `null` when the payload is not usable. */
+export function normalizeUsageStats(raw: unknown): UsageStats | null {
+  const info = record(raw);
+  const range = record(info?.range);
+  const from = num(range?.from);
+  const to = num(range?.to);
+  if (!info || from === undefined || to === undefined) return null;
+  const tokens = record(info.tokens);
+  const cache = record(tokens?.cache);
+  const totals = record(record(info.tools)?.totals);
+  const models = Array.isArray(info.models)
+    ? info.models.flatMap((m) => {
+        const usage = record(m);
+        const ref = record(usage?.model);
+        const name = text(ref?.id) ?? text(ref?.modelID);
+        if (!usage || !name) return [];
+        const provider = text(ref?.providerID);
+        return [{ name: provider ? `${provider}/${name}` : name, cost: count(usage.cost), steps: count(usage.steps) }];
+      })
+    : [];
+  return {
+    from,
+    to,
+    sessions: count(info.sessions),
+    prompts: count(info.prompts),
+    steps: count(info.steps),
+    cost: count(info.cost),
+    tokens: {
+      input: count(tokens?.input),
+      output: count(tokens?.output),
+      reasoning: count(tokens?.reasoning),
+      cacheRead: count(cache?.read),
+      cacheWrite: count(cache?.write),
+    },
+    activeDays: count(info.activeDays),
+    ...(totals ? { tools: { calls: count(totals.calls), failed: count(totals.failed) } } : {}),
+    models: models.sort((a, b) => b.cost - a.cost || b.steps - a.steps).slice(0, 5),
+  };
+}

@@ -23,7 +23,8 @@ import type {
   SessionMessage,
 } from "../shared/api";
 import type { ServerEvent } from "../shared/api";
-import { normalizeUsageLimits, type UsageLimits } from "../shared/usage";
+import { normalizeUsageLimits, normalizeUsageStats, type UsageLimits, type UsageStats } from "../shared/usage";
+import { normalizeMcpServers, normalizeSavedPermissions, type McpServerInfo, type SavedPermission } from "../shared/workspaceTools";
 
 /**
  * A connection is either the embedded SDK host or a generated client pointed at the user's own
@@ -303,6 +304,48 @@ export class OpenCodeClient {
 
   async cancelForm(sessionId: string, formId: string): Promise<void> {
     await this.call(() => this.api.session.form.cancel({ sessionID: sessionId, formID: formId }));
+  }
+
+  /** Project of the connected location; saved permissions are scoped to it. */
+  async projectId(signal?: AbortSignal): Promise<string | undefined> {
+    const res = await this.call(() => this.api.location.get({ location: this.location() }, this.req(signal)));
+    const id = (res as { project?: { id?: unknown } }).project?.id;
+    return typeof id === "string" ? id : undefined;
+  }
+
+  /** "Always allow" rules saved for a project. */
+  async savedPermissions(projectID: string, signal?: AbortSignal): Promise<SavedPermission[]> {
+    const res = await this.call(() => this.api.permission.saved.list({ projectID }, this.req(signal)));
+    return normalizeSavedPermissions(res);
+  }
+
+  async removeSavedPermission(id: string): Promise<void> {
+    await this.call(() => this.api.permission.saved.remove({ id }));
+  }
+
+  /** Configured MCP servers of the connected location and their connection state. */
+  async mcpServers(signal?: AbortSignal): Promise<McpServerInfo[]> {
+    const res = await this.call(() => this.api.mcp.list({ location: this.location() }, this.req(signal)));
+    return normalizeMcpServers((res as { data?: unknown }).data);
+  }
+
+  /** Connects or disconnects an MCP server until the host restarts. */
+  async setMcpConnected(server: string, connected: boolean): Promise<void> {
+    const location = this.location() ?? {};
+    await this.call(() =>
+      connected ? this.api.experimental.mcp.connect({ server, location }) : this.api.experimental.mcp.disconnect({ server, location }),
+    );
+  }
+
+  /** Cancels a running background job; a job that already finished is left alone by the server. */
+  async cancelJob(id: string): Promise<void> {
+    await this.call(() => this.api.experimental.job.cancel({ id }));
+  }
+
+  /** Local activity and usage between `from` and `to` (epoch ms), across every project. */
+  async sessionStats(from: number, to: number, timezone?: string, signal?: AbortSignal): Promise<UsageStats | null> {
+    const res = await this.call(() => this.api.experimental.session.stats({ from, to, timezone, tools: "summary" }, this.req(signal)));
+    return normalizeUsageStats(res);
   }
 
   /** OpenCode Console limits for the connected location; `null` when it is not signed in. */

@@ -54,6 +54,7 @@ import { Picker } from "./picker";
 import { SessionList } from "./sessionList";
 import { SubagentModal } from "./subagentModal";
 import type { UsageData } from "./usagePanel";
+import { ToolsPanel, type ToolsData } from "./toolsPanel";
 interface Catalog {
   models: ModelInfo[];
   agents: AgentInfo[];
@@ -92,6 +93,7 @@ export function App() {
   const [sessionsHasMore, setSessionsHasMore] = useState(false);
   const [archivedSessions, setArchivedSessions] = useState<ArchivedSession[]>([]);
   const [usageLimits, setUsageLimits] = useState<UsageData["limits"]>({ state: "idle", data: null });
+  const [usageStats, setUsageStats] = useState<UsageData["stats"]>();
   const listedCost = useMemo(() => ({ cost: sessions.reduce((sum, s) => sum + (s.cost ?? 0), 0), count: sessions.length }), [sessions]);
   const [folders, setFolders] = useState<{ list: FolderInfo[]; active?: string }>({ list: [] });
   const [context, setContext] = useState<ContextItem[]>([]);
@@ -115,6 +117,8 @@ export function App() {
   const [scrollToken, setScrollToken] = useState(0);
   const [revealMessageId, setRevealMessageId] = useState<string | undefined>(undefined);
   const [showSessions, setShowSessions] = useState(false);
+  const [showTools, setShowTools] = useState(false);
+  const [toolsData, setToolsData] = useState<ToolsData>({});
   // The capture-phase shortcut listener is installed once; reach the latest toggle through a ref.
   const showSessionsRef = useRef(showSessions);
   showSessionsRef.current = showSessions;
@@ -236,6 +240,12 @@ export function App() {
           break;
         case "archivedSessions":
           setArchivedSessions(msg.items);
+          break;
+        case "toolsPanel":
+          setToolsData({ mcp: msg.mcp, permissions: msg.permissions });
+          break;
+        case "usageStats":
+          setUsageStats({ days: msg.days, data: msg.data });
           break;
         case "usageLimits":
           setUsageLimits({ state: msg.error ? "error" : "ready", data: msg.data });
@@ -706,7 +716,7 @@ export function App() {
   const title = chat.title || sessions.find((s) => s.id === chat.sessionId)?.title || strings.untitled;
   // Inline attachments are sent as data URLs; their decoded content costs tokens too.
   const attachmentTokens = [...context, ...attachments].reduce((n, a) => n + estimateDataUrlTokens(a.uri), 0);
-  const usage: UsageData = { session: chat.usage, listed: listedCost, limits: usageLimits };
+  const usage: UsageData = { session: chat.usage, listed: listedCost, limits: usageLimits, stats: usageStats };
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchCount = useMemo(
@@ -797,6 +807,8 @@ export function App() {
                 folders={folders}
                 showSessions={showSessions}
                 onToggleSessions={toggleSessions}
+                showTools={showTools}
+                onToggleTools={() => setShowTools((open) => !open)}
                 onExport={exportConversation}
                 onSync={syncNow}
                 onNewSession={() => post({ type: "newSession" })}
@@ -816,6 +828,7 @@ export function App() {
                 matchCount={matchCount}
                 onNavigateMatch={navigateMatch}
               />
+              {showTools && <ToolsPanel data={toolsData} onClose={() => setShowTools(false)} />}
               {showSessions && (
                 <SessionList
                   sessions={sessions}

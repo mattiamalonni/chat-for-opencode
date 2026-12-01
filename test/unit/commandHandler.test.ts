@@ -15,6 +15,13 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     setInboxDelivery: vi.fn(async () => undefined),
     archiveSession: vi.fn(async () => undefined),
     switchAgent: vi.fn(async () => undefined),
+    mcpServers: vi.fn(async () => [{ name: "github", status: "connected" }]),
+    projectId: vi.fn(async () => "prj"),
+    savedPermissions: vi.fn(async () => [{ id: "per_1", action: "shell", resource: "npm test", created: 1 }]),
+    removeSavedPermission: vi.fn(async () => undefined),
+    setMcpConnected: vi.fn(async () => undefined),
+    cancelJob: vi.fn(async () => undefined),
+    sessionStats: vi.fn(async () => null),
   };
   const hooks: CommandHandlerHooks = {
     getClient: () => client as never,
@@ -102,6 +109,41 @@ describe("ChatCommandHandler", () => {
     expect(client.switchAgent).toHaveBeenCalledWith("s1", "build");
     expect(hooks.catalog.selectAgent).toHaveBeenCalledWith("build");
     expect(hooks.send).toHaveBeenCalledWith(IMPLEMENT_PLAN_PROMPT, [], []);
+  });
+
+  it("lists MCP servers and the project's saved permissions, and refreshes after a change", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "toolsPanel" }));
+    expect(client.savedPermissions).toHaveBeenCalledWith("prj");
+    const panel = {
+      type: "toolsPanel",
+      mcp: [{ name: "github", status: "connected" }],
+      permissions: [{ id: "per_1", action: "shell", resource: "npm test", created: 1 }],
+    };
+    expect(hooks.post).toHaveBeenLastCalledWith(panel);
+
+    await handler.handle(msg({ type: "removeSavedPermission", id: "per_1" }));
+    expect(client.removeSavedPermission).toHaveBeenCalledWith("per_1");
+    await handler.handle(msg({ type: "setMcpConnected", server: "github", connected: false }));
+    expect(client.setMcpConnected).toHaveBeenCalledWith("github", false);
+    expect(hooks.post).toHaveBeenCalledTimes(3);
+  });
+
+  it("reports a list the server cannot give as null instead of failing the panel", async () => {
+    const { handler, hooks, client } = setup();
+    client.mcpServers.mockRejectedValueOnce(new Error("404"));
+    await handler.handle(msg({ type: "toolsPanel" }));
+    expect(hooks.post).toHaveBeenLastCalledWith(expect.objectContaining({ type: "toolsPanel", mcp: null }));
+  });
+
+  it("cancels a background job and asks for stats over the requested days", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "cancelJob", id: "job_1" }));
+    expect(client.cancelJob).toHaveBeenCalledWith("job_1");
+    await handler.handle(msg({ type: "usageStats", days: 7 }));
+    const [from, to] = client.sessionStats.mock.calls[0] as unknown as [number, number];
+    expect(to - from).toBe(7 * 86_400_000);
+    expect(hooks.post).toHaveBeenLastCalledWith({ type: "usageStats", days: 7, data: null });
   });
 
   it("restores an archived session into the main list", async () => {

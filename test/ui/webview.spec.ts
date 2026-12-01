@@ -701,6 +701,57 @@ test("a finished turn folds its intermediate steps and can expand them", async (
   await expect(blocks.nth(1).locator(".step-fold-body")).toContainText("final thought");
 });
 
+test("a long conversation lays out only its newest items and adds older ones on demand", async ({ page }) => {
+  await boot(page);
+  const messages: SessionMessage[] = [];
+  for (let i = 0; i < 200; i++) {
+    messages.push({ id: `u${i}`, type: "user", text: `question ${i}`, time: { created: 1000 + i * 10 } });
+    messages.push({
+      id: `a${i}`,
+      type: "assistant",
+      agent: "build",
+      model: { id: "m", providerID: "p" },
+      content: [{ type: "text", text: `answer ${i}` }],
+      time: { created: 1005 + i * 10, completed: 1006 + i * 10 },
+      tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+    });
+  }
+  await host(page, { type: "session", session: { id: "ses_long", busy: false, messages, permissions: [], forms: [] } });
+  const prompts = page.locator(".msg.user");
+  const earlier = page.locator(".load-earlier");
+  await expect(page.locator(".msg.user").last()).toContainText("question 199");
+  await expect(earlier).toBeVisible();
+  const first = await prompts.count();
+  expect(first).toBeLessThan(200);
+
+  // Scrolling to the top adds older items and keeps the reader where they were.
+  const anchorText = (await prompts.first().textContent()) ?? "";
+  await page.locator(".conversation").evaluate((el) => (el.scrollTop = 0));
+  await expect.poll(() => prompts.count()).toBeGreaterThan(first);
+  const position = await page.evaluate((text) => {
+    const container = document.querySelector(".conversation")!;
+    const anchor = Array.from(document.querySelectorAll(".msg.user")).find((el) => el.textContent === text)!;
+    return { scrollTop: container.scrollTop, top: anchor.getBoundingClientRect().top - container.getBoundingClientRect().top };
+  }, anchorText);
+  expect(position.scrollTop).toBeGreaterThan(0);
+  expect(position.top).toBeGreaterThanOrEqual(0);
+  expect(position.top).toBeLessThan(200);
+  await earlier.click();
+  await expect.poll(() => prompts.count()).toBeGreaterThan(first + 1);
+
+  // Search covers the whole conversation.
+  await page.getByRole("button", { name: STRINGS.searchMessages }).click();
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("question 0");
+  await expect(page.locator(".msg.user", { hasText: /^question 0$/ })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  // Revealing a message outside the window renders it and scrolls to it.
+  await host(page, { type: "session", session: { id: "ses_long2", busy: false, messages, permissions: [], forms: [] } });
+  await expect(earlier).toBeVisible();
+  await host(page, { type: "revealMessage", messageId: "u1" });
+  await expect(page.locator(".msg.user", { hasText: /^question 1$/ })).toBeInViewport();
+});
+
 test("a mermaid code block renders as a diagram image, with its source one click away", async ({ page }) => {
   await boot(page);
   const text =
@@ -3210,6 +3261,29 @@ test("the context meter opens a usage panel with session totals and Console limi
   await panel.getByRole("button", { name: STRINGS.usageOpenConsole }).click();
   expect(await lastPosted(page, "openLink")).toEqual({ type: "openLink", href: "https://opencode.ai/workspace/wrk/usage" });
 
+  // Activity: 7 days by default, 30 on request; a reply for another period keeps it loading.
+  await expect.poll(() => lastPosted(page, "usageStats")).toEqual({ type: "usageStats", days: 7 });
+  const stats = (days: number) => ({
+    from: Date.now() - days * day,
+    to: Date.now(),
+    sessions: 12,
+    prompts: 40,
+    steps: 210,
+    cost: 9.87,
+    tokens: { input: 1_200_000, output: 90_000, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+    activeDays: 5,
+    tools: { calls: 300, failed: 15 },
+    models: [{ name: "anthropic/claude", cost: 8.5, steps: 150 }],
+  });
+  await host(page, { type: "usageStats", days: 7, data: stats(7) });
+  await expect(panel).toContainText("$9.87");
+  await expect(panel).toContainText("300 (5% failed)");
+  await expect(panel).toContainText("anthropic/claude");
+  await panel.getByRole("button", { name: "30 days" }).click();
+  await expect.poll(() => lastPosted(page, "usageStats")).toEqual({ type: "usageStats", days: 30 });
+  await host(page, { type: "usageStats", days: 30, data: null });
+  await expect(panel).toContainText(STRINGS.usageStatsUnavailable);
+
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await meter.click();
@@ -4433,6 +4507,53 @@ test("a server idle settles a pending step instead of leaving three dots pulsing
     event: { type: "session.status", created: 1300, data: { sessionID: S1, status: { type: "idle" } } } as ServerEvent,
   });
   await expect(dots).toHaveCount(0);
+});
+
+test("a background job card can stop the job", async ({ page }) => {
+  await boot(page);
+  await host(page, { type: "session", session: { id: "ses_jobs_stop", busy: false, messages: [], permissions: [], forms: [] } });
+  await host(page, {
+    type: "jobs",
+    jobs: [{ id: "job-9", sessionID: "ses_jobs_stop", kind: "shell", status: "running", command: "npm run build", started: 1 }],
+  });
+  await page.getByRole("button", { name: `${STRINGS.cancelJob}: npm run build` }).click();
+  expect(await lastPosted(page, "cancelJob")).toEqual({ type: "cancelJob", id: "job-9" });
+});
+
+test("tools & permissions lists MCP servers and revokes saved permissions", async ({ page }) => {
+  await boot(page);
+  const trigger = page.getByRole("button", { name: STRINGS.toolsPanel });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: STRINGS.toolsPanel });
+  await expect(panel).toBeVisible();
+  await expect.poll(() => lastPosted(page, "toolsPanel")).toEqual({ type: "toolsPanel" });
+  await expect(panel).toContainText(STRINGS.toolsLoading);
+
+  await host(page, {
+    type: "toolsPanel",
+    mcp: [
+      { name: "github", title: "GitHub", status: "connected" },
+      { name: "db", status: "failed", error: "connect ECONNREFUSED 127.0.0.1:5432" },
+      { name: "linear", status: "needs_auth", error: "Sign in required" },
+    ],
+    permissions: [{ id: "per_1", action: "shell", resource: "npm test", created: Date.now() }],
+  });
+  await expect(panel.locator(".mcp-dot.connected")).toHaveCount(1);
+  await expect(panel).toContainText("ECONNREFUSED");
+  await page.screenshot({ path: join(SHOTS, "tools-panel-dark.png") });
+
+  await panel.getByRole("button", { name: `${STRINGS.mcpDisconnect}: GitHub` }).click();
+  expect(await lastPosted(page, "setMcpConnected")).toEqual({ type: "setMcpConnected", server: "github", connected: false });
+  await panel.getByRole("button", { name: `${STRINGS.mcpConnect}: db` }).click();
+  expect(await lastPosted(page, "setMcpConnected")).toEqual({ type: "setMcpConnected", server: "db", connected: true });
+  await panel.getByRole("button", { name: `${STRINGS.revokePermission}: shell npm test` }).click();
+  expect(await lastPosted(page, "removeSavedPermission")).toEqual({ type: "removeSavedPermission", id: "per_1" });
+
+  await host(page, { type: "toolsPanel", mcp: null, permissions: [] });
+  await expect(panel).toContainText(STRINGS.mcpUnavailable);
+  await expect(panel).toContainText(STRINGS.savedPermissionsNone);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
 });
 
 test("live jobs show a waiting card and synthetics show a compact notice", async ({ page }) => {

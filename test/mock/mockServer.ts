@@ -555,6 +555,8 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
       return send(res, 200, { location: { directory }, data: noModels ? [] : MODELS });
     }
     if (path === "/api/model/default") return send(res, 200, { location: { directory }, data: noModels ? null : MODELS[0] });
+    if (path === "/api/mcp") return send(res, 200, { location: { directory }, data: [] });
+    if (path === "/api/permission/saved" && req.method === "GET") return send(res, 200, { data: [] });
     if (path === "/api/experimental/usage/limits") return send(res, 200, { location: { directory }, data: null });
     if (path === "/api/permission/request") {
       return send(res, 200, { location: { directory }, data: [...sessions.values()].flatMap((s) => s.permissions) });

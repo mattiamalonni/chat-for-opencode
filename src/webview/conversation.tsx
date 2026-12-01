@@ -5,7 +5,7 @@ import { chatReducer, selectPendingShells } from "../shared/chatReducer";
 import type { ConnectionStatus, PendingJob, UiError } from "../shared/protocol";
 
 import { useT } from "./i18n";
-import { IconCheck, IconChevron, IconFileDoc, IconOpen, IconJumpTo, IconOpenCode, IconTool, IconWarning } from "./icons";
+import { IconCheck, IconChevron, IconFileDoc, IconOpen, IconJumpTo, IconOpenCode, IconStop, IconTool, IconWarning } from "./icons";
 import { useOpenSubagent } from "./subagents";
 import { jobKey } from "./jobs";
 import { fileRefToPath } from "../shared/fileRef";
@@ -62,7 +62,63 @@ export function Conversation({
   const stick = useRef(true);
   const lastId = useRef<string | undefined>(undefined);
   const [atBottom, setAtBottom] = useState(true);
+  // Set while the code itself moves the view: the scroll events that follow are not the user's
+  // reading position and must not overwrite the saved anchor.
+  const programmaticScroll = useRef(false);
+  const markProgrammaticScroll = () => {
+    programmaticScroll.current = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => (programmaticScroll.current = false)));
+  };
   const items = useMemo(() => conversationItems(chat.messages, chat.turns), [chat.messages, chat.turns]);
+
+  // Only the newest items are laid out; older ones are added a page at a time from the top (see
+  // RENDER_WINDOW). The first rendered item is pinned by key so streaming at the tail never drops the
+  // item the reader is looking at. Search and jumps to an item outside the window render everything.
+  const [windowStart, setWindowStart] = useState<string | undefined>();
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => {
+    setWindowStart(undefined);
+    setShowAll(false);
+  }, [chat.sessionId]);
+  const windowed = !searchQuery.trim() && !showAll;
+  const pinnedStart = windowed && windowStart ? items.findIndex((item) => itemKey(item) === windowStart) : -1;
+  const start = !windowed ? 0 : pinnedStart >= 0 ? pinnedStart : Math.max(0, items.length - RENDER_WINDOW);
+  useLayoutEffect(() => {
+    if (windowed && start > 0 && items[start] && windowStart !== itemKey(items[start])) setWindowStart(itemKey(items[start]));
+  }, [windowed, start, items, windowStart]);
+  const earlierAnchor = useRef<number | undefined>(undefined);
+  const loadEarlier = () => {
+    if (start === 0) return;
+    const el = ref.current;
+    // Keep the distance from the bottom: the items added above must not move what is on screen.
+    earlierAnchor.current = el ? el.scrollHeight - el.scrollTop : undefined;
+    const next = Math.max(0, start - RENDER_PAGE);
+    if (next === 0) setShowAll(true);
+    else if (items[next]) setWindowStart(itemKey(items[next]));
+  };
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (earlierAnchor.current === undefined || !el) return;
+    markProgrammaticScroll();
+    el.scrollTop = el.scrollHeight - earlierAnchor.current;
+    earlierAnchor.current = undefined;
+  }, [start]);
+  const earlierRef = useRef<HTMLButtonElement>(null);
+  const loadEarlierRef = useRef(loadEarlier);
+  loadEarlierRef.current = loadEarlier;
+  useEffect(() => {
+    const sentinel = earlierRef.current;
+    const root = ref.current;
+    if (!sentinel || !root || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting) && !programmaticScroll.current) loadEarlierRef.current();
+      },
+      { root, rootMargin: "300px 0px 0px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [start > 0]);
   const pendingShells = useMemo(() => selectPendingShells(chat), [chat.messages]);
   const query = searchQuery.trim().toLowerCase();
 
@@ -122,7 +178,6 @@ export function Conversation({
   };
   useEffect(() => {
     if (!jumpToTool) return;
-    setJumpToTool(undefined);
     const container = ref.current;
     if (!container) return;
     const el =
@@ -130,6 +185,8 @@ export function Conversation({
       Array.from(container.querySelectorAll<HTMLElement>("[data-tool-ids]")).find((c) =>
         (c.dataset.toolIds ?? "").split(" ").includes(jumpToTool),
       );
+    if (!el && windowed && start > 0) return setShowAll(true); // retried once everything is rendered
+    setJumpToTool(undefined);
     if (!el) return;
     // A call inside a collapsed tool group is not laid out: point at the group instead.
     const target = el.offsetParent === null ? (el.parentElement?.closest<HTMLElement>("[data-tool-ids]") ?? el) : el;
@@ -140,7 +197,7 @@ export function Conversation({
     setAtBottom(false);
     target.classList.add("revealed");
     setTimeout(() => target.classList.remove("revealed"), 1600);
-  }, [jumpToTool, stepOverrides]);
+  }, [jumpToTool, stepOverrides, showAll]);
 
   const openTurn = chat.busy ? [...chat.turns].reverse().find((turn) => turn.ended === undefined) : undefined;
   const planReady = !!onImplementPlan && !chat.busy && pendingJobs.length === 0 && planAwaitsImplementation(chat);
@@ -148,13 +205,6 @@ export function Conversation({
 
   // True once the saved scroll position (if any) has been applied for this view.
   const restoredScroll = useRef(false);
-  // Set while the code itself moves the view: the scroll events that follow are not the user's
-  // reading position and must not overwrite the saved anchor.
-  const programmaticScroll = useRef(false);
-  const markProgrammaticScroll = () => {
-    programmaticScroll.current = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => (programmaticScroll.current = false)));
-  };
 
   const scrollToEnd = () => {
     const el = ref.current;
@@ -197,17 +247,18 @@ export function Conversation({
       return;
     }
     if (chat.messages.length === 0) return; // history still loading
-    restoredScroll.current = true;
     const el = Array.from(container.querySelectorAll<HTMLElement>("[data-message-id]")).find(
       (candidate) => candidate.dataset.messageId === anchor.messageId,
     );
+    if (!el && windowed && start > 0) return setShowAll(true); // older than the window: render it, then retry
+    restoredScroll.current = true;
     if (!el) return;
     const top = el.getBoundingClientRect().top - container.getBoundingClientRect().top;
     markProgrammaticScroll();
     container.scrollTop += top - anchor.offset;
     stick.current = false;
     setAtBottom(false);
-  }, [chat.sessionId, chat.messages]);
+  }, [chat.sessionId, chat.messages, showAll]);
 
   const saveScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(saveScrollTimer.current), []);
@@ -250,7 +301,11 @@ export function Conversation({
     const el = Array.from(container.querySelectorAll<HTMLElement>("[data-message-id]")).find(
       (candidate) => candidate.dataset.messageId === revealMessageId,
     );
-    if (!el) return; // Not rendered yet (e.g. still loading): retry when messages change.
+    if (!el) {
+      // Outside the rendered window: render everything and retry; otherwise wait for the history.
+      if (windowed && start > 0) setShowAll(true);
+      return;
+    }
     consumedReveal.current = revealMessageId;
     // Scroll only the chat container: `scrollIntoView` would also scroll the surrounding webview
     // (and the editor), which can leave the visible chat apparently stuck somewhere else.
@@ -262,7 +317,7 @@ export function Conversation({
     if (revealTimer.current) clearTimeout(revealTimer.current);
     revealTimer.current = setTimeout(() => el.classList.remove("revealed"), 1600);
     onRevealed?.();
-  }, [revealMessageId, chat.messages, onRevealed]);
+  }, [revealMessageId, chat.messages, onRevealed, showAll]);
 
   // Pin to the bottom only when the conversation actually grows (a streamed token, a new
   // message, a new card). It runs only on identity changes, so an unrelated state change
@@ -426,7 +481,12 @@ export function Conversation({
                 )}
               </div>
             ))}
-          {items.map((item) => renderItem(item, query))}
+          {start > 0 && (
+            <button type="button" class="load-earlier" ref={earlierRef} onClick={loadEarlier}>
+              {t("loadEarlier", start)}
+            </button>
+          )}
+          {(start > 0 ? items.slice(start) : items).map((item) => renderItem(item, query))}
           {pendingShells.length > 0 && (
             <div class="waiting-shell" role="status" aria-label={t("waitingForShell")}>
               <span class="waiting-shell-spinner" aria-hidden="true" />
@@ -471,6 +531,15 @@ export function Conversation({
                   <IconOpen />
                 </button>
               )}
+              <button
+                type="button"
+                class="icon-button waiting-shell-cancel tooltip-host"
+                data-tooltip={t("cancelJob")}
+                aria-label={`${t("cancelJob")}: ${job.title || job.command || job.description || job.id}`}
+                onClick={() => post({ type: "cancelJob", id: job.id })}
+              >
+                <IconStop />
+              </button>
             </div>
           ))}
           {planReady && (
@@ -533,6 +602,18 @@ export function planAwaitsImplementation(chat: Pick<ReturnType<typeof chatReduce
   }
   return false;
 }
+
+/**
+ * Conversation items laid out at first; older ones follow a page at a time when the reader scrolls
+ * up. Laying out every card of a long session made opening and streaming into it slow.
+ */
+export const RENDER_WINDOW = 150;
+
+/** Stable identity of a conversation item; plain messages are keyed by their id. */
+function itemKey(item: ConversationItem): string {
+  return item.kind === "message" ? item.message.id : item.key;
+}
+const RENDER_PAGE = 100;
 
 /** The step that renders a tool call, so it can be unfolded before scrolling to the call. */
 function stepKeyForTool(items: ConversationItem[], toolId: string): string | undefined {

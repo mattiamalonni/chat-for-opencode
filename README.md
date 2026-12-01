@@ -64,14 +64,15 @@ this repository to launch an Extension Development Host.
 The short version — full behaviour in [docs/FEATURES.md](docs/FEATURES.md):
 
 - [Chat and sessions](docs/FEATURES.md#chat-and-sessions) — streaming Markdown with Mermaid diagrams,
-  collapsible reasoning and tool cards, per-turn step folds, turn stats and a usage panel, a
+  collapsible reasoning and tool cards, per-turn step folds, turn stats and a usage panel with
+  activity stats, windowed rendering of long conversations, stoppable background jobs, a
   searchable session timeline, archived sessions, a Plan → Build hand-off, queued messages, subagents
   with a child-focused composer in the modal, visible background shell jobs, `todowrite` lists.
 - [Context and files](docs/FEATURES.md#context-and-files) — editor/selection chips, `@` file search,
   external files sent inline, clickable file references, prompt library, skills.
 - [Diffs and permissions](docs/FEATURES.md#diffs-and-permissions) — Apply to file with a reviewable
   native diff, changed-files panel with combined read-only diffs, permission and question cards with
-  keyboard shortcuts.
+  keyboard shortcuts, saved permissions you can revoke and MCP servers you can connect or disconnect.
 - [Interface](docs/FEATURES.md#interface) — multi-root workspaces with one active connection, chat in
   the side bar or a wider editor view, provider-grouped pickers, context and cost in the status bar,
   setup-aware welcome screen.

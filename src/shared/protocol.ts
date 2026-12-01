@@ -20,7 +20,8 @@ import type {
 import type { Compatibility } from "./compatibility";
 import type { ContractReport } from "./contract";
 import type { Strings } from "./strings";
-import type { UsageLimits } from "./usage";
+import type { UsageLimits, UsageStats } from "./usage";
+import type { McpServerInfo, SavedPermission } from "./workspaceTools";
 
 export type ConnectionStatus = "idle" | "starting" | "connected" | "reconnecting" | "error";
 
@@ -256,6 +257,10 @@ export type HostMessage =
       selectedAgent?: string;
     }
   | { type: "sessions"; items: SessionSummary[]; currentId?: string; hasMore?: boolean }
+  /** Local activity for the usage panel; `data` is null when the server cannot report it. */
+  | { type: "usageStats"; days: number; data: UsageStats | null }
+  /** `null` lists could not be read from this server. */
+  | { type: "toolsPanel"; mcp: McpServerInfo[] | null; permissions: SavedPermission[] | null }
   /** OpenCode Console limits; `data` is null when not signed in, `error` when they could not be read. */
   | { type: "usageLimits"; data: UsageLimits | null; error?: boolean }
   /** Archived sessions of the connected folder, newest first, for the session list's archive view. */
@@ -352,6 +357,14 @@ export type WebviewMessage =
   | { type: "implementPlan" }
   /** Ask for the OpenCode Console limits shown in the usage panel. */
   | { type: "usageLimits" }
+  /** Ask for local activity over the last `days` days, for the usage panel. */
+  | { type: "usageStats"; days: number }
+  /** Ask for the MCP servers and saved permission rules shown in the Tools & permissions panel. */
+  | { type: "toolsPanel" }
+  | { type: "removeSavedPermission"; id: string }
+  | { type: "setMcpConnected"; server: string; connected: boolean }
+  /** Stop a running background job (subagent, shell, image or video generation). */
+  | { type: "cancelJob"; id: string }
   | { type: "refreshSessions" }
   | { type: "loadMoreSessions" }
   | { type: "setModel"; model: ModelRef }

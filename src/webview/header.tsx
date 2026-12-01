@@ -4,7 +4,7 @@ import type { FolderInfo } from "../shared/protocol";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconChevron, IconClose, IconDownload, IconHistory, IconPlus, IconRefresh } from "./icons";
+import { IconChevron, IconClose, IconDownload, IconHistory, IconPlus, IconRefresh, IconTool } from "./icons";
 
 import { Picker } from "./picker";
 import { post } from "./vscode";
@@ -35,6 +35,8 @@ export function Header(props: {
   onExport: () => void;
   onSync: () => void;
   onNewSession: () => void;
+  showTools: boolean;
+  onToggleTools: () => void;
   syncing: boolean;
   searchOpen: boolean;
   onToggleSearch: () => void;
@@ -106,6 +108,17 @@ export function Header(props: {
         onClick={props.onSync}
       >
         <IconRefresh />
+      </button>
+      <button
+        type="button"
+        class={`icon-button tooltip-host tools-trigger${props.showTools ? " active" : ""}`}
+        data-tooltip={t("toolsPanel")}
+        aria-label={t("toolsPanel")}
+        aria-haspopup="dialog"
+        aria-expanded={props.showTools}
+        onClick={props.onToggleTools}
+      >
+        <IconTool />
       </button>
       <button
         type="button"
