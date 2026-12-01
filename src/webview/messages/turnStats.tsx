@@ -6,6 +6,9 @@ import { useEffect, useState } from "preact/hooks";
 import { useT } from "../i18n";
 
 import { post } from "../vscode";
+import { formatDuration } from "./duration";
+
+export { formatDuration };
 
 let clockFormatter: Intl.DateTimeFormat | undefined;
 let clockFormatterLang: string | undefined;
@@ -17,24 +20,6 @@ function formatClock(ts: number): string {
     clockFormatterLang = lang;
   }
   return clockFormatter.format(new Date(ts));
-}
-
-type Translate = ReturnType<typeof useT>;
-
-/**
- * "9.4s" / "1m 12s". A finished turn keeps a tenth of a second under a minute; a live counter
- * (`precise` false) ticks in whole seconds so the label does not flicker.
- */
-export function formatDuration(ms: number, t: Translate, precise = false): string {
-  const seconds = precise ? Math.round(Math.max(0, ms) / 100) / 10 : Math.floor(Math.max(0, ms) / 1000);
-  if (seconds < 60) return t("turnDuration", precise ? seconds.toFixed(1) : String(seconds));
-  let minutes = Math.floor(seconds / 60);
-  let rest = Math.round(seconds - minutes * 60);
-  if (rest === 60) {
-    minutes += 1;
-    rest = 0;
-  }
-  return t("turnDurationMinutes", minutes, rest);
 }
 
 /** Re-renders every second while `active`, for live elapsed-time labels. */

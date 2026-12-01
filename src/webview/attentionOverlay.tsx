@@ -6,7 +6,7 @@ import type { SubagentState } from "../shared/subagents";
 import { fieldApplies } from "../shared/formWhen";
 import { isImeKey } from "../shared/keys";
 import { useT } from "./i18n";
-import { IconChevron, IconOpen, IconWarning } from "./icons";
+import { IconChevron, IconOpen } from "./icons";
 import { buildFormAnswer, initialValue, PermissionCard, QuestionCard } from "./messages";
 import { clearReplyFailure } from "./replyFeedback";
 import { useOpenSubagent } from "./subagents";
@@ -267,7 +267,6 @@ export function AttentionOverlay({
   return (
     <section ref={sectionRef} tabIndex={-1} class="attention-overlay" role="group" aria-label={t("needsInput")}>
       <div class="attention-head">
-        <IconWarning />
         <span class="attention-title">{t("needsInput")}</span>
         {current.sourceLabel && <span class="attention-source">{current.sourceLabel}</span>}
         {current.sourceSession && (

@@ -6,6 +6,11 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Chat polish:** in a wide view (the chat in an editor tab) the conversation, docked panels
+  and composer keep a centred, readable column, and the session list and tools panel no longer span
+  the whole width. Requests waiting for you get an amber accent and a quieter header; error banners
+  use the theme's surface with a red accent instead of a solid red block; running times past an hour
+  read "2h 5m"; the file hint ("Browse or Shift+drag") stays visible in a normal side bar.
 - **User — Accounts & providers, redesigned:** the Connect panel is now a responsive _Accounts &
   providers_ tab. Accounts list their provider and sign-in type, with **Use**, rename and remove as
   compact controls that move under the name in a narrow column; provider cards count accounts

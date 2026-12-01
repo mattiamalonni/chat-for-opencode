@@ -674,10 +674,15 @@ details[open] > summary > .chevron,
 }
 
 .banner.error {
-  background: var(--vscode-inputValidation-errorBackground);
-  border-color: var(--vscode-inputValidation-errorBorder);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  border-color: var(--opencode-border);
+  border-left: 3px solid var(--vscode-errorForeground, #f85149);
   flex-direction: column;
   align-items: stretch;
+}
+
+.banner.error .banner-main > svg:first-child {
+  color: var(--vscode-errorForeground, #f85149);
 }
 
 .banner-main {
@@ -2421,7 +2426,9 @@ button:disabled {
   margin: 0 8px 4px;
   overflow: hidden;
   border: 1px solid var(--opencode-border);
-  border-radius: 3px;
+  /* Amber, like "Needs your input" in the session list: the turn is paused on the user. */
+  border-left: 3px solid var(--vscode-charts-yellow, #cca700);
+  border-radius: 4px;
   background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
   box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
 }
@@ -2435,8 +2442,13 @@ button:disabled {
   border-bottom: 1px solid var(--opencode-border);
 }
 
+/* A section label, like the other docked panels; each request below has its own icon and title. */
 .attention-title {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .attention-source {
@@ -2850,7 +2862,12 @@ button:disabled {
 /* A resized side bar is tight well before 380px: drop the toggle's label to an icon to make room
    for the model picker and the other controls. The tooltip and aria-label keep it discoverable. */
 @media (max-width: 400px) {
-  .auto-approve:not(.on) span,
+  .auto-approve:not(.on) span {
+    display: none;
+  }
+}
+
+@media (max-width: 300px) {
   .drop-hint > span {
     display: none;
   }
@@ -3470,6 +3487,42 @@ button.context-meter[aria-expanded="true"] {
 .picker-empty {
   padding: 6px 8px;
   color: var(--vscode-descriptionForeground);
+}
+
+/* ---- reading column --------------------------------------------------------------------------
+   In a wide view (the chat in an editor tab) prose spanning the whole width is hard to read and the
+   composer drifts away from it. Everything below the header keeps a centred column; the gutters
+   are padding/margin, so the conversation's scrollbar stays at the edge. Below the column width
+   nothing changes. Percentages here resolve against the full chat width (the containing block). */
+.app {
+  --chat-column: 860px;
+}
+
+.conversation {
+  padding-inline: max(12px, calc((100% - var(--chat-column)) / 2));
+}
+
+.banner,
+.panel,
+.changes-panel,
+.attention-overlay {
+  margin-inline: max(8px, calc((100% - var(--chat-column)) / 2));
+}
+
+.composer {
+  padding-inline: max(8px, calc((100% - var(--chat-column)) / 2));
+}
+
+/* Overlays under the header stay a readable size instead of spanning a wide tab. The session list
+   opens under its button on the left; the tools panel under the title-bar button on the right. */
+.session-list {
+  right: auto;
+  width: min(560px, calc(100% - 8px));
+}
+
+.tools-panel {
+  left: auto;
+  width: min(560px, calc(100% - 8px));
 }
 
 @media (prefers-reduced-motion: reduce) {

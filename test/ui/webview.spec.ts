@@ -571,6 +571,9 @@ test("streams a real recorded conversation with reasoning, markdown and tool car
   await expect(tools.nth(1).locator(".tool-body")).toContainText("PATH_DOES_NOT_EXIST");
   await expect(tools.nth(1).locator(".tool-header")).toHaveAttribute("aria-expanded", "true");
   await page.screenshot({ path: join(SHOTS, "02-conversation-dark.png"), fullPage: true });
+  // The same conversation in a wide editor tab: prose must stay readable, not span the whole width.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.screenshot({ path: join(SHOTS, "02-conversation-wide-dark.png") });
 });
 
 test("keeps thoughts and tools in production order and groups adjacent calls", async ({ page }) => {
@@ -903,7 +906,7 @@ test("a queued prompt does not show the running turn's summary early", async ({ 
   const live = page.locator(".turn-live");
   await expect(live).toHaveCount(1);
   await expect(live).toContainText(STRINGS.running);
-  await expect(live).toContainText(/\d+(s|m \d+s)/);
+  await expect(live).toContainText(/\d+(s|m \d+s|h \d+m)/);
 
   await host(page, {
     type: "event",
