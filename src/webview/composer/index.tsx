@@ -57,6 +57,7 @@ export interface ComposerProps {
   cost?: number;
   /** Data for the usage panel opened from the context meter. */
   usage?: UsageData;
+  openUsageToken?: number;
   /** A session is loaded and idle, so session-level actions (fork, compact) can be requested. */
   canActOnSession: boolean;
 }
@@ -513,6 +514,7 @@ export function Composer(props: ComposerProps) {
         contextEstimated={props.contextEstimated}
         cost={props.cost}
         usage={props.usage}
+        openUsageToken={props.openUsageToken}
         currentModel={currentModel}
       />
     </div>

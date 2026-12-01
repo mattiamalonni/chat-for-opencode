@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { TokenUsage } from "../shared/api";
 import { formatTokens } from "../shared/format";
@@ -73,7 +73,9 @@ export function UsagePanel(props: {
   useEffect(() => {
     post({ type: "usageStats", days });
   }, [days]);
-  useEffect(() => {
+  // Layout effect: focus and the Escape listener must be in place before the first paint, or an
+  // Escape pressed right after opening is lost.
+  useLayoutEffect(() => {
     ref.current?.focus();
     post({ type: "usageLimits" });
     const outside = (e: MouseEvent) => {

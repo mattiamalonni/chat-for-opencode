@@ -190,6 +190,10 @@ project are therefore not shown here.
 - **Onboarding**: the welcome screen offers starter prompts that the current editor context can
   satisfy, or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
   with the missing action one click away.
+- **What's new**: after an update, a card above the chat lists the highlights of the releases since
+  the version you last saw, each with **Show me** (it opens the panel or fills the composer), plus a
+  link to the full changelog. Closing it hides it until the next release that has highlights; a fresh
+  install shows none (the walkthrough covers it).
 - Keyboard friendly and screen-reader labelled; works with IMEs; English UI.
 
 ## Skills

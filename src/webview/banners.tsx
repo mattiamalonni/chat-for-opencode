@@ -3,6 +3,7 @@ import { SUPPORTED_SERVER_VERSION } from "../shared/compatibility";
 
 import { contractSignature, type ContractReport } from "../shared/contract";
 import type { ActionId, ConnectionStatus, UiError } from "../shared/protocol";
+import type { WhatsNewAction, WhatsNewItem } from "../shared/whatsNew";
 
 import { useT } from "./i18n";
 import { IconCheck, IconClose, IconError, IconWarning } from "./icons";
@@ -194,6 +195,60 @@ export function ContractBanner({ failures, issuesUrl }: { failures: ContractRepo
         </div>
       )}
     </div>
+  );
+}
+
+/** Highlights of the releases since the last version seen, with a way to try each one. */
+export function WhatsNewCard(props: {
+  version: string;
+  items: WhatsNewItem[];
+  changelogUrl?: string;
+  onAction: (action: WhatsNewAction) => void;
+  onDismiss: () => void;
+}) {
+  const t = useT();
+  type Key = Parameters<typeof t>[0];
+  return (
+    <section class="whats-new" aria-label={t("whatsNewTitle", props.version)}>
+      <div class="whats-new-header">
+        <IconCheck class="whats-new-icon" />
+        <strong>{t("whatsNewTitle", props.version)}</strong>
+        <button
+          type="button"
+          class="icon-button dismiss tooltip-host"
+          data-tooltip={t("dismiss")}
+          aria-label={t("dismiss")}
+          onClick={props.onDismiss}
+        >
+          <IconClose />
+        </button>
+      </div>
+      <ul>
+        {props.items.map((item) => (
+          <li key={item.id}>
+            <div class="whats-new-text">
+              <strong>{t(`whatsNew.${item.id}.title` as Key)}</strong>
+              <span>{t(`whatsNew.${item.id}.detail` as Key)}</span>
+            </div>
+            {item.action && (
+              <button
+                type="button"
+                class="secondary compact"
+                aria-label={`${t("whatsNewTry")}: ${t(`whatsNew.${item.id}.title` as Key)}`}
+                onClick={() => props.onAction(item.action!)}
+              >
+                {t("whatsNewTry")}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {props.changelogUrl && (
+        <button type="button" class="link-button" onClick={() => post({ type: "openLink", href: props.changelogUrl! })}>
+          {t("whatsNewChangelog")}
+        </button>
+      )}
+    </section>
   );
 }
 

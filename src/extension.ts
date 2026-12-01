@@ -7,6 +7,7 @@ import { TODO_FLAG, withFlag } from "./sdk/flags";
 import { setSdkBridgeModule } from "./sdk/loader";
 import { ConnectController } from "./connect/controller";
 import { createStatusBar } from "./status/bar";
+import { WHATS_NEW_SEEN_KEY } from "./chat/storageKeys";
 
 let registry: ServerRegistry | undefined;
 let controller: ChatController | undefined;
@@ -96,6 +97,11 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   // `loadCredentials()` runs on the first "connected" event above; at activation there is no client yet.
 
   const REVEALED_KEY = "opencode.revealedOnce";
+  // A first activation is a fresh install: the walkthrough introduces it, so there is no "What's new"
+  // to show. Existing installs keep no key until they dismiss the card (see ChatCommandHandler).
+  if (!context.globalState.get<boolean>(REVEALED_KEY) && context.globalState.get<string>(WHATS_NEW_SEEN_KEY) === undefined) {
+    void context.globalState.update(WHATS_NEW_SEEN_KEY, (context.extension.packageJSON as { version?: string }).version);
+  }
   if (!context.globalState.get<boolean>(REVEALED_KEY)) {
     void context.globalState.update(REVEALED_KEY, true);
     void focusView();

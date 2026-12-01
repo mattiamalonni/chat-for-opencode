@@ -19,6 +19,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   and carry the plan out in one click.
 - **User — Mermaid diagrams:** `mermaid` code blocks in replies are drawn as diagrams, with **Source**
   to see the code. The diagram library is a separate bundle loaded only when a reply needs it.
+- **User — What's new:** after an update, a card above the chat lists the release's highlights with a
+  **Show me** button for each and a link to the full changelog; closing it hides it until the next
+  release with highlights.
 - **User — Reload configuration:** edits to `opencode.json`, `.opencode/` or the global OpenCode config
   apply without restarting: from the Tools & permissions panel, the view menu or the command palette.
   A banner offers the reload when one of those files changes, and the extension asks first when the

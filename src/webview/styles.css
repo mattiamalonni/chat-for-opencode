@@ -3255,6 +3255,53 @@ button.context-meter[aria-expanded="true"] {
   gap: 4px;
 }
 
+/* "What's new" after an update: a quiet card above the conversation, closed for good with ×. */
+.whats-new {
+  margin: 6px 8px 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--opencode-border);
+  border-left: 3px solid var(--vscode-textLink-foreground);
+  border-radius: 4px;
+}
+
+.whats-new-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.whats-new-header .dismiss {
+  margin-left: auto;
+}
+
+.whats-new-icon {
+  color: var(--vscode-textLink-foreground);
+}
+
+.whats-new ul {
+  list-style: none;
+  margin: 6px 0 4px;
+  padding: 0;
+}
+
+.whats-new li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.whats-new-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.whats-new-text span {
+  color: var(--vscode-descriptionForeground);
+}
+
 /* `/btw` answer: visibly outside the conversation (dashed, muted header). */
 .aside-card {
   margin: 8px 0;

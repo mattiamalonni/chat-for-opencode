@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { McpServerInfo, PluginInfo, SavedPermission } from "../shared/workspaceTools";
 
@@ -29,7 +29,9 @@ const STATUS_KEY = {
 export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Layout effect: focus and the Escape listener must be in place before the first paint, or an
+  // Escape pressed right after opening is lost.
+  useLayoutEffect(() => {
     ref.current?.focus();
     post({ type: "toolsPanel" });
     const outside = (e: MouseEvent) => {

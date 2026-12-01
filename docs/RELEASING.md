@@ -29,6 +29,9 @@ git push
 # 2. tag → CI runs, then one .vsix per platform is published and a GitHub release is created
 git tag vX.Y.Z
 git push origin vX.Y.Z
+#    If the release ships something people would not find on their own, add it to WHATS_NEW in
+#    src/shared/whatsNew.ts with `since` set to X.Y.Z (and its title/detail in strings.ts): the
+#    "What's new" card shows entries whose `since` is above the last version a user dismissed.
 # 3. ONLY AFTER the Release workflow finishes: drop the oldest section from CHANGELOG.md
 #    (keep the recent ones) and update the version in the "Older releases" pointer.
 ```

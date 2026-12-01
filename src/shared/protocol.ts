@@ -21,6 +21,7 @@ import type { Compatibility } from "./compatibility";
 import type { ContractReport } from "./contract";
 import type { Strings } from "./strings";
 import type { UsageLimits, UsageStats } from "./usage";
+import type { WhatsNewItem } from "./whatsNew";
 import type { McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
 
 export type ConnectionStatus = "idle" | "starting" | "connected" | "reconnecting" | "error";
@@ -272,6 +273,8 @@ export type HostMessage =
   | { type: "usageStats"; days: number; data: UsageStats | null }
   /** `null` lists could not be read from this server. */
   | { type: "toolsPanel"; mcp: McpServerInfo[] | null; permissions: SavedPermission[] | null; plugins?: PluginInfo[] | null }
+  /** Highlights of the releases since the last version seen; sent once per update until dismissed. */
+  | { type: "whatsNew"; version: string; items: WhatsNewItem[]; changelogUrl?: string }
   /** An OpenCode config file changed on disk (`changed`), or the configuration was just reloaded. */
   | { type: "configChanged"; changed: boolean }
   /** A side question (`/btw`): answered from the session's context, never added to its history. */
@@ -383,6 +386,8 @@ export type WebviewMessage =
   /** Rebuild OpenCode's configuration (opencode.json, .opencode/, global config) without a restart. */
   | { type: "reloadConfig" }
   | { type: "checkPlugins" }
+  /** The "What's new" card was closed: do not show it again for this version. */
+  | { type: "dismissWhatsNew" }
   | { type: "updatePlugins"; targets: string[] }
   | { type: "refreshSessions" }
   | { type: "loadMoreSessions" }
