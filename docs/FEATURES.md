@@ -190,10 +190,11 @@ project are therefore not shown here.
 - **Onboarding**: the welcome screen offers starter prompts that the current editor context can
   satisfy, or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
   with the missing action one click away.
-- **What's new**: after an update, a card above the chat lists the highlights of the releases since
-  the version you last saw, each with **Show me** (it opens the panel or fills the composer), plus a
-  link to the full changelog. Closing it hides it until the next release that has highlights; a fresh
-  install shows none (the walkthrough covers it).
+- **What's New**: after an update, the user-facing changes of the latest three releases (the
+  `User` entries of the bundled CHANGELOG) open once in a Markdown preview in the editor. It only
+  explains what changed; reopen it from the **…** menu of the OpenCode view or with _OpenCode: What's
+  New_. Turn `opencode.showWhatsNew` off to stop it opening after updates. A fresh install does not
+  open it (the walkthrough covers that).
 - Keyboard friendly and screen-reader labelled; works with IMEs; English UI.
 
 ## Skills

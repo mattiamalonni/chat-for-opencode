@@ -1,6 +1,87 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { changelogUrl, compareVersions, UNKNOWN_PREVIOUS_VERSION, WHATS_NEW, whatsNewSince } from "../../src/shared/whatsNew";
-import { STRINGS } from "../../src/shared/strings";
+import { changelogUrl, compareVersions, isUpdate, releaseNotes, whatsNewMarkdown } from "../../src/shared/whatsNew";
+
+const CHANGELOG = `# Changelog
+
+Legend: intro text.
+
+## Unreleased
+
+- **User — Not shipped yet:** must not appear.
+
+## 0.6.0 — 2026-12-01
+
+- **User — Archive sessions:** each row can be archived
+  instead of deleted.
+- **Internal — Build:** bundler change.
+- **User — Usage panel:** the context meter opens a panel.
+
+## 0.5.9 — 2026-11-30
+
+- **Internal — Only internal work:** nothing for users.
+
+## 0.5.4 — 2026-11-30
+
+- **User — Arrow keys:** move between lines.
+
+## 0.5.3 — 2026-11-29
+
+- **User — Status bar:** richer panel.
+
+## 0.5.2 — 2026-11-28
+
+- **User — Too old:** beyond the three releases shown.
+
+## Older releases
+
+See GitHub.
+`;
+
+describe("releaseNotes", () => {
+  it("keeps the user entries of the three newest released versions that have any", () => {
+    const notes = releaseNotes(CHANGELOG);
+    expect(notes.map((r) => r.version)).toEqual(["0.6.0", "0.5.4", "0.5.3"]);
+    expect(notes[0]).toEqual({
+      version: "0.6.0",
+      date: "2026-12-01",
+      entries: [
+        "- **Archive sessions:** each row can be archived\n  instead of deleted.",
+        "- **Usage panel:** the context meter opens a panel.",
+      ],
+    });
+  });
+
+  it("parses the CHANGELOG that ships with the extension", () => {
+    const notes = releaseNotes(readFileSync(join(__dirname, "../../CHANGELOG.md"), "utf8"));
+    expect(notes.length).toBeGreaterThan(0);
+    expect(notes.length).toBeLessThanOrEqual(3);
+    for (const release of notes) {
+      expect(release.version).toMatch(/^\d+\.\d+\.\d+$/);
+      for (const entry of release.entries) expect(entry).not.toMatch(/User —|Internal —/);
+    }
+  });
+});
+
+describe("whatsNewMarkdown", () => {
+  const text = { title: "What's new", intro: "Latest changes.", empty: "Nothing yet." };
+
+  it("renders each release as a section, then the changelog link", () => {
+    const md = whatsNewMarkdown(releaseNotes(CHANGELOG, 1), {
+      ...text,
+      changelog: { label: "Full changelog", url: "https://x.test/CHANGELOG.md" },
+    });
+    expect(md).toContain("# What's new\n\nLatest changes.");
+    expect(md).toContain("## 0.6.0 — 2026-12-01\n\n- **Archive sessions:**");
+    expect(md).toContain("[Full changelog](https://x.test/CHANGELOG.md)");
+    expect(md).not.toContain("Internal");
+  });
+
+  it("says so when there is nothing to show", () => {
+    expect(whatsNewMarkdown([], text)).toContain("Nothing yet.");
+  });
+});
 
 describe("compareVersions", () => {
   it("compares numerically, not as text", () => {
@@ -12,33 +93,16 @@ describe("compareVersions", () => {
   });
 });
 
-describe("whatsNewSince", () => {
-  const items = [
-    { id: "tools", since: "0.6.0" },
-    { id: "usage", since: "0.7.0" },
-  ] as const;
-
-  it("shows what shipped after the last version seen, up to the running one", () => {
-    expect(whatsNewSince("0.5.4", "0.6.0", items).map((i) => i.id)).toEqual(["tools"]);
-    expect(whatsNewSince("0.5.4", "0.7.1", items).map((i) => i.id)).toEqual(["tools", "usage"]);
-    expect(whatsNewSince("0.6.0", "0.7.0", items).map((i) => i.id)).toEqual(["usage"]);
+describe("isUpdate", () => {
+  it("is an update when the running version is newer than the last one seen", () => {
+    expect(isUpdate("0.5.4", "0.6.0", true)).toBe(true);
+    expect(isUpdate("0.6.0", "0.6.0", true)).toBe(false);
+    expect(isUpdate("0.6.1", "0.6.0", true)).toBe(false);
   });
 
-  it("shows nothing before a release ships it, or once it was seen", () => {
-    expect(whatsNewSince("0.5.4", "0.5.4", items)).toEqual([]);
-    expect(whatsNewSince("0.7.0", "0.7.0", items)).toEqual([]);
-  });
-
-  it("treats an install from before this feature as having seen nothing", () => {
-    expect(whatsNewSince(UNKNOWN_PREVIOUS_VERSION, "0.6.0", items).map((i) => i.id)).toEqual(["tools"]);
-  });
-
-  it("has a title and a detail string for every highlight", () => {
-    const strings = STRINGS as Record<string, string>;
-    for (const item of WHATS_NEW) {
-      expect(strings[`whatsNew.${item.id}.title`], item.id).toBeTruthy();
-      expect(strings[`whatsNew.${item.id}.detail`], item.id).toBeTruthy();
-    }
+  it("treats a missing record as an update only for an install that was used before", () => {
+    expect(isUpdate(undefined, "0.6.1", true)).toBe(true);
+    expect(isUpdate(undefined, "0.6.1", false)).toBe(false);
   });
 });
 

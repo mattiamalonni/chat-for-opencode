@@ -4,6 +4,12 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — What's New in the editor:** after an update, the user-facing changes of the latest three
+  releases open once in a Markdown preview instead of a card in the chat. Reopen it from the **…**
+  menu of the OpenCode view, or turn off `opencode.showWhatsNew` to stop it opening after updates.
+
 ## 0.6.0 — 2026-12-01
 
 - **User — Waiting sessions stay amber after a reload:** a session paused on a permission or question

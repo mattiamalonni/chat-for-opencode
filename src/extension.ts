@@ -7,7 +7,7 @@ import { TODO_FLAG, withFlag } from "./sdk/flags";
 import { setSdkBridgeModule } from "./sdk/loader";
 import { ConnectController } from "./connect/controller";
 import { createStatusBar } from "./status/bar";
-import { WHATS_NEW_SEEN_KEY } from "./chat/storageKeys";
+import { showWhatsNew, showWhatsNewAfterUpdate } from "./whatsNew";
 
 let registry: ServerRegistry | undefined;
 let controller: ChatController | undefined;
@@ -83,6 +83,12 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       void chat.onWorkspaceTrustChanged(true);
     }),
     ...registerCommands({ chat, statusBar, connect, output, logError }),
+    vscode.commands.registerCommand("opencode.whatsNew", () =>
+      showWhatsNew(context).catch((err) => {
+        logError(`[whatsNew] could not open: ${String(err)}`);
+        void vscode.window.showErrorMessage(vscode.l10n.t("Could not open What's New: {0}", String(err)));
+      }),
+    ),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (!e.affectsConfiguration("opencode.todoList")) return;
       const reload = vscode.l10n.t("Reload Window");
@@ -97,11 +103,8 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   // `loadCredentials()` runs on the first "connected" event above; at activation there is no client yet.
 
   const REVEALED_KEY = "opencode.revealedOnce";
-  // A first activation is a fresh install: the walkthrough introduces it, so there is no "What's new"
-  // to show. Existing installs keep no key until they dismiss the card (see ChatCommandHandler).
-  if (!context.globalState.get<boolean>(REVEALED_KEY) && context.globalState.get<string>(WHATS_NEW_SEEN_KEY) === undefined) {
-    void context.globalState.update(WHATS_NEW_SEEN_KEY, (context.extension.packageJSON as { version?: string }).version);
-  }
+  // Read before it is set below: a first activation is a fresh install, introduced by the walkthrough.
+  showWhatsNewAfterUpdate(context, !!context.globalState.get<boolean>(REVEALED_KEY), log);
   if (!context.globalState.get<boolean>(REVEALED_KEY)) {
     void context.globalState.update(REVEALED_KEY, true);
     void focusView();

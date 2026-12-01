@@ -818,6 +818,30 @@ describe("chat-for-opencode extension", () => {
     );
   });
 
+  it("What's New opens the latest release notes in a Markdown preview", async () => {
+    await vscode.commands.executeCommand("opencode.whatsNew");
+    const preview = await waitFor(
+      () =>
+        vscode.window.tabGroups.all
+          .flatMap((group) => group.tabs)
+          .find((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes("markdown.preview")),
+      "a Markdown preview tab",
+    );
+    assert.match(preview.label, /whats-new/i);
+    const ext = vscode.extensions.getExtension("mattiamalonni.chat-for-opencode")!;
+    const changelog = readFileSync(path.join(ext.extensionPath, "CHANGELOG.md"), "utf8");
+    const newest = /^## (\d+\.\d+\.\d+) — /m.exec(changelog)?.[1];
+    // The preview renders the file the command wrote to the extension's global storage.
+    const doc = await waitFor(
+      () => vscode.workspace.textDocuments.find((d) => d.uri.path.endsWith("/whats-new.md")),
+      "the What's New document",
+    );
+    const text = doc.getText();
+    assert.ok(newest && text.includes(`## ${newest} — `), "the newest release is listed");
+    assert.ok(!/User —|Internal —/.test(text), "only user-facing entries, without their labels");
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  });
+
   it("/btw answers a side question without adding it to the conversation", async () => {
     await controller.receive({ type: "newSession" });
     const mark = posted.length;

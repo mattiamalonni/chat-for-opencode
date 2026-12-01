@@ -4618,46 +4618,6 @@ test("a /btw side question shows its answer outside the conversation", async ({ 
   await expect(card).toHaveCount(0);
 });
 
-test("after an update, What's new lists the highlights and each one can be tried", async ({ page }) => {
-  await boot(page);
-  await host(page, { type: "session", session: { id: S1, busy: false, messages: [], permissions: [], forms: [] } });
-  await host(page, {
-    type: "whatsNew",
-    version: "0.6.0",
-    items: [
-      { id: "tools", since: "0.6.0", action: "tools" },
-      { id: "usage", since: "0.6.0", action: "usage" },
-      { id: "btw", since: "0.6.0", action: "btw" },
-      { id: "sessions", since: "0.6.0", action: "sessions" },
-    ],
-    changelogUrl: "https://github.com/acme/chat/blob/main/CHANGELOG.md",
-  });
-  const card = page.getByRole("region", { name: STRINGS.whatsNewTitle.replace("{0}", "0.6.0") });
-  await expect(card).toBeVisible();
-  await expect(card).toContainText(STRINGS["whatsNew.btw.title"]);
-  await page.screenshot({ path: join(SHOTS, "whats-new-dark.png") });
-
-  const show = (id: "tools" | "usage" | "btw" | "sessions") =>
-    card.getByRole("button", { name: `${STRINGS.whatsNewTry}: ${STRINGS[`whatsNew.${id}.title`]}` });
-  await show("tools").click();
-  await expect(page.getByRole("dialog", { name: STRINGS.toolsPanel })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await show("usage").click();
-  await expect(page.getByRole("dialog", { name: STRINGS.usageTitle })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await show("btw").click();
-  await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toHaveValue("/btw ");
-  await show("sessions").click();
-  await expect(page.getByRole("dialog", { name: STRINGS.sessions })).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  await card.getByRole("button", { name: STRINGS.whatsNewChangelog }).click();
-  expect(await lastPosted(page, "openLink")).toEqual({ type: "openLink", href: "https://github.com/acme/chat/blob/main/CHANGELOG.md" });
-  await card.getByRole("button", { name: STRINGS.dismiss }).click();
-  await expect(card).toHaveCount(0);
-  expect(await lastPosted(page, "dismissWhatsNew")).toEqual({ type: "dismissWhatsNew" });
-});
-
 test("live jobs show a waiting card and synthetics show a compact notice", async ({ page }) => {
   await boot(page);
   await host(page, { type: "session", session: { id: "ses_jobs_ui", busy: false, messages: [], permissions: [], forms: [] } });

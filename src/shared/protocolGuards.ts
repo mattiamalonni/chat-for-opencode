@@ -277,7 +277,6 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   cancelJob: shape({ id: str(MAX_LABEL) }),
   reloadConfig: () => true,
   checkPlugins: () => true,
-  dismissWhatsNew: () => true,
   updatePlugins: shape({ targets: arr(str(MAX_LABEL)) }),
   refreshSessions: () => true,
   loadMoreSessions: () => true,
@@ -348,17 +347,6 @@ const HOST_VALIDATORS: Record<string, Check> = {
     plugins: opt((value) => value === null || arr(isPlugin)(value)),
   }),
   configChanged: shape({ changed: bool }),
-  whatsNew: shape({
-    version: str(MAX_LABEL),
-    items: arr(
-      shape({
-        id: oneOf(["tools", "usage", "btw", "sessions"] as const),
-        since: str(MAX_LABEL),
-        action: opt(oneOf(["tools", "usage", "btw", "sessions"] as const)),
-      }),
-    ),
-    changelogUrl: opt(str(MAX_URI)),
-  }),
   aside: shape({
     aside: shape({
       id: str(MAX_LABEL),

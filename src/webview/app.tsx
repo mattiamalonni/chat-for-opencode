@@ -45,7 +45,7 @@ import { hydrateDrafts, onHostMessage, post, setDraft } from "./vscode";
 
 /** Bounded queue: a hidden webview gets no requestAnimationFrame, so SSE events cannot drain. */
 const MAX_QUEUED_EVENTS = 500;
-import { StatusBanner, CompatibilityBanner, ContractBanner, NoticeBanner, ConfigChangedBanner, WhatsNewCard } from "./banners";
+import { StatusBanner, CompatibilityBanner, ContractBanner, NoticeBanner, ConfigChangedBanner } from "./banners";
 import { Conversation } from "./conversation";
 import { WebviewErrorBoundary } from "./errorBoundary";
 import { conversationMarkdown, downloadFile } from "./exportConversation";
@@ -121,8 +121,6 @@ export function App() {
   const [showTools, setShowTools] = useState(false);
   const [toolsData, setToolsData] = useState<ToolsData>({});
   const [configChanged, setConfigChanged] = useState(false);
-  const [whatsNew, setWhatsNew] = useState<Extract<HostMessage, { type: "whatsNew" }>>();
-  const [openUsageToken, setOpenUsageToken] = useState(0);
   const [asides, setAsides] = useState<AsideAnswer[]>([]);
   // The capture-phase shortcut listener is installed once; reach the latest toggle through a ref.
   const showSessionsRef = useRef(showSessions);
@@ -248,9 +246,6 @@ export function App() {
           break;
         case "toolsPanel":
           setToolsData({ mcp: msg.mcp, permissions: msg.permissions, plugins: msg.plugins });
-          break;
-        case "whatsNew":
-          setWhatsNew(msg);
           break;
         case "configChanged":
           setConfigChanged(msg.changed);
@@ -884,30 +879,6 @@ export function App() {
               )}
               {notice && <NoticeBanner error={notice} onDismiss={() => setNotice(undefined)} />}
               {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}
-              {whatsNew && (
-                <WhatsNewCard
-                  version={whatsNew.version}
-                  items={whatsNew.items}
-                  changelogUrl={whatsNew.changelogUrl}
-                  onAction={(action) => {
-                    if (action === "tools") setShowTools(true);
-                    else if (action === "usage") setOpenUsageToken((n) => n + 1);
-                    else if (action === "sessions") {
-                      if (!showSessionsRef.current) toggleSessions();
-                    } else {
-                      const text = "/btw ";
-                      setDraft(text, chat.sessionId ?? undefined);
-                      setDraftToken((n) => n + 1);
-                      setFocusToken((n) => n + 1);
-                      post({ type: "saveDraft", sessionId: chat.sessionId ?? undefined, text });
-                    }
-                  }}
-                  onDismiss={() => {
-                    setWhatsNew(undefined);
-                    post({ type: "dismissWhatsNew" });
-                  }}
-                />
-              )}
               <Conversation
                 chat={chat}
                 pendingJobs={pendingJobs.filter((job) => job.sessionID === chat.sessionId)}
@@ -965,7 +936,6 @@ export function App() {
                 autoApprove={autoApprove}
                 cost={chat.usage?.cost}
                 usage={usage}
-                openUsageToken={openUsageToken}
                 onToggleAutoApprove={(enabled) => post({ type: "setAutoApprove", enabled })}
                 context={context}
                 prompts={prompts}

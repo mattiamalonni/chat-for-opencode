@@ -1,5 +1,5 @@
 import type { ModelInfo } from "../../shared/api";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
 import { ContextMeter } from "../contextMeter";
 import { UsagePanel, type UsageData } from "../usagePanel";
@@ -22,16 +22,11 @@ export function StatusBar(props: {
   cost?: number;
   currentModel?: ModelInfo;
   usage?: UsageData;
-  /** Bumped to open the usage panel from elsewhere (the "What's new" card). */
-  openUsageToken?: number;
 }) {
   const { text, currentModel } = props;
   const t = useT();
   const [usageOpen, setUsageOpen] = useState(false);
   const toggleUsage = props.usage ? () => setUsageOpen((open) => !open) : undefined;
-  useEffect(() => {
-    if (props.openUsageToken && props.usage) setUsageOpen(true);
-  }, [props.openUsageToken]);
   return (
     <div class="drop-hint">
       <button

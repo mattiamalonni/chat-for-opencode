@@ -190,6 +190,11 @@
         "category": "OpenCode"
       },
       {
+        "command": "opencode.whatsNew",
+        "title": "%command.whatsNew%",
+        "category": "OpenCode"
+      },
+      {
         "command": "opencode.stopServer",
         "title": "%command.stopServer%",
         "category": "OpenCode"
@@ -245,6 +250,11 @@
         },
         {
           "command": "opencode.reloadConfig",
+          "when": "view == opencode.chatView",
+          "group": "overflow"
+        },
+        {
+          "command": "opencode.whatsNew",
           "when": "view == opencode.chatView",
           "group": "overflow"
         }
@@ -358,6 +368,12 @@
           "minimum": 1,
           "maximum": 100,
           "markdownDescription": "%config.sessionPageSize%"
+        },
+        "opencode.showWhatsNew": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.showWhatsNew%"
         },
         "opencode.todoList": {
           "type": "boolean",

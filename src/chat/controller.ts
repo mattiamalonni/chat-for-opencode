@@ -53,7 +53,6 @@ import { SESSION_KEY, COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./sto
 
 import { ServerRegistry, toUiError, translatedStrings } from "./services/controllerSupport";
 import { watchOpenCodeConfig } from "./configWatcher";
-import { changelogUrl } from "../shared/whatsNew";
 
 export { ServerRegistry, translatedStrings } from "./services/controllerSupport";
 
@@ -337,8 +336,6 @@ export class ChatController implements vscode.Disposable {
       diffs: this.diffs,
       workspaceState: ctx.workspaceState,
       globalState: ctx.globalState,
-      extensionVersion: (ctx.extension.packageJSON as { version?: string }).version ?? "0.0.0",
-      changelogUrl: changelogUrl(ctx.extension.packageJSON as { repository?: { url?: string } }),
       t: (message, ...args) => vscode.l10n.t(message, ...args),
       confirmDanger: (opts) =>
         Promise.resolve(vscode.window.showWarningMessage(opts.title, { modal: true, detail: opts.detail }, ...opts.choices)),

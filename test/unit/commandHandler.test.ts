@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { WebviewMessage } from "../../src/shared/protocol";
 import { ChatCommandHandler, IMPLEMENT_PLAN_PROMPT, type CommandHandlerHooks } from "../../src/chat/commandHandler";
 import { ExecutionStateService } from "../../src/chat/executionState";
-import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY, WHATS_NEW_SEEN_KEY } from "../../src/chat/storageKeys";
+import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "../../src/chat/storageKeys";
 
 function setup(overrides: Partial<CommandHandlerHooks> = {}) {
   const update = vi.fn(async () => undefined);
@@ -78,7 +78,6 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     diffs: { open: vi.fn(async () => undefined), openCombined: vi.fn(async () => undefined) },
     workspaceState: { get: vi.fn(() => ({})), update } as never,
     globalState: { get: vi.fn(), update } as never,
-    extensionVersion: "0.5.4",
     t: (message: string) => message,
     confirmDanger: vi.fn(async () => undefined),
     copyToClipboard: vi.fn(async () => undefined),
@@ -194,39 +193,6 @@ describe("ChatCommandHandler", () => {
     expect(hooks.sessionList.forget).not.toHaveBeenCalled();
     expect(hooks.newSession).not.toHaveBeenCalled();
     expect(hooks.refreshSessions).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows what's new once after an update, and remembers the dismissal", async () => {
-    const seen = new Map<string, string>([[WHATS_NEW_SEEN_KEY, "0.5.4"]]);
-    const globalState = { get: vi.fn((key: string) => seen.get(key)), update: vi.fn(async (k: string, v: string) => void seen.set(k, v)) };
-    const { handler, hooks } = setup({
-      extensionVersion: "0.6.0",
-      changelogUrl: "https://example.test/CHANGELOG.md",
-      globalState: globalState as never,
-    });
-    await handler.handle(msg({ type: "ready" }));
-    expect(hooks.post).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "whatsNew", version: "0.6.0", changelogUrl: "https://example.test/CHANGELOG.md" }),
-    );
-    await handler.handle(msg({ type: "dismissWhatsNew" }));
-    expect(seen.get(WHATS_NEW_SEEN_KEY)).toBe("0.6.0");
-    (hooks.post as ReturnType<typeof vi.fn>).mockClear();
-    await handler.handle(msg({ type: "ready" }));
-    expect(hooks.post).not.toHaveBeenCalledWith(expect.objectContaining({ type: "whatsNew" }));
-  });
-
-  it("announces everything shipped to an install that never recorded a version", async () => {
-    const globalState = { get: vi.fn(() => undefined), update: vi.fn() };
-    const { handler, hooks } = setup({ extensionVersion: "0.6.0", globalState: globalState as never });
-    await handler.handle(msg({ type: "ready" }));
-    const sent = (hooks.post as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]).find((m) => m.type === "whatsNew");
-    expect(sent.items.map((i: { id: string }) => i.id)).toEqual(["tools", "usage", "btw", "sessions"]);
-  });
-
-  it("stays quiet while the running version ships no highlight", async () => {
-    const { handler, hooks } = setup();
-    await handler.handle(msg({ type: "ready" }));
-    expect(hooks.post).not.toHaveBeenCalledWith(expect.objectContaining({ type: "whatsNew" }));
   });
 
   it("releases the composer even when the interrupt request fails", async () => {

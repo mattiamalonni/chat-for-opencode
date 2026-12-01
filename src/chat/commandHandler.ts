@@ -14,8 +14,7 @@ import type { ExecutionStateService } from "./executionState";
 import type { Generation } from "./generation";
 import type { FileIconsResponse } from "./fileIconTheme";
 import { compatibilityKey } from "../shared/compatibility";
-import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY, WHATS_NEW_SEEN_KEY } from "./storageKeys";
-import { UNKNOWN_PREVIOUS_VERSION, whatsNewSince } from "../shared/whatsNew";
+import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./storageKeys";
 import { deleteDrafts } from "./services/draftActions";
 
 /** OpenCode's built-in agent that edits files; `plan` hands its work over to it. */
@@ -86,9 +85,6 @@ export interface CommandHandlerHooks {
   };
   workspaceState: vscode.Memento;
   globalState: vscode.Memento;
-  /** Version of the running extension and where its changelog lives, for the "What's new" card. */
-  extensionVersion: string;
-  changelogUrl?: string;
   /** Host-only services. The handler itself must stay importable without the VS Code runtime. */
   t(message: string, ...args: (string | number)[]): string;
   confirmDanger(opts: { title: string; detail: string; choices: string[] }): Promise<string | undefined>;
@@ -107,7 +103,6 @@ export class ChatCommandHandler {
         h.postInit();
         h.postConnection();
         h.postDrafts();
-        this.postWhatsNew();
         if (h.getClient() && h.getStatus() !== "error") await h.loadAll();
         else await h.connect();
         return;
@@ -284,9 +279,6 @@ export class ChatCommandHandler {
         await h.refreshCatalog().catch((err) => h.log(`[config] catalog refresh after reload failed: ${String(err)}`));
         return this.postToolsPanel();
       }
-      case "dismissWhatsNew":
-        await h.globalState.update(WHATS_NEW_SEEN_KEY, h.extensionVersion);
-        return;
       case "checkPlugins":
         if (!h.getClient()) return;
         await h.getClient()!.checkPlugins();
@@ -465,18 +457,6 @@ export class ChatCommandHandler {
         h.postConnection();
         return;
     }
-  }
-
-  /**
-   * Highlights since the last version seen. A fresh install records its version at activation, so
-   * a missing key means the extension was in use before it remembered one: show everything shipped.
-   */
-  private postWhatsNew(): void {
-    const h = this.hooks;
-    const lastSeen = h.globalState.get<string>(WHATS_NEW_SEEN_KEY) ?? UNKNOWN_PREVIOUS_VERSION;
-    const items = whatsNewSince(lastSeen, h.extensionVersion);
-    if (items.length === 0) return;
-    h.post({ type: "whatsNew", version: h.extensionVersion, items, ...(h.changelogUrl ? { changelogUrl: h.changelogUrl } : {}) });
   }
 
   /** MCP servers and saved permissions of the connected folder; a list the server cannot give is `null`. */
