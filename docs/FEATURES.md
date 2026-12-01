@@ -151,7 +151,7 @@ permission card saves the rule for the project. These session rules take precede
 `permissions` in your `opencode.json`; copy the rules into `opencode.sessionPermissions` (the last
 matching rule wins) or set it to `[]` and rely on your OpenCode config only.
 
-**Tools & permissions** (the wrench in the chat header) lists the rules **Always allow** saved for the
+**Tools & permissions** (the tools icon in the view's title bar) lists the rules **Always allow** saved for the
 project, each with a **Revoke** button, and the folder's MCP servers with their state (connected,
 connecting, disabled, failed or needs sign-in, with the error). **Connect** / **Disconnect** apply until
 OpenCode restarts and leave your OpenCode config unchanged. The panel also lists installed plugins
@@ -177,6 +177,13 @@ project are therefore not shown here.
 
 ## Interface
 
+- **Where the buttons are**: the title bar holds what concerns the extension — **Tools & permissions**,
+  **Connect provider**, **Open chat in editor** and **Settings** as icons; the **…** menu groups
+  _Reload configuration_, _Restart server_ and _Stop server_; _Show logs_ and _Check setup_; _Move chat
+  view_; and _What's New_. An editor tab with the chat has the same bar except the side-bar-only
+  entries. The chat itself holds what concerns the session: the header has search, sync and export,
+  then **New session** set apart; the composer has files, auto-approve, fork, compact and the usage
+  meter.
 - **Multi-root workspaces**: `@` searches files in every open folder (qualifying ambiguous names),
   attachments and file references work across folders, and session rows show their folder. One
   folder is actively connected at a time; the folder picker in the header switches while each

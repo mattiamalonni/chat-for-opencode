@@ -347,6 +347,7 @@ const HOST_VALIDATORS: Record<string, Check> = {
     plugins: opt((value) => value === null || arr(isPlugin)(value)),
   }),
   configChanged: shape({ changed: bool }),
+  openTools: () => true,
   aside: shape({
     aside: shape({
       id: str(MAX_LABEL),

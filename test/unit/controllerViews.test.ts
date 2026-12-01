@@ -50,9 +50,69 @@ function fakeView(kind: "sidebar" | "panel") {
   };
 }
 
+/** A view whose script can post messages back (for `ready`) and records what it receives. */
+function talkingView(kind: "sidebar" | "panel", active = false) {
+  const received: unknown[] = [];
+  const handlers: Array<(msg: unknown) => void> = [];
+  const view = fakeView(kind);
+  return Object.assign(view, {
+    active,
+    received,
+    send: (msg: unknown) => handlers.forEach((h) => h(msg)),
+    webview: {
+      ...view.webview,
+      onDidReceiveMessage: (cb: (msg: unknown) => void) => {
+        handlers.push(cb);
+        return { dispose: () => undefined };
+      },
+      postMessage: (msg: unknown) => {
+        received.push(msg);
+        return Promise.resolve(true);
+      },
+    },
+  });
+}
+
 function makeViews(onShown: (view: unknown) => void = () => {}) {
   return new ChatViews({} as never, () => {}, onShown as never);
 }
+
+describe("posting to the view an action came from", () => {
+  const openTools = { type: "openTools" };
+
+  it("holds the message until the sidebar's script is ready", () => {
+    const views = makeViews();
+    const sidebar = talkingView("sidebar");
+    views.attachView(sidebar as never);
+    views.postToActive(openTools as never);
+    expect(sidebar.received).toEqual([]);
+    sidebar.send({ type: "ready" });
+    expect(sidebar.received).toEqual([openTools]);
+  });
+
+  it("targets the active editor tab, not every chat view", () => {
+    const views = makeViews();
+    const sidebar = talkingView("sidebar");
+    const tab = talkingView("panel", true);
+    views.attachView(sidebar as never);
+    views.attachView(tab as never);
+    (views as unknown as { panel: unknown }).panel = tab;
+    sidebar.send({ type: "ready" });
+    tab.send({ type: "ready" });
+    views.postToActive(openTools as never);
+    expect(tab.received).toEqual([openTools]);
+    expect(sidebar.received).toEqual([]);
+  });
+
+  it("gives a message sent before any view exists to the first one that is ready", () => {
+    const views = makeViews();
+    views.postToActive(openTools as never);
+    const sidebar = talkingView("sidebar");
+    views.attachView(sidebar as never);
+    sidebar.send({ type: "ready" });
+    expect(sidebar.received).toEqual([openTools]);
+  });
+});
 
 describe("chat view handle lifecycle", () => {
   it("drops a disposed sidebar view so the recreated one can become the focus target", () => {

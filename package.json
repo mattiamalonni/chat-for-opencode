@@ -185,6 +185,12 @@
         "category": "OpenCode"
       },
       {
+        "command": "opencode.openTools",
+        "title": "%command.openTools%",
+        "category": "OpenCode",
+        "icon": "$(tools)"
+      },
+      {
         "command": "opencode.reloadConfig",
         "title": "%command.reloadConfig%",
         "category": "OpenCode"
@@ -214,49 +220,59 @@
     "menus": {
       "view/title": [
         {
-          "command": "opencode.restart",
+          "command": "opencode.openTools",
           "when": "view == opencode.chatView",
           "group": "navigation@1"
         },
         {
-          "command": "opencode.openSettings",
+          "command": "opencode.connect",
           "when": "view == opencode.chatView",
           "group": "navigation@2"
         },
         {
-          "command": "opencode.compact",
-          "when": "view == opencode.chatView",
-          "group": "overflow"
-        },
-        {
-          "command": "opencode.showLogs",
-          "when": "view == opencode.chatView",
-          "group": "overflow"
-        },
-        {
-          "command": "opencode.connect",
+          "command": "opencode.openChatInEditor",
           "when": "view == opencode.chatView",
           "group": "navigation@3"
         },
         {
-          "command": "opencode.openChatInEditor",
+          "command": "opencode.openSettings",
           "when": "view == opencode.chatView",
           "group": "navigation@4"
         },
         {
-          "command": "opencode.moveView",
-          "when": "view == opencode.chatView",
-          "group": "overflow"
-        },
-        {
           "command": "opencode.reloadConfig",
           "when": "view == opencode.chatView",
-          "group": "overflow"
+          "group": "1_server@1"
+        },
+        {
+          "command": "opencode.restart",
+          "when": "view == opencode.chatView",
+          "group": "1_server@2"
+        },
+        {
+          "command": "opencode.stopServer",
+          "when": "view == opencode.chatView",
+          "group": "1_server@3"
+        },
+        {
+          "command": "opencode.showLogs",
+          "when": "view == opencode.chatView",
+          "group": "2_diagnostics@1"
+        },
+        {
+          "command": "opencode.install",
+          "when": "view == opencode.chatView",
+          "group": "2_diagnostics@2"
+        },
+        {
+          "command": "opencode.moveView",
+          "when": "view == opencode.chatView",
+          "group": "3_layout@1"
         },
         {
           "command": "opencode.whatsNew",
           "when": "view == opencode.chatView",
-          "group": "overflow"
+          "group": "4_help@1"
         }
       ],
       "commandPalette": [
@@ -271,6 +287,56 @@
         },
         {
           "command": "opencode.openChatInEditor"
+        },
+        {
+          "command": "opencode.openTools"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "opencode.openTools",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "navigation@1"
+        },
+        {
+          "command": "opencode.connect",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "navigation@2"
+        },
+        {
+          "command": "opencode.openSettings",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "navigation@4"
+        },
+        {
+          "command": "opencode.reloadConfig",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "1_server@1"
+        },
+        {
+          "command": "opencode.restart",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "1_server@2"
+        },
+        {
+          "command": "opencode.stopServer",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "1_server@3"
+        },
+        {
+          "command": "opencode.showLogs",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "2_diagnostics@1"
+        },
+        {
+          "command": "opencode.install",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "2_diagnostics@2"
+        },
+        {
+          "command": "opencode.whatsNew",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "4_help@1"
         }
       ]
     },

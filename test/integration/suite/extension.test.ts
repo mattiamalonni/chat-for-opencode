@@ -818,6 +818,12 @@ describe("chat-for-opencode extension", () => {
     );
   });
 
+  it("the title-bar Tools & Permissions command opens the panel in the chat", async () => {
+    const mark = posted.length;
+    await vscode.commands.executeCommand("opencode.openTools");
+    await waitFor(() => posted.slice(mark).find((m) => m.type === "openTools"), "the openTools message");
+  });
+
   it("What's New opens the latest release notes in a Markdown preview", async () => {
     await vscode.commands.executeCommand("opencode.whatsNew");
     const preview = await waitFor(

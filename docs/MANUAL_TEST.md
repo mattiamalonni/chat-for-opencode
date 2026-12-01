@@ -30,7 +30,7 @@ screen readers and multi-window process management.
 3. **Open the sidebar**: click the OpenCode icon. Expect "Starting OpenCode…" then the welcome text.
    _OpenCode: Show Logs_ shows `[sdk] host ready (opencode …)` and no password.
    3b. **Connect panel**: run _OpenCode: Connect Provider…_ from the palette (or the plug icon in the
-   chat header). The provider grid loads and saved accounts, if any, appear in a **Connected
+   view's title bar). The provider grid loads and saved accounts, if any, appear in a **Connected
    accounts** card at the top, active first. The chat must stay connected — no "Starting OpenCode…"
    banner while the panel loads or after signing in. Environment-variable methods must not be
    offered.
@@ -74,7 +74,7 @@ screen readers and multi-window process management.
     such as `/nope` stays plain text. Send it with a request and confirm OpenCode loads the skill.
     Other slash commands should remain unchanged and be underlined too.
 12. **Sessions and drafts**: click the session title → list; create a new session with the `+` button
-    in the chat header (just before the refresh icon); switch
+    at the right end of the chat header; switch
     back. Before switching, type a half-finished message; come back and confirm the **draft for that
     session is still there**, while the other session kept its own (empty) draft. Sending clears it.
     Quit and reopen VS Code: the draft must still be there (`workspaceState` holds it).

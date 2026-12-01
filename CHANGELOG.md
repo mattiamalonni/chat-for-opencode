@@ -6,6 +6,11 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Buttons by scope:** the view's title bar now holds the extension's actions — Tools &
+  permissions, Connect provider, Open chat in editor and Settings, with reload, restart, stop, logs,
+  setup, layout and What's New grouped in the **…** menu (also on the chat's editor tab). The chat
+  header keeps the session's: search, sync, export and, set apart, New session. _Compact_ left the
+  title bar; it stays in the composer and the command palette.
 - **User — What's New in the editor:** after an update, the user-facing changes of the latest three
   releases open once in a Markdown preview instead of a card in the chat. Reopen it from the **…**
   menu of the OpenCode view, or turn off `opencode.showWhatsNew` to stop it opening after updates.

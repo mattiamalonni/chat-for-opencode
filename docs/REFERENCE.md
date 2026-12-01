@@ -20,6 +20,7 @@ Do not edit the generated blocks by hand; change the manifest and regenerate.
 | OpenCode: Connect Provider…                            | –                    |                                                                              |
 | OpenCode: Show Logs                                    | –                    | toolbar overflow menu                                                        |
 | OpenCode: Set Server Password…                         | –                    | external server only                                                         |
+| OpenCode: Tools & Permissions                          | –                    |                                                                              |
 | OpenCode: Reload Configuration                         | –                    |                                                                              |
 | OpenCode: What's New                                   | –                    |                                                                              |
 | OpenCode: Stop Server                                  | –                    |                                                                              |

@@ -3142,6 +3142,15 @@ button.context-meter[aria-expanded="true"] {
   background: var(--vscode-toolbar-hoverBackground);
 }
 
+/* Sets "new session" apart from the actions on the open conversation. */
+.header-separator {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--opencode-border);
+}
+
 /* Tools & permissions: MCP servers and saved rules, below the header like the session list. */
 .tools-panel {
   position: absolute;

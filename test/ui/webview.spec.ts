@@ -2663,16 +2663,19 @@ test("header sync icon posts a manual sync and clears its busy state on completi
   await expect(sync).toBeEnabled();
 });
 
-test("the header has a new-session button before the session refresh", async ({ page }) => {
+test("the header holds session actions only, with new session set apart at the end", async ({ page }) => {
   await boot(page);
-  const sync = page.getByRole("button", { name: STRINGS.syncConversation });
+  const labels = await page
+    .locator(".header > button.icon-button")
+    .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
+  expect(labels).toEqual([STRINGS.searchMessages, STRINGS.syncConversation, STRINGS.exportConversation, STRINGS.newSession]);
+  // Extension-wide actions live in the view's title bar, not in the chat.
+  await expect(page.locator(".header").getByRole("button", { name: STRINGS.toolsPanel })).toHaveCount(0);
   const newSession = page.locator(".header .new-session");
-  await expect(newSession).toHaveAttribute("aria-label", STRINGS.newSession);
-  // Both buttons are siblings in the header, with nothing else between them.
-  expect(await newSession.evaluate((el) => el.nextElementSibling?.getAttribute("aria-label"))).toBe(STRINGS.syncConversation);
+  expect(await newSession.evaluate((el) => el.previousElementSibling?.classList.contains("header-separator"))).toBe(true);
   await newSession.click();
   expect(await lastPosted(page, "newSession")).toEqual({ type: "newSession" });
-  await expect(sync).toBeVisible();
+  await page.locator(".header").screenshot({ path: join(SHOTS, "header-dark.png") });
 });
 
 test("session list: delete all follows the list being empty or not", async ({ page }) => {
@@ -4522,8 +4525,9 @@ test("a background job card can stop the job", async ({ page }) => {
 
 test("tools & permissions lists MCP servers and revokes saved permissions", async ({ page }) => {
   await boot(page);
-  const trigger = page.getByRole("button", { name: STRINGS.toolsPanel });
-  await trigger.click();
+  // The chat header has session actions only: the panel opens from the view's title bar.
+  await expect(page.locator(".header").getByRole("button", { name: STRINGS.toolsPanel })).toHaveCount(0);
+  await host(page, { type: "openTools" });
   const panel = page.getByRole("dialog", { name: STRINGS.toolsPanel });
   await expect(panel).toBeVisible();
   await expect.poll(() => lastPosted(page, "toolsPanel")).toEqual({ type: "toolsPanel" });
@@ -4566,7 +4570,7 @@ test("a changed OpenCode config offers a reload; the tools panel lists and updat
   await host(page, { type: "configChanged", changed: false });
   await expect(banner).toHaveCount(0);
 
-  await page.getByRole("button", { name: STRINGS.toolsPanel }).click();
+  await host(page, { type: "openTools" });
   const panel = page.getByRole("dialog", { name: STRINGS.toolsPanel });
   await host(page, {
     type: "toolsPanel",

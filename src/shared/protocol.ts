@@ -272,6 +272,8 @@ export type HostMessage =
   | { type: "usageStats"; days: number; data: UsageStats | null }
   /** `null` lists could not be read from this server. */
   | { type: "toolsPanel"; mcp: McpServerInfo[] | null; permissions: SavedPermission[] | null; plugins?: PluginInfo[] | null }
+  /** Open the Tools & permissions panel (from the view's title bar or the command palette). */
+  | { type: "openTools" }
   /** An OpenCode config file changed on disk (`changed`), or the configuration was just reloaded. */
   | { type: "configChanged"; changed: boolean }
   /** A side question (`/btw`): answered from the session's context, never added to its history. */

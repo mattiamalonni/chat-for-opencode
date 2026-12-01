@@ -53,6 +53,7 @@ import { SESSION_KEY, COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./sto
 
 import { ServerRegistry, toUiError, translatedStrings } from "./services/controllerSupport";
 import { watchOpenCodeConfig } from "./configWatcher";
+import { ChatViewProvider } from "./viewProvider";
 
 export { ServerRegistry, translatedStrings } from "./services/controllerSupport";
 
@@ -513,6 +514,12 @@ export class ChatController implements vscode.Disposable {
 
   openChatInEditor(): void {
     this.chatViews.openChatInEditor();
+  }
+
+  /** Opens the Tools & permissions panel in the chat view the command came from. */
+  async openToolsPanel(): Promise<void> {
+    if (!this.chatViews.isVisible) await vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`);
+    this.chatViews.postToActive({ type: "openTools" });
   }
 
   /** Search session titles and message bodies across the workspace (delegated to the picker service). */

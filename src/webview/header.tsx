@@ -4,7 +4,7 @@ import type { FolderInfo } from "../shared/protocol";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconChevron, IconClose, IconDownload, IconHistory, IconPlus, IconRefresh, IconTool } from "./icons";
+import { IconChevron, IconClose, IconDownload, IconHistory, IconPlus, IconRefresh } from "./icons";
 
 import { Picker } from "./picker";
 import { post } from "./vscode";
@@ -35,8 +35,6 @@ export function Header(props: {
   onExport: () => void;
   onSync: () => void;
   onNewSession: () => void;
-  showTools: boolean;
-  onToggleTools: () => void;
   syncing: boolean;
   searchOpen: boolean;
   onToggleSearch: () => void;
@@ -89,14 +87,17 @@ export function Header(props: {
           onChange={(uri) => post({ type: "selectFolder", uri })}
         />
       )}
+      {/* Session actions only; extension-wide ones (tools, providers, settings) are in the view's title bar.
+          Look inside the conversation, refresh it, take it out — then start a new one, set apart. */}
       <button
         type="button"
-        class="icon-button tooltip-host new-session"
-        data-tooltip={t("newSession")}
-        aria-label={t("newSession")}
-        onClick={props.onNewSession}
+        class={`icon-button tooltip-host${props.searchOpen ? " active" : ""}`}
+        data-tooltip={t("searchMessages")}
+        aria-label={t("searchMessages")}
+        aria-expanded={props.searchOpen}
+        onClick={props.onToggleSearch}
       >
-        <IconPlus />
+        <IconSearch />
       </button>
       <button
         type="button"
@@ -111,17 +112,6 @@ export function Header(props: {
       </button>
       <button
         type="button"
-        class={`icon-button tooltip-host tools-trigger${props.showTools ? " active" : ""}`}
-        data-tooltip={t("toolsPanel")}
-        aria-label={t("toolsPanel")}
-        aria-haspopup="dialog"
-        aria-expanded={props.showTools}
-        onClick={props.onToggleTools}
-      >
-        <IconTool />
-      </button>
-      <button
-        type="button"
         class="icon-button tooltip-host"
         data-tooltip={t("exportConversation")}
         aria-label={t("exportConversation")}
@@ -129,15 +119,15 @@ export function Header(props: {
       >
         <IconDownload />
       </button>
+      <span class="header-separator" aria-hidden="true" />
       <button
         type="button"
-        class={`icon-button tooltip-host${props.searchOpen ? " active" : ""}`}
-        data-tooltip={t("searchMessages")}
-        aria-label={t("searchMessages")}
-        aria-expanded={props.searchOpen}
-        onClick={props.onToggleSearch}
+        class="icon-button tooltip-host new-session"
+        data-tooltip={t("newSession")}
+        aria-label={t("newSession")}
+        onClick={props.onNewSession}
       >
-        <IconSearch />
+        <IconPlus />
       </button>
       {props.searchOpen && (
         <div class="header-search">

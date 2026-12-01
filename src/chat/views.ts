@@ -19,6 +19,10 @@ export class ChatViews implements vscode.Disposable {
   private sidebar: vscode.WebviewView | undefined;
   private panel: vscode.WebviewPanel | undefined;
   private primary: ChatWebview | undefined;
+  /** Views whose script has sent `ready`, so a message posted to them is not lost. */
+  private readonly ready = new Set<ChatWebview>();
+  /** Messages for one view (or the first one to become ready) that arrived before it was listening. */
+  private readonly queued = new Map<ChatWebview | "next", HostMessage[]>();
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -52,7 +56,10 @@ export class ChatViews implements vscode.Disposable {
     // view's subscription; disposing a view removes only its own entries.
     this.detachView(view);
     this.all.add(view);
-    const sub = view.webview.onDidReceiveMessage((msg: WebviewMessage) => this.receive(msg));
+    const sub = view.webview.onDidReceiveMessage((msg: WebviewMessage) => {
+      this.receive(msg);
+      if (msg?.type === "ready") this.markReady(view);
+    });
     // The view's onDidDispose also tears down the message listener: if the controller is disposed
     // while the view lives on, that listener would otherwise keep it reachable forever.
     const onDispose = view.onDidDispose(() => this.detachView(view));
@@ -70,7 +77,32 @@ export class ChatViews implements vscode.Disposable {
     }
   }
 
+  private markReady(view: ChatWebview): void {
+    this.ready.add(view);
+    const pending = [...(this.queued.get(view) ?? []), ...(this.queued.get("next") ?? [])];
+    this.queued.delete(view);
+    this.queued.delete("next");
+    for (const msg of pending) void view.webview.postMessage(msg).then(undefined, () => undefined);
+  }
+
+  /**
+   * Posts to the view an action came from instead of every view: the active editor tab, else the
+   * sidebar. Held until that view's script is ready; with no view yet, the first one to be ready gets it.
+   */
+  postToActive(msg: HostMessage): void {
+    for (const listener of this.listeners) listener(msg);
+    const target = this.panel?.active ? this.panel : (this.sidebar ?? this.panel);
+    if (target && this.ready.has(target)) {
+      void target.webview.postMessage(msg).then(undefined, () => undefined);
+      return;
+    }
+    const key = target ?? "next";
+    this.queued.set(key, [...(this.queued.get(key) ?? []), msg]);
+  }
+
   private detachView(view: ChatWebview): void {
+    this.ready.delete(view);
+    this.queued.delete(view);
     this.subscriptions.get(view)?.dispose();
     this.subscriptions.delete(view);
     this.all.delete(view);

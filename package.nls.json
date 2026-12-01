@@ -14,6 +14,7 @@
   "command.connect": "Connect Provider…",
   "command.showLogs": "Show Logs",
   "command.setServerPassword": "Set Server Password…",
+  "command.openTools": "Tools & Permissions",
   "command.reloadConfig": "Reload Configuration",
   "command.whatsNew": "What's New",
   "command.stopServer": "Stop Server",

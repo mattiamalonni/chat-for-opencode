@@ -247,6 +247,9 @@ export function App() {
         case "toolsPanel":
           setToolsData({ mcp: msg.mcp, permissions: msg.permissions, plugins: msg.plugins });
           break;
+        case "openTools":
+          setShowTools(true);
+          break;
         case "configChanged":
           setConfigChanged(msg.changed);
           break;
@@ -817,8 +820,6 @@ export function App() {
                 folders={folders}
                 showSessions={showSessions}
                 onToggleSessions={toggleSessions}
-                showTools={showTools}
-                onToggleTools={() => setShowTools((open) => !open)}
                 onExport={exportConversation}
                 onSync={syncNow}
                 onNewSession={() => post({ type: "newSession" })}

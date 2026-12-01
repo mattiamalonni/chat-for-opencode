@@ -36,7 +36,7 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
     post({ type: "toolsPanel" });
     const outside = (e: MouseEvent) => {
       const target = e.target as Element;
-      if (ref.current?.contains(target) || target.closest?.(".tools-trigger")) return;
+      if (ref.current?.contains(target)) return;
       props.onClose();
     };
     // Escape closes the panel even when focus left it (a revoked row takes its button with it). The
