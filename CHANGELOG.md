@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.6.3 — 2026-12-02
 
 - **User — Compact from the header and the usage panel:** the compact button moved from the
   composer to the header, next to the other session actions, and the usage panel's Context section
