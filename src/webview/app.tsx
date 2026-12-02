@@ -41,7 +41,7 @@ import { setApplyLabel, setCopyLabel } from "./markdown";
 import { clearReplyFailures, markReplyFailed } from "./replyFeedback";
 import { SubagentNavContext, SubagentsContext, type SubagentEntry } from "./subagents";
 import { messageSearchText } from "./messages";
-import { hydrateDrafts, onHostMessage, post, setDraft } from "./vscode";
+import { getAsides, hydrateDrafts, onHostMessage, post, setAsides as persistAsides, setDraft } from "./vscode";
 
 /** Bounded queue: a hidden webview gets no requestAnimationFrame, so SSE events cannot drain. */
 const MAX_QUEUED_EVENTS = 500;
@@ -121,7 +121,8 @@ export function App() {
   const [showTools, setShowTools] = useState(false);
   const [toolsData, setToolsData] = useState<ToolsData>({});
   const [configChanged, setConfigChanged] = useState(false);
-  const [asides, setAsides] = useState<AsideAnswer[]>([]);
+  const [asides, setAsides] = useState<AsideAnswer[]>(getAsides);
+  useEffect(() => persistAsides(asides), [asides]);
   // The capture-phase shortcut listener is installed once; reach the latest toggle through a ref.
   const showSessionsRef = useRef(showSessions);
   showSessionsRef.current = showSessions;

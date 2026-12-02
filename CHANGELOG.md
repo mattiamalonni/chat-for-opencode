@@ -6,6 +6,8 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Side questions survive a reload:** answered `/btw` cards stay under their conversation
+  after a window reload, until you dismiss them.
 - **User — Up/Down in a wrapped prompt:** in a long prompt that wraps onto several lines without line
   breaks, Up and Down now move the caret between the wrapped lines; the previous prompt is recalled
   only from the first line (Up) or the last line (Down), as with line breaks.

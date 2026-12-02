@@ -4801,3 +4801,24 @@ test("a background shell keeps the chat visibly waiting until its result arrives
   await expect(page.locator(".waiting-shell")).toHaveCount(0);
   await expect(page.locator(".notice").filter({ hasText: STRINGS.backgroundResult })).toContainText("all checks passed");
 });
+
+test("answered side questions survive a rebuilt view; one still loading does not", async ({ page }) => {
+  await boot(page);
+  await host(page, { type: "session", session: { id: S1, busy: false, messages: [], permissions: [], forms: [] } });
+  await host(page, { type: "aside", aside: { id: "aside-1", sessionId: S1, question: "kept?", state: "done", text: "Yes, kept." } });
+  await host(page, { type: "aside", aside: { id: "aside-2", sessionId: S1, question: "pending?", state: "loading" } });
+  const cards = page.getByRole("complementary", { name: STRINGS.asideTitle });
+  await expect(cards).toHaveCount(2);
+  const saved = await page.evaluate(() => (window as unknown as { __lastState: unknown }).__lastState);
+
+  await page.addInitScript((state) => ((window as unknown as { __initialState: unknown }).__initialState = state), saved);
+  await boot(page);
+  await host(page, { type: "session", session: { id: S1, busy: false, messages: [], permissions: [], forms: [] } });
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Yes, kept.");
+  // Dismissing it forgets it for the next rebuild as well.
+  await cards.getByRole("button", { name: STRINGS.dismiss }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __lastState?: { asides?: unknown[] } }).__lastState?.asides ?? []))
+    .toEqual([]);
+});

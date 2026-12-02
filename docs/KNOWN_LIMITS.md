@@ -108,8 +108,9 @@ test or a manual probe actually ran.
 
 - **Open Chat in Editor** is a second view of the same session, not an independent conversation:
   switching sessions in either view switches both. After a window reload (or when a hidden view is
-  shown again) the chat returns to the message you were reading and keeps your unsent draft; text
-  selection and expanded/collapsed cards are not restored.
+  shown again) the chat returns to the message you were reading and keeps your unsent draft and the
+  answered `/btw` cards. Text selection and expanded/collapsed cards are not restored, and a side
+  question still being answered during the reload is lost.
 
 - **OpenCode's base policy** allows every action without asking (observed with 2.2.7). Sessions
   created by the extension start with `edit`, `shell` and `external_directory` set to `ask` (the
@@ -177,7 +178,8 @@ test or a manual probe actually ran.
   config) do not raise it.
 - **Side questions** are answered by OpenCode's `session.generate`, which returns text only: `/btw`
   is for questions about the conversation, not for work that needs files or commands. Answers live
-  only in the webview and are gone after a window reload.
+  in the webview's saved state, not on the server: another window or a new install does not see them,
+  and only the five most recent are kept.
 - **MCP connect/disconnect** uses experimental endpoints and lasts until OpenCode restarts. Servers are
   added or removed in your OpenCode config; a server that needs sign-in is authorised outside the
   extension.

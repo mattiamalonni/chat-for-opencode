@@ -14,7 +14,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Side questions**: `/btw <question>` answers from the open conversation's context without adding
   the question or the answer to it, so the agent's work is not disturbed. The answer appears in a
   dashed card under the conversation, with its cost (counted in the session's totals by OpenCode),
-  until you dismiss it or switch sessions.
+  until you dismiss it; it belongs to its session and survives a window reload.
 - **Plan hand-off**: when a turn answered by the _Plan_ agent ends cleanly, a card under it offers
   **Implement this plan**, which switches the session to _Build_ and asks it to carry the plan out.
 - **Collapsible reasoning** ("Thoughts") and **tool cards** that work with any tool name (input,

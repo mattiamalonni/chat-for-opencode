@@ -1,4 +1,4 @@
-import type { HostMessage, WebviewMessage } from "../shared/protocol";
+import type { AsideAnswer, HostMessage, WebviewMessage } from "../shared/protocol";
 import { isHostMessage } from "../shared/protocolGuards";
 
 interface VsCodeApi {
@@ -48,6 +48,8 @@ interface PersistedState {
   drafts?: Record<string, string>;
   /** Absent while the view follows the latest message. */
   scroll?: ScrollAnchor;
+  /** Answered `/btw` side questions, so a reload does not lose them. */
+  asides?: AsideAnswer[];
 }
 
 function getPersisted(): PersistedState {
@@ -90,4 +92,21 @@ export function hydrateDrafts(drafts: Record<string, string>, globalDraft?: stri
     drafts: { ...drafts, ...state.drafts },
     draft: state.draft ?? globalDraft,
   });
+}
+
+/** Side-question cards saved before the webview was rebuilt. */
+export function getAsides(): AsideAnswer[] {
+  const asides = getPersisted().asides;
+  return Array.isArray(asides) ? asides : [];
+}
+
+/**
+ * Persist the side-question cards. A question still loading is left out: its answer is delivered to
+ * this webview instance only, so after a rebuild it would spin forever.
+ */
+export function setAsides(asides: AsideAnswer[]): void {
+  const settled = asides.filter((a) => a.state !== "loading");
+  const state = getPersisted();
+  if (!settled.length && !state.asides?.length) return;
+  setPersisted({ ...state, asides: settled.length ? settled : undefined });
 }
