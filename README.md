@@ -24,11 +24,11 @@ Any model. Zero setup. No telemetry.
 
 |                                                            |                                                                                                                                                      |
 | :--------------------------------------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-|  <img src="docs/images/icons/zap.png" width="32" alt="">   | **Install and chat. That's it.** OpenCode is bundled inside the extension: no CLI, no server, no ports, nothing else to install.                     |
-| <img src="docs/images/icons/models.png" width="32" alt=""> | **Bring any model.** Connect the provider you already use and switch models, agents (_Build_, _Plan_, …) and reasoning effort from the toolbar.      |
-| <img src="docs/images/icons/shield.png" width="32" alt=""> | **You stay in control.** Every edit and shell command waits for your **Allow** / **Reject**. Review changes in a native diff and roll back any turn. |
-|  <img src="docs/images/icons/lock.png" width="32" alt="">  | **Private by design.** No telemetry, no API keys stored by the extension.                                                                            |
-|  <img src="docs/images/icons/sync.png" width="32" alt="">  | **Same sessions everywhere.** Conversations are shared with the OpenCode CLI/TUI and survive window reloads.                                         |
+|  <img src="docs/images/icons/zap.png" width="28" alt="">   | **Install and chat. That's it.** OpenCode is bundled inside the extension: no CLI, no server, no ports, nothing else to install.                     |
+| <img src="docs/images/icons/models.png" width="28" alt=""> | **Bring any model.** Connect the provider you already use and switch models, agents (_Build_, _Plan_, …) and reasoning effort from the toolbar.      |
+| <img src="docs/images/icons/shield.png" width="28" alt=""> | **You stay in control.** Every edit and shell command waits for your **Allow** / **Reject**. Review changes in a native diff and roll back any turn. |
+|  <img src="docs/images/icons/lock.png" width="28" alt="">  | **Private by design.** No telemetry, no API keys stored by the extension.                                                                            |
+|  <img src="docs/images/icons/sync.png" width="28" alt="">  | **Same sessions everywhere.** Conversations are shared with the OpenCode CLI/TUI and survive window reloads.                                         |
 
 <div align="center">
 
@@ -53,15 +53,15 @@ Everything you'd expect from a top-tier AI chat, and then some. Full details in
 
 |                                                               |                                                              |                                                                                                |
 | :-----------------------------------------------------------: | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-|   <img src="docs/images/icons/chat.png" width="32" alt="">    | **[Rich chat](docs/FEATURES.md#chat-and-sessions)**          | Streaming Markdown, Mermaid diagrams, collapsible reasoning and tool cards, searchable history |
-|  <img src="docs/images/icons/context.png" width="32" alt="">  | **[Smart context](docs/FEATURES.md#context-and-files)**      | Selection and editor chips, `@` file search, prompt library, clickable file references         |
-|   <img src="docs/images/icons/diff.png" width="32" alt="">    | **[Safe edits](docs/FEATURES.md#diffs-and-permissions)**     | Native diffs, changed-files panel, permission cards, saved rules you can revoke                |
-|   <img src="docs/images/icons/plan.png" width="32" alt="">    | **Plan → Build**                                             | Let the _Plan_ agent think it through, then hand off to _Build_ with one click                 |
-| <img src="docs/images/icons/subagents.png" width="32" alt=""> | **Subagents & background jobs**                              | Follow, steer or stop subagents and shell jobs without leaving the chat                        |
-| <img src="docs/images/icons/rollback.png" width="32" alt="">  | **Rollback & fork**                                          | Undo a turn (files included) or branch the conversation to try another idea                    |
-|   <img src="docs/images/icons/idea.png" width="32" alt="">    | **`/btw` side questions**                                    | Ask a quick question without derailing the agent's work                                        |
-|   <img src="docs/images/icons/plug.png" width="32" alt="">    | **[MCP & skills](docs/FEATURES.md#skills)**                  | Connect or disconnect MCP servers and run skills straight from `/`                             |
-|   <img src="docs/images/icons/stats.png" width="32" alt="">   | **[Context & cost at a glance](docs/FEATURES.md#interface)** | Context meter, usage stats and cost in the status bar                                          |
+|   <img src="docs/images/icons/chat.png" width="28" alt="">    | **[Rich chat](docs/FEATURES.md#chat-and-sessions)**          | Streaming Markdown, Mermaid diagrams, collapsible reasoning and tool cards, searchable history |
+|  <img src="docs/images/icons/context.png" width="28" alt="">  | **[Smart context](docs/FEATURES.md#context-and-files)**      | Selection and editor chips, `@` file search, prompt library, clickable file references         |
+|   <img src="docs/images/icons/diff.png" width="28" alt="">    | **[Safe edits](docs/FEATURES.md#diffs-and-permissions)**     | Native diffs, changed-files panel, permission cards, saved rules you can revoke                |
+|   <img src="docs/images/icons/plan.png" width="28" alt="">    | **Plan → Build**                                             | Let the _Plan_ agent think it through, then hand off to _Build_ with one click                 |
+| <img src="docs/images/icons/subagents.png" width="28" alt=""> | **Subagents & background jobs**                              | Follow, steer or stop subagents and shell jobs without leaving the chat                        |
+| <img src="docs/images/icons/rollback.png" width="28" alt="">  | **Rollback & fork**                                          | Undo a turn (files included) or branch the conversation to try another idea                    |
+|   <img src="docs/images/icons/idea.png" width="28" alt="">    | **`/btw` side questions**                                    | Ask a quick question without derailing the agent's work                                        |
+|   <img src="docs/images/icons/plug.png" width="28" alt="">    | **[MCP & skills](docs/FEATURES.md#skills)**                  | Connect or disconnect MCP servers and run skills straight from `/`                             |
+|   <img src="docs/images/icons/stats.png" width="28" alt="">   | **[Context & cost at a glance](docs/FEATURES.md#interface)** | Context meter, usage stats and cost in the status bar                                          |
 
 ### Keyboard first
 

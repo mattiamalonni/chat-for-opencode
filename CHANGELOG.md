@@ -9,6 +9,11 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Up/Down in a wrapped prompt:** in a long prompt that wraps onto several lines without line
   breaks, Up and Down now move the caret between the wrapped lines; the previous prompt is recalled
   only from the first line (Up) or the last line (Down), as with line breaks.
+- **User — New README:** the Marketplace and GitHub page is now a short landing page with install,
+  download and star buttons, a 60-second quick start and a feature table with custom line icons; the
+  `.vsix` install and architecture notes moved to the contributor docs.
+- **Internal — README icons:** `npm run readme:icons` renders the icons to PNG (the Marketplace
+  refuses SVG in a README) from glyphs kept in `scripts/readme-icons.mjs`.
 - **Internal — Release preparation:** `npm run release:prepare -- X.Y.Z` bumps the version, dates the
   Unreleased section and retires changelog sections beyond the newest six in the release commit
   itself, replacing the clean-up that had to follow the release workflow.

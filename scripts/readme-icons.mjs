@@ -10,7 +10,7 @@ import { chromium } from "@playwright/test";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "docs", "images", "icons");
-const SIZE = 96; // rendered at 3x of the 32px it is shown at
+const SIZE = 96; // rendered at ~3x of the 28px it is shown at
 
 // Glyphs on a 24×24 grid, drawn as white strokes.
 const glyphs = {
@@ -30,28 +30,17 @@ const glyphs = {
   stats: `<path d="M4 20h16"/><path d="M7 16v-5M12 16V6M17 16V9"/>`,
 };
 
-const tile = (glyph) => `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 48 48">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#8b5cf6"/>
-      <stop offset="1" stop-color="#4f46e5"/>
-    </linearGradient>
-    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
-      <stop offset=".5" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <rect width="48" height="48" rx="12" fill="url(#bg)"/>
-  <rect width="48" height="48" rx="12" fill="url(#shine)"/>
-  <g transform="translate(11 11) scale(1.0833)" fill="none" stroke="#fff" stroke-width="2"
-     stroke-linecap="round" stroke-linejoin="round">${glyph}</g>
-</svg>`;
+// A bare line glyph in the brand violet, which reads on light and dark pages alike
+// (a PNG cannot follow the page theme).
+const ACCENT = "#8b5cf6";
+const icon = (glyph) => `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 24 24"
+  fill="none" stroke="${ACCENT}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${glyph}</svg>`;
 
 mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: SIZE, height: SIZE } });
 for (const [name, glyph] of Object.entries(glyphs)) {
-  await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block}</style>${tile(glyph)}`);
+  await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block}</style>${icon(glyph)}`);
   writeFileSync(join(outDir, `${name}.png`), await page.locator("svg").screenshot({ omitBackground: true }));
 }
 await browser.close();
