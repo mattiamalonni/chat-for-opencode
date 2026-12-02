@@ -502,6 +502,7 @@
     "verify:vsix": "node scripts/check-vsix-natives.mjs",
     "smoke:host": "node scripts/smoke-host.mjs",
     "demo:record": "node esbuild.mjs --production && node scripts/record-demo.mjs",
+    "readme:icons": "node scripts/readme-icons.mjs",
     "watch": "node esbuild.mjs --watch",
     "lint": "oxlint",
     "format": "oxfmt",

@@ -83,6 +83,7 @@ loose (for example, the reply contains "pong").
 | `npm run verify:vsix`         | `<file.vsix> [target]`: fails if a VSIX lacks its target's native binaries or ships foreign ones     |
 | `npm run smoke:host`          | `<file.vsix> [--no-pty]`: starts the embedded OpenCode host and a pty from the package               |
 | `npm run demo:record`         | Rebuilds the webview and re-records the README hero `docs/images/demo.gif` (scripted, deterministic) |
+| `npm run readme:icons`        | Re-renders the README feature icons `docs/images/icons/*.png` (PNG: the Marketplace refuses SVG)     |
 
 Add a test next to the code you change. A bug fix without a regression test is not a fix. Tests for
 protocol changes must cover both valid messages and malformed ones — the runtime guards are a
