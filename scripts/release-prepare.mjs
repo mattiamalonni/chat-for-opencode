@@ -2,14 +2,14 @@
 //   npm run release:prepare -- X.Y.Z
 // - bumps package.json / package-lock.json (npm version, no git tag),
 // - turns `## Unreleased` into `## X.Y.Z — today` in CHANGELOG.md,
-// - retires the released sections beyond RELEASES_KEPT and updates the "Older releases" pointer.
+// - retires the sections older than the last released minor (X.Y.0) and updates the "Older releases" pointer.
 // Nothing is committed or pushed. A section is only retired when its tag exists, because its notes
 // must already be on GitHub Releases.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareChangelog, RELEASES_KEPT } from "./changelog.mjs";
+import { prepareChangelog } from "./changelog.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const version = process.argv[2]?.replace(/^v/, "");
@@ -34,7 +34,7 @@ const changelogPath = join(root, "CHANGELOG.md");
 const today = new Date().toLocaleDateString("sv-SE");
 let result;
 try {
-  result = prepareChangelog(readFileSync(changelogPath, "utf8"), version, today, RELEASES_KEPT);
+  result = prepareChangelog(readFileSync(changelogPath, "utf8"), version, today);
 } catch (err) {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);

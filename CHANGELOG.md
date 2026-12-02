@@ -15,8 +15,8 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **Internal — README icons:** `npm run readme:icons` renders the icons to PNG (the Marketplace
   refuses SVG in a README) from glyphs kept in `scripts/readme-icons.mjs`.
 - **Internal — Release preparation:** `npm run release:prepare -- X.Y.Z` bumps the version, dates the
-  Unreleased section and retires changelog sections beyond the newest six in the release commit
-  itself, replacing the clean-up that had to follow the release workflow.
+  Unreleased section and retires the changelog sections older than the last released minor (X.Y.0)
+  in the release commit itself, replacing the clean-up that had to follow the release workflow.
 
 ## 0.6.1 — 2026-12-01
 

@@ -35,9 +35,10 @@ git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-`release:prepare` turns `## Unreleased` into `## X.Y.Z — date` and keeps the newest
-**six** released sections, the new one included (`RELEASES_KEPT` in
-[`scripts/changelog.mjs`](../scripts/changelog.mjs)); older ones are removed and the "Older releases"
+`release:prepare` turns `## Unreleased` into `## X.Y.Z — date` and keeps every released section
+down to and including the **last minor released before it** (the newest earlier `X.Y.0`): releasing
+0.6.2 keeps 0.6.2, 0.6.1 and 0.6.0; releasing 0.7.0 keeps 0.7.0 and the whole 0.6 line (see
+[`scripts/changelog.mjs`](../scripts/changelog.mjs)). Older ones are removed and the "Older releases"
 pointer names the oldest version still in the file. The clean-up is part of the release commit, so
 nothing is left to do after the workflow. It stops without changing anything when `Unreleased` is
 missing or empty, when the version is not newer than `package.json`, or when a section it would

@@ -2,18 +2,18 @@
 // The release workflow publishes the notes of the `## X.Y.Z — date` section at tag time, so older
 // sections can be retired from the file before the next release: they live on in GitHub Releases.
 
-/** Released versions the file keeps, the one being released included. */
-export const RELEASES_KEPT = 6;
-
 const VERSION = /^\d+\.\d+\.\d+$/;
 const RELEASED = /^## (\d+\.\d+\.\d+) — /;
 
 /**
- * Turns `## Unreleased` into `## <version> — <date>` and retires the released sections beyond
- * `keep` (oldest first), pointing "Older releases" at the oldest version still in the file.
+ * Turns `## Unreleased` into `## <version> — <date>` and keeps the released sections down to and
+ * including the last minor released before it (the newest earlier `X.Y.0`): releasing 0.6.2 keeps
+ * 0.6.2, 0.6.1 and 0.6.0; releasing 0.7.0 keeps 0.7.0 and the whole 0.6 line. Older sections are
+ * retired and "Older releases" points at the oldest version still in the file. Without an earlier
+ * minor in the file, nothing is retired.
  * Throws when the file is not in the expected shape, so a release never starts from a broken file.
  */
-export function prepareChangelog(text, version, date, keep = RELEASES_KEPT) {
+export function prepareChangelog(text, version, date) {
   if (!VERSION.test(version)) throw new Error(`Not a release version: ${version}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`Not a date: ${date}`);
   const lines = text.split("\n");
@@ -34,6 +34,9 @@ export function prepareChangelog(text, version, date, keep = RELEASES_KEPT) {
     const match = RELEASED.exec(lines[i]);
     if (match) sections.push({ version: match[1], start: i });
   }
+  // sections[0] is the one being released; the boundary is the newest minor before it.
+  const lastMinor = sections.findIndex((s, i) => i > 0 && s.version.endsWith(".0"));
+  const keep = lastMinor < 0 ? sections.length : lastMinor + 1;
   const retired = sections.slice(keep);
   const kept = sections.slice(0, keep);
   const out = retired.length > 0 ? [...lines.slice(0, retired[0].start), ...lines.slice(older)] : lines;
