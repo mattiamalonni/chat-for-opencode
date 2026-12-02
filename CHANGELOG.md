@@ -6,10 +6,17 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Shell commands with `!`:** `!npm test` in the composer runs the command in the session's
+  folder, as in OpenCode's TUI, without starting a turn. The card shows the exit code when it ends,
+  in red when the command failed, with its output behind **Output**; the agent sees both on the next
+  prompt.
 - **User — Side questions survive a reload:** answered `/btw` cards stay under their conversation
   after a window reload, until you dismiss them.
 - **User — Steps stay as you left them:** steps you opened or folded by hand keep that state after a
   window reload.
+- **User — Finished shell commands stay readable:** a shell command run from another client (such as
+  the TUI) no longer vanishes from the chat when it ends; its card keeps the command, exit code and
+  output.
 - **User — Up/Down in a wrapped prompt:** in a long prompt that wraps onto several lines without line
   breaks, Up and Down now move the caret between the wrapped lines; the previous prompt is recalled
   only from the first line (Up) or the last line (Down), as with line breaks.

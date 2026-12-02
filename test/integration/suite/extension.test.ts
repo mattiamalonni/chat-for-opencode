@@ -872,6 +872,23 @@ describe("chat-for-opencode extension", () => {
     );
   });
 
+  it("!command runs a shell command in the session instead of sending a prompt", async () => {
+    await controller.receive({ type: "newSession" });
+    const mark = posted.length;
+    await controller.receive({ type: "send", text: "!echo hi", attachments: [], context: [] });
+    const ended = await waitFor(
+      () => posted.slice(mark).find((m) => m.type === "event" && m.event.type === "session.shell.ended"),
+      "the shell's end event",
+    );
+    assert.ok(ended.type === "event");
+    assert.equal((ended.event.data as { output?: { output?: string } }).output?.output, "ran: echo hi\n");
+    assert.ok(controller.debugState.sessionId, "a session was created for the command");
+    assert.ok(
+      !posted.slice(mark).some((m) => m.type === "sessionDelta" && m.delta.messages.some((x) => x.type === "user")),
+      "the command is not sent as a prompt",
+    );
+  });
+
   it("reloads the OpenCode configuration and clears the change banner", async () => {
     const mark = posted.length;
     await controller.receive({ type: "reloadConfig" });

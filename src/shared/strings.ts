@@ -5,7 +5,7 @@
  */
 export const STRINGS = {
   appName: "OpenCode",
-  inputPlaceholder: "Ask OpenCode… @ for files, / for skills",
+  inputPlaceholder: "Ask OpenCode… @ for files, / for skills, ! for shell",
   inputLabel: "Message to OpenCode",
   send: "Send",
   stop: "Stop",
@@ -142,6 +142,10 @@ export const STRINGS = {
   compacting: "Compacting conversation…",
   compactionFailed: "Compaction failed",
   userShell: "User shell",
+  shellExited: "Shell command exited with {0}",
+  shellTimedOut: "Shell command timed out",
+  shellKilled: "Shell command was stopped",
+  shellOutput: "Output",
   backgroundResult: "Background command finished",
   backgroundResultFailed: "Background command failed",
   syntheticNotice: "OpenCode notice",
@@ -173,7 +177,7 @@ export const STRINGS = {
   compactBusy: "Wait for the current response to finish before compacting",
   compactCommand: "Compact the conversation, then send the rest of the prompt",
   welcomeStarters: "Try one of these",
-  welcomeHint: "Enter to send · @ for files · / for skills",
+  welcomeHint: "Enter to send · @ for files · / for skills · ! for shell",
   starterExplain: "Explain the active file",
   starterBugs: "Find bugs in the selection",
   starterTests: "Write tests for the active file",
@@ -409,6 +413,7 @@ export const STRINGS = {
   "error.compactFailed": "Could not compact the conversation.",
   "error.revertFailed": "Could not roll back the conversation.",
   "error.forkFailed": "Could not fork the conversation.",
+  "error.shellFailed": "Could not run the shell command.",
   "error.attachmentTooLarge": "An attached file is larger than 20 MiB and was not included.",
   "error.attachmentUnreadable": "Could not read an attached file. It was not included in the message.",
 } as const;

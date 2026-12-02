@@ -244,6 +244,11 @@ export class OpenCodeClient {
     await this.call(() => this.api.session.inbox.cancel({ sessionID: id, inboxID: inboxId }));
   }
 
+  /** Run one shell command in the session's folder; its start and end arrive as session events. */
+  async shell(id: string, command: string): Promise<void> {
+    await this.call(() => this.api.session.shell({ sessionID: id, command }));
+  }
+
   async compact(id: string): Promise<void> {
     await this.call(() => this.api.session.compact({ sessionID: id }));
   }

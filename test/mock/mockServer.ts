@@ -671,6 +671,31 @@ export function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
           data: { text: `aside: ${prompt}`, tokens: { input: 3, output: 2, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0.01 },
         });
       }
+      if (rest === "shell" && req.method === "POST") {
+        // Runs nothing: echoes the command as its output, like `echo` would.
+        const command = typeof b.command === "string" ? b.command : "";
+        const shellId = id("sh");
+        const started = Date.now();
+        const shell = { id: shellId, command, cwd: "/", shell: "sh", file: "", metadata: {}, time: { started } };
+        emit({ type: "session.shell.started", data: { sessionID: s.info.id, shell: { ...shell, status: "running" } } });
+        const output = { output: `ran: ${command}\n`, cursor: 0, size: command.length + 6, truncated: false };
+        s.messages.push({
+          id: id("msg_sh"),
+          type: "shell",
+          shellID: shellId,
+          command,
+          status: "exited",
+          exit: 0,
+          output,
+          time: { created: started, completed: Date.now() },
+        });
+        persist();
+        emit({
+          type: "session.shell.ended",
+          data: { sessionID: s.info.id, shell: { ...shell, status: "exited", exit: 0, time: { started, completed: Date.now() } }, output },
+        });
+        return send(res, 204);
+      }
       if (rest === "compact" && req.method === "POST") {
         const compaction: Json = {
           id: id("msg_cmp"),

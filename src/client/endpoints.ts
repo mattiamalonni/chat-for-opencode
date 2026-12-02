@@ -29,6 +29,7 @@ export const ENDPOINTS = {
   inboxDelivery: { method: "PATCH", path: "api/session/{sessionID}/inbox/{inboxID}" },
   inboxCancel: { method: "DELETE", path: "api/session/{sessionID}/inbox/{inboxID}" },
   compact: { method: "POST", path: "api/session/{sessionID}/compact" },
+  shell: { method: "POST", path: "api/session/{sessionID}/shell" },
   revertStage: { method: "POST", path: "api/session/{sessionID}/revert/stage" },
   revertCommit: { method: "POST", path: "api/session/{sessionID}/revert/commit" },
   revertDelete: { method: "DELETE", path: "api/session/{sessionID}/revert" },

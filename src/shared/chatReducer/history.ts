@@ -192,11 +192,19 @@ function fromHistory(m: SessionMessage): UiMessage | undefined {
       return syntheticNoticeMessage(m.id, m.time.created, syntheticNotice(m.text, m.description));
     }
     case "shell": {
-      const status = (m as { status?: string }).status;
-      const running = status === "running" || status === undefined;
-      const id = (m as { shellID?: string }).shellID;
-      const note = notice(m.id, m.time.created, "info", running ? "userShell" : "shell", m.command ?? "");
-      if (running && id) note.shellId = id;
+      const shell = m as { status?: string; shellID?: string; exit?: unknown; output?: { output?: unknown } };
+      const running = shell.status === "running" || shell.status === undefined;
+      if (!running) {
+        return shellNotice(m.id, m.time.created, {
+          id: shell.shellID,
+          command: m.command ?? "",
+          status: shell.status,
+          exit: shell.exit,
+          output: shell.output?.output,
+        });
+      }
+      const note = notice(m.id, m.time.created, "info", "userShell", m.command ?? "");
+      if (shell.shellID) note.shellId = shell.shellID;
       return note;
     }
     default:
@@ -221,6 +229,37 @@ export function backgroundNotice(id: string, created: number, result: Background
     command: result.command,
     backgroundState: result.state,
     detail: result.output && result.output !== result.summary ? result.output : undefined,
+  };
+}
+
+/** What a finished user shell (`!command`) left: its command, how it ended and its output. */
+export interface FinishedShell {
+  id?: string;
+  command: string;
+  status?: string;
+  exit?: unknown;
+  output?: unknown;
+}
+
+/**
+ * Card for a finished user shell. Its id derives from the shell id, so the live `session.shell.ended`
+ * card and the history message it later becomes are one card, not two.
+ */
+export function shellNotice(fallbackId: string, created: number, shell: FinishedShell): UiNotice {
+  const exit = typeof shell.exit === "number" && Number.isFinite(shell.exit) ? shell.exit : undefined;
+  const failed = (exit !== undefined && exit !== 0) || shell.status === "timeout" || shell.status === "killed";
+  const output = typeof shell.output === "string" ? shell.output.replace(/\s+$/, "") : "";
+  return {
+    kind: "notice",
+    id: shell.id ? `shell:${shell.id}` : fallbackId,
+    created,
+    level: failed ? "error" : "info",
+    code: "shell",
+    text: exit !== undefined ? String(exit) : (shell.status ?? ""),
+    command: shell.command,
+    shellId: shell.id,
+    backgroundState: shell.status,
+    detail: output || undefined,
   };
 }
 

@@ -232,6 +232,55 @@ export class ChatPromptActions {
   }
 
   /**
+   * Create a session in the connected folder with the user's permission defaults and open it.
+   * Returns false when no folder is connected or another load replaced it meanwhile.
+   */
+  private async createSession(client: OpenCodeClient): Promise<boolean> {
+    const folder = this.d.state.folder;
+    if (!folder) return false;
+    const permissions = vscode.workspace
+      .getConfiguration("opencode", folder.uri)
+      .get<PermissionRule[]>("sessionPermissions", DEFAULT_SESSION_PERMISSIONS);
+    const loadGeneration = this.d.lifecycle.generations.load.bump();
+    const info = await client.createSession({
+      directory: folder.uri.fsPath,
+      agent: this.d.catalog.selectedAgent,
+      model: this.d.catalog.selectedModel,
+      permissions,
+    });
+    // Register before the server emits events for it: the shared stream has no directory.
+    this.d.learnSession(info);
+    await this.d.sessionService.loadSession(info, () => !this.d.lifecycle.generations.load.is(loadGeneration), undefined, true);
+    return this.d.lifecycle.generations.load.is(loadGeneration);
+  }
+
+  /**
+   * `!command`: run one shell command in the session's folder, as OpenCode's TUI does. The command
+   * and its output join the conversation (and the model's context) without starting a turn.
+   */
+  async runShell(command: string, original: string, attachments: Attachment[]): Promise<boolean> {
+    const s = translatedStrings();
+    if (!this.d.getClient()) await this.d.connect();
+    const client = this.d.getClient();
+    const giveBack = (detail?: string) => {
+      this.d.prefillDraft(original, attachments);
+      this.d.post({ type: "notice", error: { kind: "requestFailed", message: s["error.shellFailed"], detail, actions: [] } });
+      return false;
+    };
+    if (!client || !this.d.state.folder) return giveBack(s["error.connectionLost"]);
+    try {
+      if (!this.d.state.sessionId && !(await this.createSession(client))) return giveBack();
+      const sid = this.d.state.sessionId;
+      if (!sid) return giveBack();
+      await client.shell(sid, command);
+      this.d.output.info("[chat] shell command started");
+      return true;
+    } catch (err) {
+      return giveBack(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
    * Returns false when the prompt never reached the server (no notice is posted for stale loads).
    * `targetSessionId` addresses a subagent from its conversation modal: that prompt must not start a
    * turn, load a session or restore a draft in the main chat.
@@ -279,6 +328,10 @@ export class ChatPromptActions {
       }
       return await this.askAside(this.d.state.sessionId, question);
     }
+    // Local `!command`: a shell command run in the session, not a prompt. Attachments make no sense
+    // for it, so they stay in the composer with the text when it is refused.
+    const shellCommand = child ? undefined : /^!\s*(\S[\s\S]*)$/.exec(text);
+    if (shellCommand) return await this.runShell(shellCommand[1].trim(), text, attachments);
     // A queued message starts no turn yet: leave the current turn's reconcile generation alone.
     const turn = {
       generation: delivery === "queue" || child ? undefined : this.d.execution.start(this.d.state.sessionId),
@@ -318,22 +371,8 @@ export class ChatPromptActions {
       files.push(resolved.attachment);
     }
     try {
-      const folder = this.d.state.folder;
-      if (!child && !this.d.state.sessionId && folder) {
-        const permissions = vscode.workspace
-          .getConfiguration("opencode", folder.uri)
-          .get<PermissionRule[]>("sessionPermissions", DEFAULT_SESSION_PERMISSIONS);
-        const loadGeneration = this.d.lifecycle.generations.load.bump();
-        const info = await client.createSession({
-          directory: folder.uri.fsPath,
-          agent: this.d.catalog.selectedAgent,
-          model: this.d.catalog.selectedModel,
-          permissions,
-        });
-        // Register before the server emits events for it: the shared stream has no directory.
-        this.d.learnSession(info);
-        await this.d.sessionService.loadSession(info, () => !this.d.lifecycle.generations.load.is(loadGeneration), undefined, true);
-        if (!this.d.lifecycle.generations.load.is(loadGeneration)) {
+      if (!child && !this.d.state.sessionId && this.d.state.folder) {
+        if (!(await this.createSession(client))) {
           this.d.execution.fail(this.d.state.sessionId, turn.generation);
           return false;
         }

@@ -118,6 +118,13 @@ export function MessageView({
   );
 }
 
+/** "Shell exited with 0", "Shell timed out"…: how a finished `!command` ended. */
+function shellEnding(notice: UiNotice, t: ReturnType<typeof useT>): string {
+  if (notice.backgroundState === "timeout") return t("shellTimedOut");
+  if (notice.backgroundState === "killed") return t("shellKilled");
+  return /^-?\d+$/.test(notice.text) ? t("shellExited", notice.text) : t("userShell");
+}
+
 function NoticeView({ notice, filteredOut = false }: { notice: UiNotice; filteredOut?: boolean }) {
   const t = useT();
   let text = notice.text;
@@ -129,6 +136,7 @@ function NoticeView({ notice, filteredOut = false }: { notice: UiNotice; filtere
   else if (notice.code === "compacting") text = t("compacting");
   else if (notice.code === "compactionFailed") text = `${t("compactionFailed")}${notice.text ? `: ${notice.text}` : "."}`;
   else if (notice.code === "userShell") text = `${t("userShell")}: ${notice.text}`;
+  else if (notice.code === "shell") text = shellEnding(notice, t);
   else if (notice.code === "backgroundResult") text = t(notice.level === "error" ? "backgroundResultFailed" : "backgroundResult");
   else if (notice.code === "syntheticNotice") text = t(notice.autoResume ? "syntheticAutoResume" : "syntheticNotice");
   const Icon = notice.level === "error" ? IconError : notice.level === "warning" ? IconWarning : IconInfo;
@@ -144,6 +152,17 @@ function NoticeView({ notice, filteredOut = false }: { notice: UiNotice; filtere
           {notice.detail && (
             <details>
               <summary>{t("details")}</summary>
+              <pre>{notice.detail}</pre>
+            </details>
+          )}
+        </span>
+      )}
+      {notice.code === "shell" && (
+        <span class="notice-detail">
+          {notice.command && <code title={notice.command}>{notice.command}</code>}
+          {notice.detail && (
+            <details>
+              <summary>{t("shellOutput")}</summary>
               <pre>{notice.detail}</pre>
             </details>
           )}

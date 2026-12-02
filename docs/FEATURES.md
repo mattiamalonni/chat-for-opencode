@@ -16,6 +16,11 @@ settings, see [REFERENCE.md](REFERENCE.md).
   the question or the answer to it, so the agent's work is not disturbed. The answer appears in a
   dashed card under the conversation, with its cost (counted in the session's totals by OpenCode),
   until you dismiss it; it belongs to its session and survives a window reload.
+- **Shell commands**: `!command` runs one command in the session's folder, as in OpenCode's TUI,
+  without starting a turn. A card follows it while it runs and then shows its exit code (red when it
+  failed, timed out or was stopped) with the output behind an **Output** expander. The command and
+  its output join the session, so the agent sees them in its context on the next prompt. Without an
+  open session, one is created first.
 - **Plan hand-off**: when a turn answered by the _Plan_ agent ends cleanly, a card under it offers
   **Implement this plan**, which switches the session to _Build_ and asks it to carry the plan out.
 - **Collapsible reasoning** ("Thoughts") and **tool cards** that work with any tool name (input,

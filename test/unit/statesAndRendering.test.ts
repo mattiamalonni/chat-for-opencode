@@ -57,6 +57,51 @@ describe("user shells and queue delivery", () => {
     expect(ended.messages.some((m) => m.kind === "notice" && m.code === "userShell")).toBe(false);
   });
 
+  it("keeps a finished user shell as one card with its exit code and output, live and from history", () => {
+    const started = chatReducer(open(), {
+      type: "event",
+      event: event("session.shell.started", { shell: { id: "sh_1", status: "running", command: "npm test" } }),
+    });
+    const ended = chatReducer(started, {
+      type: "event",
+      event: event("session.shell.ended", {
+        shell: { id: "sh_1", status: "exited", exit: 2, command: "npm test" },
+        output: { output: "1 failing\n\n", cursor: 0, size: 10, truncated: false },
+      }),
+    });
+    const notices = ended.messages.filter((m) => m.kind === "notice");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({
+      id: "shell:sh_1",
+      code: "shell",
+      level: "error",
+      text: "2",
+      command: "npm test",
+      detail: "1 failing",
+    });
+
+    // The history message for the same shell merges into that card instead of adding a second one.
+    const history = {
+      id: "msg_shell",
+      type: "shell",
+      shellID: "sh_1",
+      command: "npm test",
+      status: "exited",
+      exit: 2,
+      output: { output: "1 failing\n", cursor: 0, size: 10, truncated: false },
+      time: { created: 1 },
+    } as unknown as SessionMessage;
+    const reloaded = open([history]);
+    expect(reloaded.messages.find((m) => m.kind === "notice")).toMatchObject({ id: "shell:sh_1", code: "shell", level: "error" });
+
+    const ok = chatReducer(started, {
+      type: "event",
+      event: event("session.shell.ended", { shell: { id: "sh_1", status: "exited", exit: 0 } }),
+    });
+    expect(ok.messages.find((m) => m.kind === "notice")).toMatchObject({ level: "info", command: "npm test", text: "0" });
+    expect(ok.messages.find((m) => m.kind === "notice")?.detail).toBeUndefined();
+  });
+
   it("drops a queued prompt when its delivery changes to steer", () => {
     const queued = chatReducer(open(), {
       type: "event",

@@ -14,6 +14,12 @@ export function conversationMarkdown(messages: ReturnType<typeof chatReducer>["m
       if (m.files.length > 0) lines.push("");
       continue;
     }
+    if (m.kind === "notice" && m.code === "shell") {
+      lines.push("```sh", `$ ${m.command ?? ""}`);
+      if (m.detail) lines.push(m.detail);
+      lines.push("```", "");
+      continue;
+    }
     if (m.kind === "notice") {
       lines.push(`> **${m.level}:** ${m.text.replace(/\s*\n\s*/g, " ")}`, "");
       continue;

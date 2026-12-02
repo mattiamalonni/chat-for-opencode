@@ -4859,3 +4859,28 @@ test("steps the user opened stay open in a rebuilt view", async ({ page }) => {
   );
   await expect(header).toHaveAttribute("aria-expanded", "false");
 });
+
+test("a finished !command keeps its card with the exit code and its output", async ({ page }) => {
+  await boot(page);
+  const sid = "ses_shell_card";
+  const base = { sessionID: sid };
+  await openSession(page, sid, [
+    { type: "session.shell.started", created: 1000, data: { ...base, shell: { id: "sh_1", status: "running", command: "npm test" } } },
+  ]);
+  await expect(page.locator(".notice")).toContainText(`${STRINGS.userShell}: npm test`);
+  await host(page, {
+    type: "event",
+    event: {
+      type: "session.shell.ended",
+      created: 1500,
+      data: { ...base, shell: { id: "sh_1", status: "exited", exit: 1, command: "npm test" }, output: { output: "1 failing\n" } },
+    },
+  });
+  const card = page.locator(".notice.error");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(STRINGS.shellExited.replace("{0}", "1"));
+  await expect(card.locator("code")).toHaveText("npm test");
+  await card.getByText(STRINGS.shellOutput).click();
+  await expect(card.locator("pre")).toHaveText("1 failing");
+  await expect(page.locator(".notice")).toHaveCount(1);
+});

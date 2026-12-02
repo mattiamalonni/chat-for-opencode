@@ -7,7 +7,7 @@ import { asForm, asModelRef, asPermission, contextTokensOf, eventSessionId, str,
 import { addTokens, closeOpenTurns, endTurn, openTurn, withLiveFileChanges, withOpenTurn } from "./turns";
 import { applyPendingSubagentLinks } from "./subagentLinks";
 import { withTouchedFiles } from "./selectors";
-import { backgroundNotice, notice, syntheticNoticeMessage } from "./history";
+import { backgroundNotice, notice, shellNotice, syntheticNoticeMessage } from "./history";
 
 function updateAssistant(
   state: ChatState,
@@ -475,11 +475,26 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       return { ...state, messages: insertSorted(state.messages, note) };
     }
     case "session.shell.ended": {
-      const id = (d.shell as { id?: unknown } | undefined)?.id;
-      if (typeof id !== "string") return state;
+      const shell = (d.shell as { id?: unknown; command?: unknown; status?: unknown; exit?: unknown } | undefined) ?? {};
+      if (typeof shell.id !== "string") return state;
+      const id = shell.id;
+      const running = state.messages.find((m) => m.kind === "notice" && m.code === "userShell" && m.shellId === id);
+      const rest = state.messages.filter((m) => m !== running);
+      const command = typeof shell.command === "string" ? shell.command : running?.kind === "notice" ? running.text : "";
+      // Keep the card where the command started, now with how it ended and its output.
+      const finished = shellNotice(event.id ?? `shell-${created}`, running?.created ?? created, {
+        id,
+        command,
+        status: typeof shell.status === "string" ? shell.status : undefined,
+        exit: shell.exit,
+        output: (d.output as { output?: unknown } | undefined)?.output,
+      });
       return {
         ...state,
-        messages: state.messages.filter((m) => !(m.kind === "notice" && m.code === "userShell" && m.shellId === id)),
+        messages: insertSorted(
+          rest.filter((m) => m.id !== finished.id),
+          finished,
+        ),
       };
     }
     case "session.inbox.delivery.changed": {

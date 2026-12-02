@@ -181,6 +181,9 @@ test or a manual probe actually ran.
   is for questions about the conversation, not for work that needs files or commands. Answers live
   in the webview's saved state, not on the server: another window or a new install does not see them,
   and only the five most recent are kept.
+- **`!command` output** is the merged stdout/stderr that OpenCode returns when the command ends; it
+  is not streamed while the command runs. There is no interactive input, so a command that waits for
+  a prompt hangs until OpenCode's shell timeout.
 - **MCP connect/disconnect** uses experimental endpoints and lasts until OpenCode restarts. Servers are
   added or removed in your OpenCode config; a server that needs sign-in is authorised outside the
   extension.
