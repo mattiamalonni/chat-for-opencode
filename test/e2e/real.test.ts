@@ -41,7 +41,11 @@ describe("embedded OpenCode SDK", () => {
       onEvent: (e) => events.push(e),
     });
     stream.start();
-    const models = await client.models();
+    // The embedded host loads the model catalog shortly after start: the first list is empty.
+    let models = await client.models();
+    for (const until = Date.now() + 15_000; models.length === 0 && Date.now() < until; models = await client.models()) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const wanted = process.env.OC_E2E_MODEL;
     const pick = wanted
       ? models.find((m) => `${m.providerID}/${m.id}` === wanted)

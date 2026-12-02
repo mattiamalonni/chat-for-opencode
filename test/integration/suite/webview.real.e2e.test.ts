@@ -1,16 +1,24 @@
 import { chromium, type Browser, type Frame } from "@playwright/test";
 import * as vscode from "vscode";
+import type { ChatController } from "../../../src/chat/controller";
+import { useRealModel } from "./realModel";
 
 /**
  * The last manual gap: real clicks in the real webview AND a real model provider.
- * Run with `npm run test:integration:real:e2e` (uses your configured default model).
+ * Run with `npm run test:integration:real:e2e` (uses `OC_E2E_MODEL` or the default model).
  */
 describe("real webview + embedded SDK", () => {
   const inputSelector = 'body[data-oc-e2e="1"] textarea[aria-label="Message to OpenCode"]';
   let browser: Browser | undefined;
 
   before(async () => {
+    const ext = vscode.extensions.getExtension("mattiamalonni.chat-for-opencode")!;
+    const controller = ((await ext.activate()) as { controller: ChatController }).controller;
     await vscode.commands.executeCommand("opencode.chatView.focus");
+    for (const until = Date.now() + 60_000; controller.debugState.status !== "connected" && Date.now() < until;) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await useRealModel(controller);
     const port = process.env.OC_IT_CDP_PORT ?? "9222";
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   });

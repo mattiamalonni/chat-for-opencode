@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import type { ChatController } from "../../../src/chat/controller";
 import type { HostMessage } from "../../../src/shared/protocol";
 import { normalizeFsPath } from "./paths";
+import { useRealModel } from "./realModel";
 
 const workspace = process.env.OC_IT_WORKSPACE!;
 let controller: ChatController;
@@ -30,6 +31,7 @@ describe("embedded SDK inside VS Code", () => {
     controller.onDidPost((m) => posted.push(m));
     await vscode.commands.executeCommand("opencode.chatView.focus");
     await waitFor(() => controller.debugState.status === "connected", "connected", 60_000);
+    await useRealModel(controller);
   });
 
   it("streams a reply", async () => {
@@ -76,12 +78,12 @@ describe("embedded SDK inside VS Code", () => {
   it("resumes the session after the server restarts", async () => {
     const id = controller.debugState.sessionId;
     assert.equal(controller.debugState.storedSession, id);
-    const oldUrl = controller.debugState.baseUrl;
     const mark = posted.length;
     // The toolbar Restart command asks for confirmation (a native modal); call the underlying
     // controller action directly, which is exactly what the confirmed command does.
     await controller.resetServers();
-    await waitFor(() => controller.debugState.status === "connected" && controller.debugState.baseUrl !== oldUrl, "reconnected", 60_000);
+    // The embedded host is always "in-process": wait for a fresh "connected" posted after the reset.
+    await waitFor(() => posted.slice(mark).some((m) => m.type === "connection" && m.status === "connected"), "reconnected", 60_000);
     const s = await waitFor(
       () =>
         posted

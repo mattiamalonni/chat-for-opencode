@@ -67,7 +67,10 @@ This is the single list of test commands. Other docs link here instead of repeat
 These need a provider configured; see [MANUAL_TEST.md](docs/MANUAL_TEST.md) for what they leave to a
 human.
 The e2e test uses a free OpenCode model (`hy4-flash-free`); answers vary, so its assertions are
-loose (for example, the reply contains "pong").
+loose (for example, the reply contains "pong"). Set `OC_E2E_MODEL="provider/model"` to choose the
+model for `test:e2e` and the `test:integration:real*` suites; without it the VS Code suites use the
+server's default, which with `OPENCODE_API_KEY` set can be an OpenCode Go model that needs a Go
+subscription.
 
 ### Generated artefacts and documentation
 
