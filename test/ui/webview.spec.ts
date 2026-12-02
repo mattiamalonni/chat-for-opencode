@@ -511,6 +511,41 @@ test("Up/Down recall prompts only from the first/last line of a multi-line draft
   await expect(input).toHaveValue("line one\nline two\nline three");
 });
 
+test("Up/Down move the caret between soft-wrapped lines before recalling prompts", async ({ page }) => {
+  await boot(page);
+  const mark = (await posted(page)).length;
+  await openSession(page, S1, [
+    {
+      type: "session.inbox.enqueued",
+      data: { sessionID: S1, inboxID: "msg_old", item: { type: "user", payload: { text: "old prompt" } } },
+    },
+  ]);
+  await expect.poll(async () => (await posted(page)).slice(mark).some((m) => m.type === "saveDraft" && m.text === "")).toBe(true);
+  const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
+  // One paragraph, no line breaks, long enough to wrap onto several visual lines.
+  const paragraph = Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ");
+  await input.fill(paragraph);
+  const caret = () => input.evaluate((el: HTMLTextAreaElement) => el.selectionStart);
+  const lineHeight = await input.evaluate((el: HTMLTextAreaElement) => parseFloat(getComputedStyle(el).lineHeight));
+  expect(await input.evaluate((el: HTMLTextAreaElement) => el.scrollHeight)).toBeGreaterThan(lineHeight * 2.5);
+
+  // Caret at the end (last visual line): Up moves to the line above instead of recalling history.
+  expect(await caret()).toBe(paragraph.length);
+  await input.press("ArrowUp");
+  await expect(input).toHaveValue(paragraph);
+  expect(await caret()).toBeLessThan(paragraph.length);
+  // Caret in the middle of a wrapped line: Down moves down, it does not jump through history.
+  await input.press("ArrowDown");
+  await expect(input).toHaveValue(paragraph);
+
+  // From the first visual line Up recalls the previous prompt, and Down restores the draft.
+  await input.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 2));
+  await input.press("ArrowUp");
+  await expect(input).toHaveValue("old prompt");
+  await input.press("ArrowDown");
+  await expect(input).toHaveValue(paragraph);
+});
+
 test("modified Up/Down keys move the caret instead of recalling prompts", async ({ page }) => {
   await boot(page);
   const mark = (await posted(page)).length;

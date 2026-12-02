@@ -4,6 +4,7 @@ import type { AgentInfo, CommandSuggestion, ModelInfo, ModelRef, SkillSuggestion
 import { composerAction } from "../../shared/keys";
 import type { Attachment, ContextItem, PromptDefinition } from "../../shared/protocol";
 import { isolateKeys } from "../env";
+import { caretEdgeLines } from "./caretLine";
 import { formatTokens } from "../../shared/format";
 
 import { collectPastedFiles, hasFiles, readFileAsBase64, type DragData } from "../dropFiles";
@@ -337,14 +338,20 @@ export function Composer(props: ComposerProps) {
     // and finally restores whatever the user was typing. Mention suggestions keep their own keys.
     // Only bare Up/Down recall prompts: Cmd/Ctrl/Alt+Up are standard caret-movement shortcuts.
     // In a multi-line prompt Up/Down first move the caret between lines: history only kicks in
-    // from the first line (Up) or the last line (Down), with no text selected.
-    const el = e.currentTarget as HTMLTextAreaElement;
-    const caret = el.selectionStart;
-    const collapsed = caret === el.selectionEnd;
-    const onFirstLine = collapsed && !el.value.slice(0, caret).includes("\n");
-    const onLastLine = collapsed && !el.value.slice(caret).includes("\n");
-    if (!mention && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !composing.current && !e.isComposing) {
-      if (e.key === "ArrowUp" && onFirstLine && props.promptHistory.length > 0) {
+    // from the first line (Up) or the last line (Down), with no text selected. Lines are visual
+    // lines, so a long paragraph that soft-wraps behaves like one with hard line breaks.
+    const historyKey =
+      (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+      !mention &&
+      !e.shiftKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !composing.current &&
+      !e.isComposing;
+    if (historyKey) {
+      const edge = caretEdgeLines(e.currentTarget as HTMLTextAreaElement);
+      if (e.key === "ArrowUp" && edge.first && props.promptHistory.length > 0) {
         e.preventDefault();
         if (historyIndex === null) {
           historyDraft.current = text;
@@ -355,7 +362,7 @@ export function Composer(props: ComposerProps) {
         }
         return;
       }
-      if (e.key === "ArrowDown" && onLastLine && historyIndex !== null) {
+      if (e.key === "ArrowDown" && edge.last && historyIndex !== null) {
         e.preventDefault();
         const next = historyIndex + 1;
         if (next < props.promptHistory.length) recall(next, props.promptHistory[next]);

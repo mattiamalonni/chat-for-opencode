@@ -6,6 +6,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Up/Down in a wrapped prompt:** in a long prompt that wraps onto several lines without line
+  breaks, Up and Down now move the caret between the wrapped lines; the previous prompt is recalled
+  only from the first line (Up) or the last line (Down), as with line breaks.
 - **Internal — Release preparation:** `npm run release:prepare -- X.Y.Z` bumps the version, dates the
   Unreleased section and retires changelog sections beyond the newest six in the release commit
   itself, replacing the clean-up that had to follow the release workflow.
