@@ -48,8 +48,17 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     output,
   });
 
+  // Context keys for `when` clauses in package.json: the command palette only offers Stop and
+  // Compact when they can act.
+  const setContextKey = (key: string, value: boolean) => void vscode.commands.executeCommand("setContext", key, value);
+  setContextKey("opencode.connected", false);
+
   context.subscriptions.push(
     statusBar.item,
+    chat.onDidChangeExecution((state) => setContextKey("opencode.busy", state.status === "running" || state.status === "needsInput")),
+    chat.onDidPost((msg) => {
+      if (msg.type === "connection") setContextKey("opencode.connected", msg.status === "connected");
+    }),
     chat.onDidPost((msg) => {
       // The account hover uses the same server API as the Connect panel. Refresh it once the chat
       // has a live client, without creating a host just to populate a status bar.
@@ -75,7 +84,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       },
     }),
     connect,
-    // 1.99 exposes only the "granted" event: untrusting a workspace requires a window reload, so
+    // VS Code exposes only the "granted" event: untrusting a workspace requires a window reload, so
     // there is nothing to react to there. Reconnect/prompt paths re-check `isTrusted` themselves.
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       // Drop the "trust this workspace" hint at once; the accounts follow on the next connection.

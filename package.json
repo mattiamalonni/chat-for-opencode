@@ -300,19 +300,16 @@
       ],
       "commandPalette": [
         {
-          "command": "opencode.searchSessions"
+          "command": "opencode.stopTurn",
+          "when": "opencode.busy"
         },
         {
-          "command": "opencode.install"
+          "command": "opencode.compact",
+          "when": "opencode.connected && !opencode.busy"
         },
         {
-          "command": "opencode.connect"
-        },
-        {
-          "command": "opencode.openChatInEditor"
-        },
-        {
-          "command": "opencode.openTools"
+          "command": "opencode.setServerPassword",
+          "when": "config.opencode.endpoint"
         }
       ],
       "editor/title": [
