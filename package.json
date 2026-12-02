@@ -59,6 +59,7 @@
     "mcp"
   ],
   "main": "./dist/extension.mjs",
+  "l10n": "./l10n",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
@@ -521,6 +522,7 @@
     "verify:vscodeignore": "node scripts/gen-vscodeignore.mjs --check",
     "verify:docs": "node scripts/gen-docs.mjs --check",
     "verify:links": "node scripts/check-doc-links.mjs",
+    "verify:l10n": "node scripts/check-l10n.mjs",
     "verify:vsix": "node scripts/check-vsix-natives.mjs",
     "smoke:host": "node scripts/smoke-host.mjs",
     "demo:record": "node esbuild.mjs --production && node scripts/record-demo.mjs",
@@ -534,7 +536,7 @@
     "verify:types": "npm run gen:types && git diff --exit-code -- src/shared/openapi.generated.ts",
     "pretest": "npm run lint && npm run format:check && npm run typecheck",
     "test": "npm run test:unit && npm run test:ui && npm run test:integration",
-    "verify": "npm run audit && npm run verify:types && npm run verify:docs && npm run verify:vscodeignore && npm run verify:links && npm run lint && npm run format:check && npm run typecheck && npm run test:coverage && npm run test:coverage:ui && npm run test:ui:prod && npm run test:integration && npm run test:integration:embedded",
+    "verify": "npm run audit && npm run verify:types && npm run verify:docs && npm run verify:vscodeignore && npm run verify:links && npm run verify:l10n && npm run lint && npm run format:check && npm run typecheck && npm run test:coverage && npm run test:coverage:ui && npm run test:ui:prod && npm run test:integration && npm run test:integration:embedded",
     "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:coverage:ui": "npm run compile && npm run test:coverage:ui:ci",

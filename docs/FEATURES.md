@@ -212,7 +212,9 @@ project are therefore not shown here.
   explains what changed; reopen it from the **…** menu of the OpenCode view or with _OpenCode: What's
   New_. Turn `opencode.showWhatsNew` off to stop it opening after updates. A fresh install does not
   open it (the walkthrough covers that).
-- Keyboard friendly and screen-reader labelled; works with IMEs; English UI.
+- Keyboard friendly and screen-reader labelled; works with IMEs. The UI follows VS Code's display
+  language: English and Italian today (chat, Connect panel, notifications, commands, settings and
+  walkthrough), English for any other locale.
 
 ## Skills
 

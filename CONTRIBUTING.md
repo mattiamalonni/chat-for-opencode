@@ -80,10 +80,25 @@ loose (for example, the reply contains "pong").
 | `npm run gen:vscodeignore`    | Regenerates the VSIX native-module allow-list from `scripts/external-modules.mjs`                    |
 | `npm run verify:vscodeignore` | Fails if that allow-list is stale                                                                    |
 | `npm run verify:links`        | Fails on broken links, unknown npm scripts and `opencode.*` settings/commands in prose               |
+| `npm run verify:l10n`         | Fails if a `l10n/bundle.l10n.*.json` or `package.nls.*.json` misses, keeps or garbles a string       |
 | `npm run verify:vsix`         | `<file.vsix> [target]`: fails if a VSIX lacks its target's native binaries or ships foreign ones     |
 | `npm run smoke:host`          | `<file.vsix> [--no-pty]`: starts the embedded OpenCode host and a pty from the package               |
 | `npm run demo:record`         | Rebuilds the webview and re-records the README hero `docs/images/demo.gif` (scripted, deterministic) |
 | `npm run readme:icons`        | Re-renders the README feature icons `docs/images/icons/*.png` (PNG: the Marketplace refuses SVG)     |
+
+### Translations
+
+The UI follows VS Code's display language. Every string goes through `vscode.l10n.t`, keyed by its
+English text: the `STRINGS` table in `src/shared/strings.ts` (webview, Connect panel, host notices),
+literal `t("…")` calls on the host, and the curated prompts in `src/chat/promptLibrary.ts`. Manifest
+strings (commands, settings, walkthrough) live in `package.nls.json`.
+
+- **Changing or adding an English string** changes its key: update every `l10n/bundle.l10n.*.json`
+  as well, or `npm run verify:l10n` fails.
+- **Adding a language**: `node scripts/check-l10n.mjs --report > l10n/bundle.l10n.<lang>.json`,
+  translate the values (keep `{0}` and `$file`-style placeholders), copy `package.nls.json` to
+  `package.nls.<lang>.json` and translate it, then run `npm run verify:l10n`. Check it in VS Code
+  with _Configure Display Language_ or `--locale <lang>`.
 
 Add a test next to the code you change. A bug fix without a regression test is not a fix. Tests for
 protocol changes must cover both valid messages and malformed ones — the runtime guards are a

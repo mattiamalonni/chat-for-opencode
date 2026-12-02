@@ -38,7 +38,7 @@ jobs:
       - run: npm run format:check
       - name: Generated docs and local links are up to date
         if: runner.os == 'Linux'
-        run: npm run verify:docs && npm run verify:vscodeignore && npm run verify:links
+        run: npm run verify:docs && npm run verify:vscodeignore && npm run verify:links && npm run verify:l10n
       - name: Generated OpenAPI types are up to date
         run: |
           npm run gen:types

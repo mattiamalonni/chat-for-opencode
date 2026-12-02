@@ -13,6 +13,8 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — `/new`, `/rename` and `/undo`:** open a new session (and send the rest of the prompt
   there), rename the open one, or roll back its last turn with the usual confirmation, without
   leaving the keyboard.
+- **User — Italian translation:** the chat, the Accounts & providers panel, notifications, commands,
+  settings and the walkthrough are in Italian when VS Code is; other languages stay in English.
 - **User — Side questions survive a reload:** answered `/btw` cards stay under their conversation
   after a window reload, until you dismiss them.
 - **User — Steps stay as you left them:** steps you opened or folded by hand keep that state after a
@@ -28,6 +30,8 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   `.vsix` install and architecture notes moved to the contributor docs.
 - **Internal — README icons:** `npm run readme:icons` renders the icons to PNG (the Marketplace
   refuses SVG in a README) from glyphs kept in `scripts/readme-icons.mjs`.
+- **Internal — Translations check:** `npm run verify:l10n` (also in CI) fails when a translation
+  bundle misses, keeps or garbles a string; `--report` prints the strings for a new language.
 - **Internal — Release preparation:** `npm run release:prepare -- X.Y.Z` bumps the version, dates the
   Unreleased section and retires the changelog sections older than the last released minor (X.Y.0)
   in the release commit itself, replacing the clean-up that had to follow the release workflow.
