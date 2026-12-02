@@ -95,7 +95,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # Alpine targets are packaged on a glibc runner. The lockfile records each native package's
+      # libc, so ask npm for the musl variants explicitly.
+      - run: npm ci ${{ startsWith(matrix.target, 'alpine') && '--libc=musl' || '' }}
       - name: Runner matches the target
         run: |
           host=$(node -p "process.platform + '-' + process.arch")

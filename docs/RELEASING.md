@@ -72,8 +72,9 @@ per target on a native runner and the Marketplace serves each user the matching 
 | `win32-x64`    | `windows-latest`   |
 | `win32-arm64`  | `windows-11-arm`   |
 
-Alpine packages reuse the Linux build of the same architecture: npm installs both the glibc and the
-musl variants of each native module there, and the SDK bundle detects its libc at runtime.
+Alpine packages reuse the Linux build of the same architecture, packaged on the same glibc runner.
+The lockfile records each native package's libc, so a plain `npm ci` there skips the musl variants:
+the Alpine jobs run `npm ci --libc=musl` to get them, and the SDK bundle detects its libc at runtime.
 
 Each package must pass `npm run verify:vsix`, which fails when a native module lacks the target's
 binary or ships another platform's, and `npm run smoke:host`, which starts the embedded OpenCode host
