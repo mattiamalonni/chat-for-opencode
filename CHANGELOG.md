@@ -4,6 +4,13 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — OpenCode 2.4.3:** the bundled OpenCode is now 2.4.3 (was 2.4.1), with its fixes to
+  built-in tools, MCP sign-in and providers; sending to an archived session now unarchives it.
+- **Internal — OpenAPI snapshot 2.4.3:** the contract snapshot and generated types follow the bundled
+  SDK; for the shapes the extension uses, 2.4.3 only adds optional fields.
+
 ## 0.6.2 — 2026-12-02
 
 - **User — Shell commands with `!`:** `!npm test` in the composer runs the command in the session's

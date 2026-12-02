@@ -4,7 +4,7 @@ import { setSdkBridge, type SdkBridge } from "../../src/sdk/loader";
 import type { SdkHost } from "../../src/sdk/bridge";
 import { describeServerError, ExternalServer, ManagedServer, type ServerState } from "../../src/server/server";
 
-function host(version = "2.4.1"): SdkHost {
+function host(version = "2.4.3"): SdkHost {
   return {
     server: { info: vi.fn().mockResolvedValue({ version }) },
     close: vi.fn().mockResolvedValue(undefined),

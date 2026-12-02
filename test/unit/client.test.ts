@@ -22,7 +22,7 @@ describe("OpenCodeClient adapter over the SDK", () => {
 
   it("forwards an abort signal to the generated client", async () => {
     const api = { server: group("info"), session: group("get"), credential: group("list") };
-    api.server.info.mockResolvedValue({ version: "2.4.1" });
+    api.server.info.mockResolvedValue({ version: "2.4.3" });
     api.session.get.mockResolvedValue({ id: "ses_1" });
     api.credential.list.mockResolvedValue([]);
     const client = OpenCodeClient.create(connection(api));
@@ -40,13 +40,13 @@ describe("OpenCodeClient adapter over the SDK", () => {
       server: group("info"),
       session: group("create", "get", "update", "remove", "list"),
     };
-    api.server.info.mockResolvedValue({ version: "2.4.1" });
+    api.server.info.mockResolvedValue({ version: "2.4.3" });
     api.session.create.mockResolvedValue({ id: "ses_1" });
     api.session.get.mockResolvedValue({ id: "ses_1", title: "Renamed" });
     api.session.list.mockResolvedValue({ data: [{ id: "ses_1" }], cursor: {} });
     const client = OpenCodeClient.create(connection(api));
 
-    expect((await client.info()).version).toBe("2.4.1");
+    expect((await client.info()).version).toBe("2.4.3");
     expect(await client.createSession({ directory: "/work", agent: "plan", model: { id: "m", providerID: "p" } })).toEqual({ id: "ses_1" });
     expect(api.session.create).toHaveBeenCalledWith({
       location: { directory: "/work" },

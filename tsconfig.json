@@ -6,7 +6,9 @@
     "baseUrl": ".",
     "paths": {
       "@opencode/sdk": ["./node_modules/@opencode/sdk/dist/index.d.ts"],
-      "@opencode/client": ["./node_modules/@opencode/client/dist/promise/index.d.ts"]
+      "@opencode/client": ["./node_modules/@opencode/client/dist/promise/index.d.ts"],
+      "@opencode/server/*": ["./node_modules/@opencode/server/dist/*.d.ts"],
+      "effect": ["./node_modules/effect/dist/index.d.ts"]
     },
     "lib": ["ES2022"],
     "types": ["node", "vscode"],

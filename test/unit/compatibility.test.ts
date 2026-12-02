@@ -11,6 +11,7 @@ describe("checkCompatibility", () => {
     ["2.4.0+build.5", "ok"],
     ["2.4.8", "ok"],
     ["2.4.1", "ok"],
+    ["2.4.3", "ok"],
     ["2.3.0", "untested"],
     ["2.5.0", "untested"],
     ["3.0.0", "unsupported"],
