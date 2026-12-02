@@ -58,6 +58,15 @@ describe("ApplyCodeService", () => {
     expect(h.info).toHaveBeenCalledWith("Change applied to src/a.ts");
   });
 
+  it("does not overwrite a file that changed while the preview was open", async () => {
+    const reads = ["old\n", "edited by the agent\n"];
+    const h = hooks({ read: async () => reads.shift() });
+    await new ApplyCodeService(h).apply("new content", "src/a.ts");
+    expect(h.preview).toHaveBeenCalled();
+    expect(h.write).not.toHaveBeenCalled();
+    expect(h.warn).toHaveBeenCalledWith("src/a.ts changed while the preview was open. Apply the code again to review the new version.");
+  });
+
   it("warns instead of reporting success when the edit is refused", async () => {
     const h = hooks({ write: vi.fn(async () => false) });
     await new ApplyCodeService(h).apply("new content", "src/a.ts");

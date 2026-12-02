@@ -72,6 +72,12 @@ export class ApplyCodeService<TUri = unknown> {
     }
     await h.preview(target.uri, current, proposal.content);
     if (!(await h.confirm())) return;
+    // The agent (or the user) may have edited the file while the preview was open: writing the
+    // proposal now would silently discard that change, which the reviewed diff never showed.
+    if (((await h.read(target.uri)) ?? "") !== current) {
+      h.warn(h.t("{0} changed while the preview was open. Apply the code again to review the new version.", target.path));
+      return;
+    }
     // OpenCode reads files from disk: an edit left unsaved in the editor is invisible to the agent.
     if (!(await h.write(target.uri, proposal.content))) {
       h.warn(h.t("The change could not be applied to {0}", target.path));
