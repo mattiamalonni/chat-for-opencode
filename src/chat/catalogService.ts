@@ -11,6 +11,9 @@ const LOCAL_COMMANDS: CommandInfo[] = [
   { name: "fork", description: STRINGS.forkCommand },
   { name: "compact", description: STRINGS.compactCommand },
   { name: "btw", description: STRINGS.btwCommand },
+  { name: "new", description: STRINGS.newCommand },
+  { name: "rename", description: STRINGS.renameCommand },
+  { name: "undo", description: STRINGS.undoCommand },
 ];
 
 const MODEL_KEY = "opencode.lastModel";

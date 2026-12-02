@@ -183,7 +183,8 @@ test or a manual probe actually ran.
   and only the five most recent are kept.
 - **`!command` output** is the merged stdout/stderr that OpenCode returns when the command ends; it
   is not streamed while the command runs. There is no interactive input, so a command that waits for
-  a prompt hangs until OpenCode's shell timeout.
+  a prompt hangs until OpenCode's shell timeout. `/new`, `/rename` and `/undo` are local to the
+  extension: a server command or skill with the same name is shadowed in the `/` picker.
 - **MCP connect/disconnect** uses experimental endpoints and lasts until OpenCode restarts. Servers are
   added or removed in your OpenCode config; a server that needs sign-in is authorised outside the
   extension.

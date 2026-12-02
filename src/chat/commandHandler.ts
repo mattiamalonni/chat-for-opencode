@@ -91,7 +91,12 @@ export interface CommandHandlerHooks {
   copyToClipboard(text: string): Promise<void>;
   getWorkspaces(): readonly vscode.WorkspaceFolder[];
   log(line: string): void;
+  /** Put text (and its files) back in the composer, e.g. when a local command was refused. */
+  prefillDraft(text: string, attachments: Attachment[]): void;
 }
+
+/** Local slash commands handled here; `/fork`, `/compact` and `/btw` live with prompt delivery. */
+const LOCAL_COMMAND = /^\/(new|rename|undo)(?:\s+([\s\S]*))?$/;
 
 export class ChatCommandHandler {
   constructor(private readonly hooks: CommandHandlerHooks) {}
@@ -107,6 +112,8 @@ export class ChatCommandHandler {
         else await h.connect();
         return;
       case "send":
+        // `/new`, `/rename` and `/undo` act on the main chat only: a subagent's modal sends to its child.
+        if (!msg.sessionId && (await this.localCommand(msg.text, msg.attachments, msg.context, msg.delivery))) return;
         await h.send(
           msg.resolveVariables ? await h.fillPromptVariables(msg.text) : msg.text,
           msg.attachments,
@@ -460,6 +467,52 @@ export class ChatCommandHandler {
   }
 
   /** MCP servers and saved permissions of the connected folder; a list the server cannot give is `null`. */
+  /**
+   * `/new [prompt]` opens a new session (and sends the prompt there), `/rename <title>` renames the
+   * open one and `/undo` rolls back its last turn through the usual confirmation. Returns false when
+   * the text is not one of them, so it is sent as a normal prompt.
+   */
+  private async localCommand(
+    text: string,
+    attachments: Attachment[],
+    context: ContextItem[],
+    delivery?: "steer" | "queue",
+  ): Promise<boolean> {
+    const h = this.hooks;
+    const match = LOCAL_COMMAND.exec(text.trim());
+    if (!match) return false;
+    const [, name, rest = ""] = match;
+    const arg = rest.trim();
+    const sid = h.getSessionId();
+    const refuse = (message: string) => {
+      h.prefillDraft(text, attachments);
+      h.post({ type: "notice", error: { kind: "requestFailed", message, actions: [] } });
+      return true;
+    };
+    switch (name) {
+      case "new":
+        await h.newSession();
+        if (arg) await h.send(arg, attachments, context, delivery);
+        else if (attachments.length) h.prefillDraft("", attachments);
+        return true;
+      case "rename":
+        if (!sid) return refuse(h.t("There is no conversation to rename yet."));
+        if (!arg) return refuse(h.t("Type the new title after /rename."));
+        await this.handle({ type: "renameSession", id: sid, title: arg });
+        return true;
+      default: {
+        if (!sid || !h.getClient()) return refuse(h.t("There is no turn to undo."));
+        if (h.execution.state.status === "running") return refuse(h.t("Wait for the current response to finish before undoing a turn."));
+        const messages = await h.getClient()!.messages(sid, 200);
+        const last = [...messages].reverse().find((m) => m.type === "user");
+        if (!last || last.type !== "user") return refuse(h.t("There is no turn to undo."));
+        // A typed `/undo` leaves the composer empty: the rollback puts the undone prompt there.
+        await this.handle({ type: "revertTo", sessionId: sid, messageID: last.id, text: last.text });
+        return true;
+      }
+    }
+  }
+
   private async postToolsPanel(): Promise<void> {
     const h = this.hooks;
     const client = h.getClient();

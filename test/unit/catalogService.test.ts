@@ -86,6 +86,9 @@ describe("CatalogService", () => {
       { name: "fork", description: "Fork the conversation, then send the rest of the prompt in the new branch" },
       { name: "compact", description: "Compact the conversation, then send the rest of the prompt" },
       { name: "btw", description: "Ask a side question that is not added to the conversation" },
+      { name: "new", description: "Start a new session, then send the rest of the prompt there" },
+      { name: "rename", description: "Rename the current session" },
+      { name: "undo", description: "Roll back the last turn and put its prompt back in the composer" },
     ]);
   });
 
@@ -105,6 +108,9 @@ describe("CatalogService", () => {
       { name: "fork", description: "Fork the conversation, then send the rest of the prompt in the new branch" },
       { name: "compact", description: "Compact the conversation, then send the rest of the prompt" },
       { name: "btw", description: "Ask a side question that is not added to the conversation" },
+      { name: "new", description: "Start a new session, then send the rest of the prompt there" },
+      { name: "rename", description: "Rename the current session" },
+      { name: "undo", description: "Roll back the last turn and put its prompt back in the composer" },
     ]);
   });
 

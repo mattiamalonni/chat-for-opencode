@@ -343,6 +343,7 @@ export class ChatController implements vscode.Disposable {
       copyToClipboard: (text) => Promise.resolve(vscode.env.clipboard.writeText(text)),
       getWorkspaces: () => vscode.workspace.workspaceFolders ?? [],
       log: (line) => output.warn(line),
+      prefillDraft: (text, attachments) => this.prefillDraft(text, attachments),
     });
     this.permissionActions = new ChatPermissionActions({
       state: this.state,

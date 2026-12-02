@@ -21,6 +21,10 @@ settings, see [REFERENCE.md](REFERENCE.md).
   failed, timed out or was stopped) with the output behind an **Output** expander. The command and
   its output join the session, so the agent sees them in its context on the next prompt. Without an
   open session, one is created first.
+- **Session commands**: `/new [prompt]` opens a new session and sends the optional prompt there,
+  `/rename <title>` renames the open session, and `/undo` rolls back its last turn with the same
+  confirmation as the turn's rollback button (its prompt returns to the composer). A command that
+  cannot run (no session, no title, a response still running) gives the text back with a notice.
 - **Plan hand-off**: when a turn answered by the _Plan_ agent ends cleanly, a card under it offers
   **Implement this plan**, which switches the session to _Build_ and asks it to carry the plan out.
 - **Collapsible reasoning** ("Thoughts") and **tool cards** that work with any tool name (input,

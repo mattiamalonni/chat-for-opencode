@@ -90,7 +90,7 @@ describe("chat-for-opencode extension", () => {
     );
     assert.deepEqual(
       catalog.commands?.map((c) => c.name),
-      ["mock-init", "fork", "compact", "btw"],
+      ["mock-init", "fork", "compact", "btw", "new", "rename", "undo"],
     );
     assert.deepEqual(catalog.selectedModel, { id: "mock-fast", providerID: "mock" });
     const sessions = await waitFor(() => lastPosted("sessions"), "sessions");

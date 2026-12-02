@@ -9,6 +9,8 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
   const update = vi.fn(async () => undefined);
   const client = {
     interrupt: vi.fn(async () => ({ interrupted: true })),
+    renameSession: vi.fn(async () => undefined),
+    messages: vi.fn(async (): Promise<unknown[]> => []),
     switchModel: vi.fn(async () => undefined),
     getSession: vi.fn(async () => ({ id: "s1", time: {} })),
     deleteSession: vi.fn(async () => undefined),
@@ -83,6 +85,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     copyToClipboard: vi.fn(async () => undefined),
     getWorkspaces: () => [],
     log: vi.fn(),
+    prefillDraft: vi.fn(),
     ...overrides,
   };
   return { handler: new ChatCommandHandler(hooks), hooks, client, update };
@@ -107,6 +110,56 @@ describe("ChatCommandHandler", () => {
     expect(hooks.sessionList.forget).toHaveBeenCalledWith(["s1"]);
     expect(hooks.newSession).toHaveBeenCalledTimes(1);
     expect(hooks.post).toHaveBeenCalledWith({ type: "archivedSessions", items: [{ id: "old", title: "Old", updated: 1 }] });
+  });
+
+  it("/new opens a new session and sends the rest of the prompt there", async () => {
+    const { handler, hooks } = setup();
+    await handler.handle(msg({ type: "send", text: "/new  write the tests", attachments: [], context: [] }));
+    expect(hooks.newSession).toHaveBeenCalledTimes(1);
+    expect(hooks.send).toHaveBeenCalledWith("write the tests", [], [], undefined);
+  });
+
+  it("/rename renames the open session, and gives the text back without a title", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "send", text: "/rename Cache bug", attachments: [], context: [] }));
+    expect(client.renameSession).toHaveBeenCalledWith("s1", "Cache bug");
+    expect(hooks.sessionList.rename).toHaveBeenCalledWith("s1", "Cache bug");
+
+    await handler.handle(msg({ type: "send", text: "/rename", attachments: [], context: [] }));
+    expect(client.renameSession).toHaveBeenCalledTimes(1);
+    expect(hooks.prefillDraft).toHaveBeenCalledWith("/rename", []);
+    expect(hooks.send).not.toHaveBeenCalled();
+  });
+
+  it("/undo rolls back the last prompt through the usual confirmation", async () => {
+    const confirmDanger = vi.fn(async () => "Roll back");
+    const { handler, hooks, client } = setup({ confirmDanger });
+    client.messages.mockResolvedValue([
+      { id: "u1", type: "user", text: "first", time: { created: 1 } },
+      { id: "u2", type: "user", text: "second", time: { created: 2 } },
+      { id: "a2", type: "assistant", time: { created: 3 } },
+    ]);
+    await handler.handle(msg({ type: "send", text: "/undo", attachments: [], context: [] }));
+    expect(confirmDanger).toHaveBeenCalledTimes(1);
+    expect(hooks.revertToTurn).toHaveBeenCalledWith("s1", "u2", "second", true);
+    expect(hooks.send).not.toHaveBeenCalled();
+  });
+
+  it("/undo is refused while the agent is working", async () => {
+    const { handler, hooks, client } = setup();
+    hooks.execution.start("s1");
+    await handler.handle(msg({ type: "send", text: "/undo", attachments: [], context: [] }));
+    expect(client.messages).not.toHaveBeenCalled();
+    expect(hooks.revertToTurn).not.toHaveBeenCalled();
+    expect(hooks.prefillDraft).toHaveBeenCalledWith("/undo", []);
+  });
+
+  it("leaves local commands alone in a subagent's composer and for look-alike prompts", async () => {
+    const { handler, hooks } = setup();
+    await handler.handle(msg({ type: "send", text: "/new idea", attachments: [], context: [], sessionId: "child" }));
+    await handler.handle(msg({ type: "send", text: "/newer things", attachments: [], context: [] }));
+    expect(hooks.newSession).not.toHaveBeenCalled();
+    expect(hooks.send).toHaveBeenCalledTimes(2);
   });
 
   it("hands a plan over to the build agent and asks it to implement it", async () => {

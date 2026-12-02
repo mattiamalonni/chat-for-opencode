@@ -10,6 +10,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   folder, as in OpenCode's TUI, without starting a turn. The card shows the exit code when it ends,
   in red when the command failed, with its output behind **Output**; the agent sees both on the next
   prompt.
+- **User — `/new`, `/rename` and `/undo`:** open a new session (and send the rest of the prompt
+  there), rename the open one, or roll back its last turn with the usual confirmation, without
+  leaving the keyboard.
 - **User — Side questions survive a reload:** answered `/btw` cards stay under their conversation
   after a window reload, until you dismiss them.
 - **User — Steps stay as you left them:** steps you opened or folded by hand keep that state after a
