@@ -108,9 +108,10 @@ test or a manual probe actually ran.
 
 - **Open Chat in Editor** is a second view of the same session, not an independent conversation:
   switching sessions in either view switches both. After a window reload (or when a hidden view is
-  shown again) the chat returns to the message you were reading and keeps your unsent draft and the
-  answered `/btw` cards. Text selection and expanded/collapsed cards are not restored, and a side
-  question still being answered during the reload is lost.
+  shown again) the chat returns to the message you were reading and keeps your unsent draft, the
+  answered `/btw` cards and the steps you opened or folded in the open session. Text selection and
+  expanded tool cards are not restored, and a side question still being answered during the reload
+  is lost.
 
 - **OpenCode's base policy** allows every action without asking (observed with 2.2.7). Sessions
   created by the extension start with `edit`, `shell` and `external_directory` set to `ask` (the

@@ -50,6 +50,8 @@ interface PersistedState {
   scroll?: ScrollAnchor;
   /** Answered `/btw` side questions, so a reload does not lose them. */
   asides?: AsideAnswer[];
+  /** Steps the user opened or folded in the open session, as `[step key, expanded]` pairs. */
+  folds?: { sessionId: string; overrides: [string, boolean][] };
 }
 
 function getPersisted(): PersistedState {
@@ -109,4 +111,26 @@ export function setAsides(asides: AsideAnswer[]): void {
   const state = getPersisted();
   if (!settled.length && !state.asides?.length) return;
   setPersisted({ ...state, asides: settled.length ? settled : undefined });
+}
+
+/** Most step overrides kept: a long session folded by hand must not bloat the saved state. */
+const MAX_SAVED_FOLDS = 500;
+
+/** The step folds the user chose in `sessionId` before the webview was rebuilt. */
+export function getStepFolds(sessionId: string | null | undefined): Map<string, boolean> {
+  const folds = getPersisted().folds;
+  if (!sessionId || folds?.sessionId !== sessionId || !Array.isArray(folds.overrides)) return new Map();
+  return new Map(folds.overrides.filter(([key, open]) => typeof key === "string" && typeof open === "boolean"));
+}
+
+/** Remember the step folds of the open session; only one session is kept, the one on screen. */
+export function setStepFolds(sessionId: string | null | undefined, overrides: Map<string, boolean>): void {
+  // No session yet (the webview is still loading one): keep what was saved for it.
+  if (!sessionId) return;
+  const state = getPersisted();
+  if (!overrides.size) {
+    if (state.folds?.sessionId === sessionId) setPersisted({ ...state, folds: undefined });
+    return;
+  }
+  setPersisted({ ...state, folds: { sessionId, overrides: [...overrides].slice(-MAX_SAVED_FOLDS) } });
 }

@@ -7,7 +7,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
 
 - **Streaming Markdown** with syntax highlighting and copy buttons on code blocks. While a reply
   streams only its current step is expanded; when the turn ends all its folds close, leaving the
-  answer visible. **Expand all steps in this turn** and each **Step N** header reopen them; choices
+  answer visible. Steps you open or fold by hand stay that way after a window reload. **Expand all
+  steps in this turn** and each **Step N** header reopen them; choices
   are keyed per turn and never leak into another reply. A `mermaid` code block is drawn as a diagram
   (as an image, so it runs no script); **Source** in its header shows the code again, and a block that
   does not parse stays as code. The diagram library is loaded only for the first reply that needs it.

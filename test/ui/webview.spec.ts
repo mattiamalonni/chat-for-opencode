@@ -4822,3 +4822,40 @@ test("answered side questions survive a rebuilt view; one still loading does not
     .poll(() => page.evaluate(() => (window as unknown as { __lastState?: { asides?: unknown[] } }).__lastState?.asides ?? []))
     .toEqual([]);
 });
+
+test("steps the user opened stay open in a rebuilt view", async ({ page }) => {
+  const sid = "ses_fold_saved";
+  const base = { sessionID: sid };
+  const events: ServerEvent[] = [
+    { type: "session.inbox.enqueued", created: 1000, data: { ...base, inboxID: "u1", item: { type: "user", payload: { text: "do it" } } } },
+    { type: "session.execution.started", created: 1010, data: base },
+    { type: "session.step.started", created: 1100, data: { ...base, assistantMessageID: "m1", agent: "build" } },
+    { type: "session.reasoning.ended", created: 1120, data: { ...base, assistantMessageID: "m1", ordinal: 0, text: "thinking hard" } },
+    { type: "session.text.ended", created: 1140, data: { ...base, assistantMessageID: "m1", ordinal: 0, text: "the answer" } },
+    { type: "session.step.ended", created: 1150, data: { ...base, assistantMessageID: "m1", finish: "stop" } },
+    { type: "session.execution.succeeded", created: 1300, data: base },
+  ];
+  await boot(page);
+  await openSession(page, sid, events);
+  const header = page.locator(".step-block .step-fold-header").first();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await header.click();
+  await expect(page.locator(".conversation")).toContainText("thinking hard");
+  const lastState = () => page.evaluate(() => (window as unknown as { __lastState?: { folds?: unknown } }).__lastState);
+  await expect.poll(async () => (await lastState())?.folds).toBeTruthy();
+  const saved = await lastState();
+
+  await page.addInitScript((state) => ((window as unknown as { __initialState: unknown }).__initialState = state), saved);
+  await boot(page);
+  await openSession(page, sid, events);
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".conversation")).toContainText("thinking hard");
+
+  // Another session starts from its own defaults.
+  await openSession(
+    page,
+    "ses_other",
+    events.map((e) => ({ ...e, data: { ...(e.data as object), sessionID: "ses_other" } })),
+  );
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+});

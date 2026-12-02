@@ -33,7 +33,7 @@ import {
   TurnStatsRow,
   useNow,
 } from "./messages";
-import { getScrollAnchor, post, setScrollAnchor } from "./vscode";
+import { getScrollAnchor, getStepFolds, post, setScrollAnchor, setStepFolds } from "./vscode";
 
 export function Conversation({
   chat,
@@ -141,8 +141,17 @@ export function Conversation({
 
   // Fold state is owned here so one control can expand/collapse every step of a turn. Defaults
   // come from the items themselves (latest finished turn open, older turns folded, search open).
-  const [stepOverrides, setStepOverrides] = useState<Map<string, boolean>>(new Map());
-  useEffect(() => setStepOverrides(new Map()), [chat.sessionId]);
+  // The user's choices survive a rebuild of the webview (reload, or a hidden view shown again).
+  const [stepOverrides, setStepOverrides] = useState<Map<string, boolean>>(() => getStepFolds(chat.sessionId));
+  const foldsSession = useRef(chat.sessionId);
+  useEffect(() => {
+    if (foldsSession.current === chat.sessionId) return;
+    foldsSession.current = chat.sessionId;
+    setStepOverrides(getStepFolds(chat.sessionId));
+  }, [chat.sessionId]);
+  useEffect(() => {
+    if (foldsSession.current === chat.sessionId) setStepFolds(chat.sessionId, stepOverrides);
+  }, [stepOverrides]);
   const stepGroups = useMemo(() => {
     const groups: StepGroup[] = [];
     let current: StepGroup | undefined;
