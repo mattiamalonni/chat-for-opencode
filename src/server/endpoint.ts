@@ -25,3 +25,20 @@ export function normalizeEndpoint(raw: string): NormalizedEndpoint {
     return { baseUrl: raw.replace(/\/\/[^/@]*@/, "//***@") };
   }
 }
+
+/**
+ * True when a password sent to `baseUrl` would cross the network in clear text: plain `http:` to a
+ * host that is not loopback. The extension sends the password as HTTP Basic auth on every request.
+ */
+export function isInsecureEndpoint(baseUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:") return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const loopback = host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(host);
+  return !loopback;
+}

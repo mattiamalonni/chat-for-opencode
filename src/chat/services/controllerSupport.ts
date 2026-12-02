@@ -41,6 +41,8 @@ export function translatedStrings(): Strings {
 /** One server per workspace folder, created lazily. */
 export class ServerRegistry implements vscode.Disposable {
   private readonly servers = new Map<string, ServerHandle>();
+  /** Endpoints already warned about in this window, so a reconnect loop does not repeat the toast. */
+  private readonly warnedInsecure = new Set<string>();
 
   constructor(
     private readonly secrets: vscode.SecretStorage,
@@ -60,6 +62,7 @@ export class ServerRegistry implements vscode.Disposable {
             // Credentials in userinfo are a fallback; an explicitly stored password wins.
             getPassword: async () => (await this.secrets.get(PASSWORD_KEY(endpoint.baseUrl))) ?? endpoint.password,
             log: this.log,
+            onInsecurePassword: (url) => this.warnInsecure(url),
           })
         : new ManagedServer({
             folder: folder.uri.fsPath,
@@ -68,6 +71,17 @@ export class ServerRegistry implements vscode.Disposable {
       this.servers.set(key, server);
     }
     return server;
+  }
+
+  private warnInsecure(endpoint: string): void {
+    if (this.warnedInsecure.has(endpoint)) return;
+    this.warnedInsecure.add(endpoint);
+    void vscode.window.showWarningMessage(
+      vscode.l10n.t(
+        "The password for the OpenCode server at {0} is sent unencrypted over plain http. Use https, or reach the server through an SSH tunnel on localhost.",
+        endpoint,
+      ),
+    );
   }
 
   async reset(): Promise<void> {

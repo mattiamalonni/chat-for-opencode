@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { ApiError, OpenCodeClient, type Connection } from "../client/http";
 import type { SdkHost } from "../sdk/bridge";
 import { loadSdkBridge } from "../sdk/loader";
+import { isInsecureEndpoint } from "./endpoint";
 
 export type ServerErrorKind = "startFailed" | "unauthorized" | "unreachable";
 
@@ -43,6 +44,8 @@ abstract class BaseServer implements ServerHandle {
   protected emitter = new EventEmitter();
   protected _state: ServerState = { status: "stopped" };
   protected pending: Promise<Connection> | undefined;
+  /** Set while `stop()` runs, so a concurrent `ensure()` waits instead of reusing a closing host. */
+  private stopping: Promise<void> | undefined;
 
   constructor(readonly folder: string) {}
 
@@ -63,6 +66,9 @@ abstract class BaseServer implements ServerHandle {
   }
 
   ensure(): Promise<Connection> {
+    // The state still reads "running" while stop() waits for a startup to finish: returning that
+    // connection would hand the caller a host that is closed a moment later.
+    if (this.stopping) return this.stopping.then(() => this.ensure());
     if (this._state.status === "running") return Promise.resolve(this._state.conn);
     if (!this.pending) {
       this.setState({ status: "starting" });
@@ -87,8 +93,25 @@ abstract class BaseServer implements ServerHandle {
     return this.ensure();
   }
 
+  /**
+   * A stop during startup waits for it: otherwise the host created afterwards would be assigned
+   * after it was cleared, the state would flip back to "running" and the host would never close.
+   */
+  stop(): Promise<void> {
+    if (!this.stopping) {
+      this.stopping = (async () => {
+        if (this.pending) await this.pending.catch(() => {});
+        await this.doStop();
+        this.setState({ status: "stopped" });
+      })().finally(() => {
+        this.stopping = undefined;
+      });
+    }
+    return this.stopping;
+  }
+
   protected abstract doStart(): Promise<Connection>;
-  abstract stop(): Promise<void>;
+  protected abstract doStop(): Promise<void>;
 
   async dispose(): Promise<void> {
     await this.stop();
@@ -147,12 +170,8 @@ export class ManagedServer extends BaseServer {
     }
   }
 
-  async stop(): Promise<void> {
-    // A stop during startup must wait for it: otherwise the host created afterwards is assigned
-    // after this method cleared it, the state flips back to "running" and the host is never closed.
-    if (this.pending) await this.pending.catch(() => {});
-    await this.closeHost();
-    this.setState({ status: "stopped" });
+  protected doStop(): Promise<void> {
+    return this.closeHost();
   }
 
   private async closeHost(): Promise<void> {
@@ -173,6 +192,8 @@ export interface ExternalServerOptions {
   endpoint: string;
   getPassword: () => Promise<string | undefined>;
   log: Logger;
+  /** Called when a password is about to be sent in clear text (plain http to a non-loopback host). */
+  onInsecurePassword?: (endpoint: string) => void;
 }
 
 /** Connects to a server the user runs themselves (`opencode.endpoint`) via the generated client. */
@@ -185,6 +206,10 @@ export class ExternalServer extends BaseServer {
 
   protected async doStart(): Promise<Connection> {
     const password = await this.opts.getPassword();
+    if (password && isInsecureEndpoint(this.opts.endpoint)) {
+      this.opts.log(`[server] warning: the password for ${this.opts.endpoint} is sent unencrypted over plain http`);
+      this.opts.onInsecurePassword?.(this.opts.endpoint);
+    }
     const bridge = await loadSdkBridge();
     const conn: Connection = {
       // The key only has to change when the password does; never keep the secret itself in it.
@@ -208,8 +233,5 @@ export class ExternalServer extends BaseServer {
     }
   }
 
-  async stop(): Promise<void> {
-    if (this.pending) await this.pending.catch(() => {});
-    this.setState({ status: "stopped" });
-  }
+  protected async doStop(): Promise<void> {}
 }

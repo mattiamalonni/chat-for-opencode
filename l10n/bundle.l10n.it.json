@@ -487,5 +487,6 @@
   "{0} · {1}": "{0} · {1}",
   "{0}h {1}m": "{0}h {1}m",
   "{0}m {1}s": "{0}m {1}s",
-  "{0}s": "{0}s"
+  "{0}s": "{0}s",
+  "The password for the OpenCode server at {0} is sent unencrypted over plain http. Use https, or reach the server through an SSH tunnel on localhost.": "La password del server OpenCode su {0} viene inviata senza cifratura su http. Usa https, oppure raggiungi il server tramite un tunnel SSH su localhost."
 }

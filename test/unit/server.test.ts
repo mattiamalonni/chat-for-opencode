@@ -88,6 +88,31 @@ describe("ManagedServer (embedded SDK)", () => {
     await server.dispose();
   });
 
+  it("makes an ensure() during stop() wait for a fresh host instead of the closing one", async () => {
+    const first = host();
+    let resolveHost!: (value: SdkHost) => void;
+    setSdkBridge({
+      createHost: vi.fn(() => new Promise<SdkHost>((resolve) => (resolveHost = resolve))),
+      makeNetworkApi: vi.fn(),
+    });
+    const server = new ManagedServer({ folder: "/work", log: () => {} });
+    const starting = server.ensure();
+    await Promise.resolve();
+    const stopping = server.stop();
+    resolveHost(first);
+    await starting;
+    const next = host("2.4.2");
+    setSdkBridge(bridge(next));
+    // The startup has finished and the state reads "running", but stop() is about to close it.
+    const reconnect = server.ensure();
+    await stopping;
+    const conn = await reconnect;
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(conn.api).toBe(next);
+    expect(server.state.status).toBe("running");
+    await server.dispose();
+  });
+
   it("publishes state transitions", async () => {
     setSdkBridge(bridge());
     const server = new ManagedServer({ folder: "/work", log: () => {} });
@@ -125,6 +150,26 @@ describe("ExternalServer", () => {
     expect(a.key).not.toContain("s3cret");
     expect(a.key).not.toBe(b.key);
     expect((await make("s3cret").ensure()).key).toBe(a.key);
+  });
+
+  it("warns before sending a password over plain http to a remote host", async () => {
+    setSdkBridge(bridge());
+    const warned: string[] = [];
+    const logs: string[] = [];
+    const make = (endpoint: string, password?: string) =>
+      new ExternalServer({
+        folder: "/",
+        endpoint,
+        getPassword: async () => password,
+        log: (l) => logs.push(l),
+        onInsecurePassword: (url) => warned.push(url),
+      });
+    await make("http://opencode.example.com:4096", "pw").ensure();
+    await make("https://opencode.example.com", "pw").ensure();
+    await make("http://127.0.0.1:4096", "pw").ensure();
+    await make("http://opencode.example.com:4096").ensure();
+    expect(warned).toEqual(["http://opencode.example.com:4096"]);
+    expect(logs.join("\n")).not.toContain("pw");
   });
 
   it("maps 401 to unauthorized and other failures to unreachable", async () => {
