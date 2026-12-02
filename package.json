@@ -25,7 +25,8 @@
   },
   "categories": [
     "AI",
-    "Chat"
+    "Chat",
+    "Machine Learning"
   ],
   "keywords": [
     "opencode",
@@ -33,8 +34,29 @@
     "chat",
     "agent",
     "coding agent",
+    "ai agent",
     "llm",
-    "assistant"
+    "assistant",
+    "ai assistant",
+    "code assistant",
+    "copilot",
+    "copilot alternative",
+    "agentic",
+    "code generation",
+    "refactor",
+    "code review",
+    "claude",
+    "anthropic",
+    "openai",
+    "gpt",
+    "gemini",
+    "ollama",
+    "local llm",
+    "open source",
+    "privacy",
+    "diff",
+    "vibe coding",
+    "mcp"
   ],
   "main": "./dist/extension.mjs",
   "capabilities": {

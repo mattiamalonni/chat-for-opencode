@@ -153,6 +153,14 @@ jobs:
             found { print }
           ' CHANGELOG.md > release-notes.md
           if [ ! -s release-notes.md ]; then echo "See CHANGELOG.md" > release-notes.md; fi
+          {
+            echo "**[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=mattiamalonni.chat-for-opencode)** · or download the \`.vsix\` for your platform below."
+            echo
+            cat release-notes.md
+            echo
+            echo "---"
+            echo "Enjoying Chat for OpenCode? A ⭐ on [GitHub](https://github.com/${{ github.repository }}) helps others find it. Questions and ideas: [Discussions](https://github.com/${{ github.repository }}/discussions)."
+          } > release-notes.tmp && mv release-notes.tmp release-notes.md
           cat release-notes.md
 
       - name: Publish to Visual Studio Marketplace

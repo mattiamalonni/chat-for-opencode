@@ -1,6 +1,6 @@
 {
   "displayName": "Chat for OpenCode",
-  "description": "Unofficial Copilot-style chat for the OpenCode coding agent.",
+  "description": "Unofficial chat for the open-source OpenCode coding agent: any model, zero setup, no telemetry. Native diffs, Allow/Reject on every edit, Plan → Build and subagents.",
   "container.title": "OpenCode",
   "view.chat": "Chat",
   "command.newSession": "New Session",
