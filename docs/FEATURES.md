@@ -71,15 +71,17 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Turn stats**: while the agent works, a live footer shows the start time, the time elapsed and the
   steps so far. When the agent finishes, one badge summarises start/end clock times, steps, time to
   the last step, tokens, cost and insertions/deletions. Click **+N / -N** to open all that turn's
-  changes in one read-only diff. **Stop** a response and **compact** a long session from the
-  composer toolbar or the command palette. `/compact [prompt]` does the same from the composer and
-  sends the optional prompt in the same conversation right away (with attachments and context);
-  like the toolbar action, it is only available once the session is idle.
+  changes in one read-only diff. **Stop** a response from the composer or the command palette, and
+  **compact** a long session from the header, the usage panel or the command palette.
+  `/compact [prompt]` does the same from the composer and sends the optional prompt in the same
+  conversation right away (with attachments and context); like the buttons, it is only available
+  once the session is idle.
 - **Usage panel**: clicking the context meter (or the session cost) in the composer opens a panel with
   the context window, the open session's cost and token totals (input, output, reasoning, cache), the
   summed cost of the sessions loaded in the session list, and — when the folder is signed in to
   OpenCode Console — the OpenCode Go allowance (rolling, weekly, monthly) and workspace budgets, each
-  with its reset time and a link to the Console usage page. **Activity** sums the last 7 or 30 days
+  with its reset time and a link to the Console usage page. **Compact now** in its Context section
+  compacts the open session once it has a first reply. **Activity** sums the last 7 or 30 days
   from the local OpenCode database: cost, sessions and prompts, tokens, active days, tool calls with
   their failure rate, and the most expensive models.
 - **Long conversations** lay out only their newest items. Scrolling to the top (or **Show N earlier
@@ -191,9 +193,10 @@ project are therefore not shown here.
   **Connect provider**, **Open chat in editor** and **Settings** as icons; the **…** menu groups
   _Reload configuration_, _Restart server_ and _Stop server_; _Show logs_ and _Check setup_; _Move chat
   view_; and _What's New_. An editor tab with the chat has the same bar except the side-bar-only
-  entries. The chat itself holds what concerns the session: the header has search, sync and export,
-  then **New session** set apart; the composer has files, auto-approve, fork, compact and the usage
-  meter.
+  entries. The chat itself holds what concerns the session: the header has search, sync, compact and export,
+  then **New session** set apart; the composer has files, auto-approve, fork and the usage meter.
+  The command palette offers Stop only while a response runs, Compact only when the session is idle,
+  and Set Server Password only with an external endpoint.
 - **Multi-root workspaces**: `@` searches files in every open folder (qualifying ambiguous names),
   attachments and file references work across folders, and session rows show their folder. One
   folder is actively connected at a time; the folder picker in the header switches while each

@@ -6,6 +6,22 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Compact from the header and the usage panel:** the compact button moved from the
+  composer to the header, next to the other session actions, and the usage panel's Context section
+  has **Compact now**. Both work only with an open, idle session; the panel's button waits for the
+  first reply, since there is nothing to summarise before it.
+- **User — Apply to file never loses an edit:** when the file changes while the preview is open
+  (the agent kept working, or you edited it), applying stops and asks you to apply the code again
+  instead of overwriting the change.
+- **User — Warning for passwords over plain http:** with `opencode.endpoint` on plain `http://` to
+  another machine, the password travels unencrypted; the extension now warns once and suggests https
+  or an SSH tunnel on localhost.
+- **User — Tidier command palette:** _Stop current response_ appears only while a response runs,
+  _Compact Conversation_ only when the session is idle, and _Set Server Password_ only with an
+  external endpoint.
+- **Internal — Server stop race:** a connection requested while the server was stopping now waits
+  for a fresh host instead of receiving the one being closed. dompurify 3.5.1, marked 18.4.0 and
+  mermaid 12.4.1.
 - **User — OpenCode 2.4.3:** the bundled OpenCode is now 2.4.3 (was 2.4.1), with its fixes to
   built-in tools, MCP sign-in and providers; sending to an archived session now unarchives it.
 - **Internal — OpenAPI snapshot 2.4.3:** the contract snapshot and generated types follow the bundled

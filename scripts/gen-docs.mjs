@@ -22,11 +22,12 @@ const COMMAND_NOTES = {
   "opencode.account": "view saved logins or sign in",
   "opencode.install": "show the bundled-SDK setup help, open settings or logs, retry the connection",
   "opencode.searchSessions": "searches titles and message bodies across every session",
-  "opencode.stopTurn": "also available from the command palette",
+  "opencode.stopTurn": "in the command palette while a response runs",
   "opencode.openSettings": "toolbar gear icon",
   "opencode.restart": "toolbar, with confirmation",
   "opencode.moveView": "left/right side bar or panel",
   "opencode.showLogs": "toolbar overflow menu",
+  "opencode.compact": "header and usage panel; in the command palette when idle",
   "opencode.setServerPassword": "external server only",
 };
 

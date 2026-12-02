@@ -12,9 +12,9 @@ Do not edit the generated blocks by hand; change the manifest and regenerate.
 | OpenCode: New Session                                  | –                    |                                                                              |
 | OpenCode: Open Extension Settings                      | –                    | toolbar gear icon                                                            |
 | OpenCode: Restart Server…                              | –                    | toolbar, with confirmation                                                   |
-| OpenCode: Compact Conversation                         | –                    |                                                                              |
+| OpenCode: Compact Conversation                         | –                    | header and usage panel; in the command palette when idle                     |
 | OpenCode: Search All Session Conversations             | Cmd/Ctrl+Alt+Shift+F | searches titles and message bodies across every session                      |
-| OpenCode: Stop current response                        | –                    | also available from the command palette                                      |
+| OpenCode: Stop current response                        | –                    | in the command palette while a response runs                                 |
 | OpenCode: Open Chat in Editor                          | –                    |                                                                              |
 | OpenCode: Account                                      | –                    | view saved logins or sign in                                                 |
 | OpenCode: Connect Provider…                            | –                    |                                                                              |
