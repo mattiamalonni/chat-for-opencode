@@ -3292,6 +3292,15 @@ test("the usage panel compacts the open session from its context section, only w
   await boot(page);
   await openSession(page, "ses_usage", [
     {
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses_usage",
+        assistantMessageID: "m1",
+        finish: "stop",
+        tokens: { input: 12000, output: 3400, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    },
+    {
       type: "session.usage.updated",
       data: {
         sessionID: "ses_usage",
@@ -3317,6 +3326,15 @@ test("the usage panel compacts the open session from its context section, only w
   await meter.click();
   await expect(compact).toBeDisabled();
   await expect(compact).toHaveAttribute("data-tooltip", STRINGS.compactBusy);
+});
+
+test("the usage panel does not offer to compact a session before its first reply", async ({ page }) => {
+  await boot(page);
+  await openSession(page, "ses_usage_empty", []);
+  await page.getByRole("button", { name: new RegExp(`${STRINGS.showUsage}$`) }).click();
+  const panel = page.getByRole("dialog", { name: STRINGS.usageTitle });
+  await expect(panel).toContainText(STRINGS.usageContextUnknown);
+  await expect(panel.getByRole("button", { name: STRINGS.usageCompact })).toBeDisabled();
 });
 
 test("unsupported OpenCode version shows an error banner with a report link", async ({ page }) => {

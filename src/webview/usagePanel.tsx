@@ -137,7 +137,8 @@ export function UsagePanel(props: {
             type="button"
             class="usage-period usage-compact tooltip-host"
             data-tooltip={props.busy ? t("compactBusy") : t("compactTooltip")}
-            disabled={!props.canCompact}
+            // Before the first reply there is nothing in the context to summarise.
+            disabled={!props.canCompact || !contextKnown}
             onClick={() => {
               post({ type: "compact" });
               props.onClose();
