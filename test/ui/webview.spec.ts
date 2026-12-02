@@ -3288,6 +3288,37 @@ test("untested OpenCode version shows a dismissible warning", async ({ page }) =
   await expect(page.locator(".banner.warning")).toHaveCount(0);
 });
 
+test("the usage panel compacts the open session from its context section, only while idle", async ({ page }) => {
+  await boot(page);
+  await openSession(page, "ses_usage", [
+    {
+      type: "session.usage.updated",
+      data: {
+        sessionID: "ses_usage",
+        cost: 0.42,
+        tokens: { input: 12000, output: 3400, reasoning: 0, cache: { read: 0, write: 0 } },
+      },
+    },
+  ]);
+  const meter = page.getByRole("button", { name: new RegExp(`${STRINGS.showUsage}$`) });
+  await meter.click();
+  const panel = page.getByRole("dialog", { name: STRINGS.usageTitle });
+  const compact = panel.getByRole("button", { name: STRINGS.usageCompact });
+  await expect(compact).toBeEnabled();
+  await expect(compact).toHaveAttribute("data-tooltip", STRINGS.compactTooltip);
+  await compact.click();
+  expect(await lastPosted(page, "compact")).toEqual({ type: "compact" });
+  await expect(panel).toBeHidden();
+
+  await host(page, {
+    type: "event",
+    event: { type: "session.status", created: 3000, data: { sessionID: "ses_usage", status: { type: "busy" } } },
+  });
+  await meter.click();
+  await expect(compact).toBeDisabled();
+  await expect(compact).toHaveAttribute("data-tooltip", STRINGS.compactBusy);
+});
+
 test("unsupported OpenCode version shows an error banner with a report link", async ({ page }) => {
   await boot(page);
   await host(page, { type: "connection", status: "connected", version: "3.0.0", compatibility: "unsupported" });

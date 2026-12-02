@@ -15,7 +15,7 @@ export function StatusBar(props: {
   text: string;
   autoApprove: boolean;
   onToggleAutoApprove: (enabled: boolean) => void;
-  /** A session is loaded and idle, so it can be forked. */
+  /** A session is loaded and idle, so it can be forked or compacted. */
   canActOnSession: boolean;
   contextTokens?: number;
   contextEstimated?: boolean;
@@ -104,6 +104,8 @@ export function StatusBar(props: {
             contextLimit={currentModel?.limit?.context}
             estimated={props.contextEstimated}
             usage={props.usage}
+            canCompact={!props.disabled && props.canActOnSession}
+            busy={props.busy}
             onClose={() => setUsageOpen(false)}
           />
         )}

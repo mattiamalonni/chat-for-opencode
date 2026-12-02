@@ -3386,6 +3386,15 @@ button.context-meter[aria-expanded="true"] {
   cursor: pointer;
 }
 
+.usage-compact {
+  border-color: var(--opencode-border);
+  color: var(--vscode-foreground);
+}
+
+.usage-compact:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
 .usage-period[aria-pressed="true"] {
   border-color: var(--opencode-border);
   color: var(--vscode-foreground);

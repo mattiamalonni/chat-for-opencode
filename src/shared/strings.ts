@@ -56,6 +56,7 @@ export const STRINGS = {
   usageTitle: "Usage",
   usageContext: "Context",
   usageContextWindow: "Context window",
+  usageCompact: "Compact now",
   usageContextUnknown: "Context usage is available after the first reply.",
   usageThisSession: "This session",
   usageCost: "Cost",

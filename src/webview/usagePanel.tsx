@@ -65,6 +65,10 @@ export function UsagePanel(props: {
   contextLimit?: number;
   estimated?: boolean;
   usage: UsageData;
+  /** A session is loaded, idle and connected, so it can be compacted from the context section. */
+  canCompact: boolean;
+  /** The session is running; the compact button explains why it is disabled. */
+  busy: boolean;
   onClose: () => void;
 }) {
   const t = useT();
@@ -127,7 +131,21 @@ export function UsagePanel(props: {
       }}
     >
       <section>
-        <h3>{t("usageContext")}</h3>
+        <div class="usage-section-header">
+          <h3>{t("usageContext")}</h3>
+          <button
+            type="button"
+            class="usage-period usage-compact tooltip-host"
+            data-tooltip={props.busy ? t("compactBusy") : t("compactTooltip")}
+            disabled={!props.canCompact}
+            onClick={() => {
+              post({ type: "compact" });
+              props.onClose();
+            }}
+          >
+            {t("usageCompact")}
+          </button>
+        </div>
         {contextKnown ? (
           <Bar
             label={t("usageContextWindow")}
