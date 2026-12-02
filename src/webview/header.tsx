@@ -4,7 +4,7 @@ import type { FolderInfo } from "../shared/protocol";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconChevron, IconClose, IconDownload, IconHistory, IconPlus, IconRefresh } from "./icons";
+import { IconChevron, IconClose, IconCompact, IconDownload, IconHistory, IconPlus, IconRefresh } from "./icons";
 
 import { Picker } from "./picker";
 import { post } from "./vscode";
@@ -34,6 +34,12 @@ export function Header(props: {
   onToggleSessions: () => void;
   onExport: () => void;
   onSync: () => void;
+  /** Ask the server to compact the open session. */
+  onCompact: () => void;
+  /** A session is loaded, idle and connected, so it can be compacted. */
+  canCompact: boolean;
+  /** The session is running; the compact button explains why it is disabled. */
+  busy: boolean;
   onNewSession: () => void;
   syncing: boolean;
   searchOpen: boolean;
@@ -88,7 +94,7 @@ export function Header(props: {
         />
       )}
       {/* Session actions only; extension-wide ones (tools, providers, settings) are in the view's title bar.
-          Look inside the conversation, refresh it, take it out — then start a new one, set apart. */}
+          Look inside the conversation, refresh it, compact it, take it out — then start a new one, set apart. */}
       <button
         type="button"
         class={`icon-button tooltip-host${props.searchOpen ? " active" : ""}`}
@@ -109,6 +115,16 @@ export function Header(props: {
         onClick={props.onSync}
       >
         <IconRefresh />
+      </button>
+      <button
+        type="button"
+        class="icon-button tooltip-host"
+        data-tooltip={props.busy ? t("compactBusy") : t("compactTooltip")}
+        aria-label={t("compactConversation")}
+        disabled={!props.canCompact}
+        onClick={props.onCompact}
+      >
+        <IconCompact />
       </button>
       <button
         type="button"

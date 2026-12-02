@@ -4,7 +4,7 @@ import { useState } from "preact/hooks";
 import { ContextMeter } from "../contextMeter";
 import { UsagePanel, type UsageData } from "../usagePanel";
 import { useT } from "../i18n";
-import { IconCompact, IconFolder, IconFork, IconShield } from "../icons";
+import { IconFolder, IconFork, IconShield } from "../icons";
 import { post } from "../vscode";
 
 export function StatusBar(props: {
@@ -15,7 +15,7 @@ export function StatusBar(props: {
   text: string;
   autoApprove: boolean;
   onToggleAutoApprove: (enabled: boolean) => void;
-  /** A session is loaded and idle, so session-level actions (fork, compact) can be requested. */
+  /** A session is loaded and idle, so it can be forked. */
   canActOnSession: boolean;
   contextTokens?: number;
   contextEstimated?: boolean;
@@ -63,16 +63,6 @@ export function StatusBar(props: {
           onClick={() => post({ type: "fork" })}
         >
           <IconFork />
-        </button>
-        <button
-          type="button"
-          class="icon-button compact tooltip-host tooltip-above"
-          data-tooltip={props.busy ? t("compactBusy") : t("compactTooltip")}
-          aria-label={t("compactConversation")}
-          disabled={props.disabled || !props.canActOnSession}
-          onClick={() => post({ type: "compact" })}
-        >
-          <IconCompact />
         </button>
         {currentModel?.limit?.context ? (
           <ContextMeter

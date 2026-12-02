@@ -823,6 +823,9 @@ export function App() {
                 onToggleSessions={toggleSessions}
                 onExport={exportConversation}
                 onSync={syncNow}
+                onCompact={() => post({ type: "compact" })}
+                canCompact={!!chat.sessionId && !chat.busy && connected}
+                busy={chat.busy}
                 onNewSession={() => post({ type: "newSession" })}
                 syncing={syncing}
                 searchOpen={searchOpen}

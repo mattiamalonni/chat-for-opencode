@@ -2748,7 +2748,13 @@ test("the header holds session actions only, with new session set apart at the e
   const labels = await page
     .locator(".header > button.icon-button")
     .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
-  expect(labels).toEqual([STRINGS.searchMessages, STRINGS.syncConversation, STRINGS.exportConversation, STRINGS.newSession]);
+  expect(labels).toEqual([
+    STRINGS.searchMessages,
+    STRINGS.syncConversation,
+    STRINGS.compactConversation,
+    STRINGS.exportConversation,
+    STRINGS.newSession,
+  ]);
   // Extension-wide actions live in the view's title bar, not in the chat.
   await expect(page.locator(".header").getByRole("button", { name: STRINGS.toolsPanel })).toHaveCount(0);
   const newSession = page.locator(".header .new-session");
@@ -4235,7 +4241,7 @@ test("a failed prompt returns to the composer without overwriting newer typing",
   await expect(input).toHaveValue("");
 });
 
-test("the composer forks and compacts the current session only while idle", async ({ page }) => {
+test("the composer forks and the header compacts the current session only while idle", async ({ page }) => {
   await boot(page);
   await host(page, { type: "session", session: { id: S1, busy: false, messages: [], permissions: [], forms: [] } });
 
@@ -4245,7 +4251,7 @@ test("the composer forks and compacts the current session only while idle", asyn
   await fork.click();
   expect(await lastPosted(page, "fork")).toEqual({ type: "fork" });
 
-  const compact = page.getByRole("button", { name: STRINGS.compactConversation });
+  const compact = page.locator(".header").getByRole("button", { name: STRINGS.compactConversation });
   await expect(compact).toBeEnabled();
   await compact.click();
   expect(await lastPosted(page, "compact")).toEqual({ type: "compact" });
