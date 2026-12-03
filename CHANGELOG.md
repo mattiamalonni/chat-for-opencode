@@ -4,6 +4,13 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — A real What's New page:** after an update, the release notes open in their own editor
+  tab instead of a Markdown preview, with each change titled, the releases added since your previous
+  version marked _New for you_, and a _Show this page after the next update_ checkbox to stop it
+  opening (the same `opencode.showWhatsNew` setting).
+
 ## 0.6.3 — 2026-12-02
 
 - **User — Compact from the header and the usage panel:** the compact button moved from the

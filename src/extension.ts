@@ -7,7 +7,7 @@ import { TODO_FLAG, withFlag } from "./sdk/flags";
 import { setSdkBridgeModule } from "./sdk/loader";
 import { ConnectController } from "./connect/controller";
 import { createStatusBar } from "./status/bar";
-import { showWhatsNew, showWhatsNewAfterUpdate } from "./whatsNew";
+import { showWhatsNewAfterUpdate, WHATS_NEW_VIEW_TYPE, WhatsNewPanel } from "./whatsNew";
 
 let registry: ServerRegistry | undefined;
 let controller: ChatController | undefined;
@@ -47,6 +47,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     },
     output,
   });
+  const whatsNew = new WhatsNewPanel(context, (line) => output.warn(line));
 
   // Context keys for `when` clauses in package.json: the command palette only offers Stop and
   // Compact when they can act.
@@ -84,6 +85,12 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       },
     }),
     connect,
+    vscode.window.registerWebviewPanelSerializer(WHATS_NEW_VIEW_TYPE, {
+      async deserializeWebviewPanel(panel: vscode.WebviewPanel): Promise<void> {
+        whatsNew.attachPanel(panel);
+      },
+    }),
+    whatsNew,
     // VS Code exposes only the "granted" event: untrusting a workspace requires a window reload, so
     // there is nothing to react to there. Reconnect/prompt paths re-check `isTrusted` themselves.
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
@@ -92,12 +99,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       void chat.onWorkspaceTrustChanged(true);
     }),
     ...registerCommands({ chat, statusBar, connect, output, logError }),
-    vscode.commands.registerCommand("opencode.whatsNew", () =>
-      showWhatsNew(context).catch((err) => {
-        logError(`[whatsNew] could not open: ${String(err)}`);
-        void vscode.window.showErrorMessage(vscode.l10n.t("Could not open What's New: {0}", String(err)));
-      }),
-    ),
+    vscode.commands.registerCommand("opencode.whatsNew", () => whatsNew.open()),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (!e.affectsConfiguration("opencode.todoList")) return;
       const reload = vscode.l10n.t("Reload Window");
@@ -113,7 +115,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 
   const REVEALED_KEY = "opencode.revealedOnce";
   // Read before it is set below: a first activation is a fresh install, introduced by the walkthrough.
-  showWhatsNewAfterUpdate(context, !!context.globalState.get<boolean>(REVEALED_KEY), log);
+  showWhatsNewAfterUpdate(context, whatsNew, !!context.globalState.get<boolean>(REVEALED_KEY));
   if (!context.globalState.get<boolean>(REVEALED_KEY)) {
     void context.globalState.update(REVEALED_KEY, true);
     void focusView();

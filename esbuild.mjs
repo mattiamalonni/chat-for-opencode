@@ -100,6 +100,21 @@ const builds = [
     loader: { ".css": "css" },
     logLevel: "warning",
   },
+  {
+    entryPoints: { whatsNew: "src/webview/whatsNew/main.tsx" },
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: "es2022",
+    outdir: "dist",
+    jsx: "automatic",
+    jsxImportSource: "preact",
+    sourcemap: !production,
+    charset: "utf8",
+    minify: production,
+    loader: { ".css": "css" },
+    logLevel: "warning",
+  },
 ];
 
 if (watch) {

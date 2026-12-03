@@ -211,10 +211,11 @@ project are therefore not shown here.
   satisfy, or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
   with the missing action one click away.
 - **What's New**: after an update, the user-facing changes of the latest three releases (the
-  `User` entries of the bundled CHANGELOG) open once in a Markdown preview in the editor. It only
-  explains what changed; reopen it from the **…** menu of the OpenCode view or with _OpenCode: What's
-  New_. Turn `opencode.showWhatsNew` off to stop it opening after updates. A fresh install does not
-  open it (the walkthrough covers that).
+  `User` entries of the bundled CHANGELOG) open once in a dedicated editor tab, with the releases
+  added since your previous version marked _New for you_. A checkbox at the bottom, _Show this page
+  after the next update_, turns it off (it is the `opencode.showWhatsNew` setting); reopen the page
+  any time from the **…** menu of the OpenCode view or with _OpenCode: What's New_. A fresh install
+  does not open it (the walkthrough covers that).
 - Keyboard friendly and screen-reader labelled; works with IMEs. The UI follows VS Code's display
   language: English and Italian today (chat, Connect panel, notifications, commands, settings and
   walkthrough), English for any other locale.

@@ -1,0 +1,229 @@
+/*
+ * What's New panel. Every colour comes from VS Code theme tokens, so it follows light, dark and
+ * high-contrast themes; only spacing, type scale and shape are ours.
+ */
+:root {
+  --wn-border: var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-contrastBorder, rgba(128, 128, 128, 0.35))));
+  --wn-surface: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  --wn-muted: var(--vscode-descriptionForeground);
+  --wn-accent: var(--vscode-textLink-foreground, var(--vscode-focusBorder));
+  --wn-radius: 8px;
+  --wn-width: 760px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.55;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+  text-decoration: underline;
+}
+
+code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.92em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--vscode-textCodeBlock-background, var(--wn-surface));
+}
+
+.wn-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.wn {
+  flex: 1;
+  width: 100%;
+  max-width: var(--wn-width);
+  margin: 0 auto;
+  padding: 40px 28px 32px;
+}
+
+.wn-header {
+  margin-bottom: 32px;
+}
+
+.wn-header h1 {
+  margin: 0 0 6px;
+  font-size: 1.9em;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.wn-subtitle,
+.wn-empty {
+  margin: 0;
+  color: var(--wn-muted);
+}
+
+.wn-release {
+  margin-bottom: 36px;
+}
+
+.wn-release-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--wn-border);
+}
+
+.wn-release-head h2 {
+  margin: 0;
+  font-size: 1.3em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wn-date {
+  margin-left: auto;
+  color: var(--wn-muted);
+  font-size: 0.92em;
+}
+
+.wn-badge {
+  align-self: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.8em;
+  font-weight: 600;
+  border: 1px solid var(--wn-border);
+  color: var(--wn-muted);
+}
+
+.wn-badge--accent {
+  border-color: transparent;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+}
+
+.wn-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.wn-entry {
+  position: relative;
+  padding: 12px 0 12px 20px;
+}
+
+.wn-entry + .wn-entry {
+  border-top: 1px dashed var(--wn-border);
+}
+
+/* A dot marks each change; the latest release's dots take the accent colour. */
+.wn-entry::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 21px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--wn-muted);
+  opacity: 0.6;
+}
+
+.wn-release--latest .wn-entry::before {
+  background: var(--wn-accent);
+  opacity: 1;
+}
+
+.wn-entry-title {
+  margin: 0 0 2px;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.wn-entry-body {
+  margin: 0;
+  color: var(--vscode-foreground);
+  opacity: 0.9;
+}
+
+.wn-more {
+  margin: 0;
+}
+
+.wn-footer {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--wn-border);
+  background: var(--wn-surface);
+}
+
+.wn-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  max-width: var(--wn-width);
+  margin: 0 auto;
+  padding: 12px 28px;
+}
+
+.wn-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.wn-toggle input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--vscode-checkbox-selectBackground, var(--vscode-button-background));
+  cursor: pointer;
+}
+
+.wn-hint {
+  color: var(--wn-muted);
+  font-size: 0.9em;
+}
+
+@media (max-width: 520px) {
+  .wn {
+    padding: 24px 16px;
+  }
+  .wn-footer-inner {
+    padding: 10px 16px;
+  }
+  .wn-date {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}

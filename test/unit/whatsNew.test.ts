@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { changelogUrl, compareVersions, isUpdate, releaseNotes, whatsNewMarkdown } from "../../src/shared/whatsNew";
+import { changelogUrl, compareVersions, isUpdate, parseEntry, releaseNotes } from "../../src/shared/whatsNew";
 
 const CHANGELOG = `# Changelog
 
@@ -64,22 +64,14 @@ describe("releaseNotes", () => {
   });
 });
 
-describe("whatsNewMarkdown", () => {
-  const text = { title: "What's new", intro: "Latest changes.", empty: "Nothing yet." };
-
-  it("renders each release as a section, then the changelog link", () => {
-    const md = whatsNewMarkdown(releaseNotes(CHANGELOG, 1), {
-      ...text,
-      changelog: { label: "Full changelog", url: "https://x.test/CHANGELOG.md" },
-    });
-    expect(md).toContain("# What's new\n\nLatest changes.");
-    expect(md).toContain("## 0.6.0 — 2026-12-01\n\n- **Archive sessions:**");
-    expect(md).toContain("[Full changelog](https://x.test/CHANGELOG.md)");
-    expect(md).not.toContain("Internal");
+describe("parseEntry", () => {
+  it("splits the bold title from a multi-line body", () => {
+    const [entry] = releaseNotes(CHANGELOG, 1)[0].entries;
+    expect(parseEntry(entry)).toEqual({ title: "Archive sessions", body: "Each row can be archived instead of deleted." });
   });
 
-  it("says so when there is nothing to show", () => {
-    expect(whatsNewMarkdown([], text)).toContain("Nothing yet.");
+  it("keeps a bullet without a bold title as its body", () => {
+    expect(parseEntry("- Plain change with `code`.")).toEqual({ body: "Plain change with `code`." });
   });
 });
 

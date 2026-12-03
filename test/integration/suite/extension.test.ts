@@ -824,27 +824,15 @@ describe("chat-for-opencode extension", () => {
     await waitFor(() => posted.slice(mark).find((m) => m.type === "openTools"), "the openTools message");
   });
 
-  it("What's New opens the latest release notes in a Markdown preview", async () => {
+  it("What's New opens its own panel, once, and reveals it when reopened", async () => {
+    const panels = () =>
+      vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .filter((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith("opencode.whatsNew"));
     await vscode.commands.executeCommand("opencode.whatsNew");
-    const preview = await waitFor(
-      () =>
-        vscode.window.tabGroups.all
-          .flatMap((group) => group.tabs)
-          .find((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes("markdown.preview")),
-      "a Markdown preview tab",
-    );
-    assert.match(preview.label, /whats-new/i);
-    const ext = vscode.extensions.getExtension("mattiamalonni.chat-for-opencode")!;
-    const changelog = readFileSync(path.join(ext.extensionPath, "CHANGELOG.md"), "utf8");
-    const newest = /^## (\d+\.\d+\.\d+) — /m.exec(changelog)?.[1];
-    // The preview renders the file the command wrote to the extension's global storage.
-    const doc = await waitFor(
-      () => vscode.workspace.textDocuments.find((d) => d.uri.path.endsWith("/whats-new.md")),
-      "the What's New document",
-    );
-    const text = doc.getText();
-    assert.ok(newest && text.includes(`## ${newest} — `), "the newest release is listed");
-    assert.ok(!/User —|Internal —/.test(text), "only user-facing entries, without their labels");
+    await waitFor(() => panels()[0], "the What's New panel");
+    await vscode.commands.executeCommand("opencode.whatsNew");
+    assert.strictEqual(panels().length, 1, "a second call reveals the same panel");
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
 

@@ -20,6 +20,8 @@ import {
   type ConnectWebviewMessage,
   type HostMessage,
   type WebviewMessage,
+  type WhatsNewHostMessage,
+  type WhatsNewWebviewMessage,
 } from "./protocol";
 
 /** Generous caps: large prompts and patches are legitimate, unbounded arrays are not. */
@@ -537,4 +539,35 @@ export function isConnectWebviewMessage(value: unknown): value is ConnectWebview
 export function isConnectHostMessage(value: unknown): value is ConnectHostMessage {
   if (!obj(value) || typeof value.type !== "string") return false;
   return CONNECT_HOST_VALIDATORS[value.type]?.(value) ?? false;
+}
+
+// ---- What's New panel ------------------------------------------------------------------------
+
+const WHATS_NEW_WEBVIEW_VALIDATORS: Record<string, Check> = {
+  ready: () => true,
+  setShowOnUpdate: shape({ value: bool }),
+  openLink: shape({ href: str(MAX_URI) }),
+};
+
+const WHATS_NEW_HOST_VALIDATORS: Record<string, Check> = {
+  init: shape({
+    text: rec(str(MAX_TEXT)),
+    releases: arr(shape({ version: str(MAX_LABEL), date: str(MAX_LABEL), entries: arr(str(MAX_TEXT)) }), 100),
+    since: opt(str(MAX_LABEL)),
+    changelogUrl: opt(str(MAX_URI)),
+    showOnUpdate: bool,
+  }),
+  showOnUpdate: shape({ value: bool }),
+};
+
+/** Validate a message coming from the What's New webview before the host dispatches it. */
+export function isWhatsNewWebviewMessage(value: unknown): value is WhatsNewWebviewMessage {
+  if (!obj(value) || typeof value.type !== "string") return false;
+  return WHATS_NEW_WEBVIEW_VALIDATORS[value.type]?.(value) ?? false;
+}
+
+/** Validate a message coming from the host before the What's New webview handles it. */
+export function isWhatsNewHostMessage(value: unknown): value is WhatsNewHostMessage {
+  if (!obj(value) || typeof value.type !== "string") return false;
+  return WHATS_NEW_HOST_VALIDATORS[value.type]?.(value) ?? false;
 }

@@ -21,7 +21,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
  * provider panel) with the shared CSP. Every chat/connect surface, restored or new, goes through
  * here so their options and HTML cannot drift apart.
  */
-export function loadBundle(webview: vscode.Webview, extensionUri: vscode.Uri, bundle: "webview" | "connect", title: string): void {
+export function loadBundle(
+  webview: vscode.Webview,
+  extensionUri: vscode.Uri,
+  bundle: "webview" | "connect" | "whatsNew",
+  title: string,
+): void {
   const dist = vscode.Uri.joinPath(extensionUri, "dist");
   webview.options = { enableScripts: true, localResourceRoots: [dist] };
   webview.html = renderHtml({

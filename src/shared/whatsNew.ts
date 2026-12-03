@@ -1,6 +1,6 @@
 /**
  * "What's new": the user-facing entries of the latest releases, taken from the CHANGELOG that ships
- * in the VSIX and shown as a Markdown preview after an update (see `src/whatsNew.ts`). Only
+ * in the VSIX and shown in the dedicated What's New panel after an update (see `src/whatsNew.ts`). Only
  * `**User — …**` entries are kept; `**Internal — …**` ones are build and architecture notes.
  */
 
@@ -61,16 +61,27 @@ export function releaseNotes(changelog: string, count = 3): ReleaseNotes[] {
   return releases.filter((r) => r.entries.length > 0).slice(0, count);
 }
 
-/** The Markdown document shown by "What's New". */
-export function whatsNewMarkdown(
-  releases: ReleaseNotes[],
-  text: { title: string; intro: string; empty: string; changelog?: { label: string; url: string } },
-): string {
-  const lines = [`# ${text.title}`, "", text.intro, ""];
-  if (releases.length === 0) lines.push(text.empty, "");
-  for (const release of releases) lines.push(`## ${release.version} — ${release.date}`, "", ...release.entries, "");
-  if (text.changelog) lines.push("---", "", `[${text.changelog.label}](${text.changelog.url})`, "");
-  return lines.join("\n");
+/** One release-note bullet split into its bold title and its Markdown body. */
+export interface ReleaseEntry {
+  /** The bold lead-in without its colon, as inline Markdown (it may hold `code`); absent when the bullet has none. */
+  title?: string;
+  /** Inline Markdown, continuation lines joined with a space, starting with a capital letter. */
+  body: string;
+}
+
+/** Splits `- **Title:** text` (continuation lines indented) into a title and a body. */
+export function parseEntry(entry: string): ReleaseEntry {
+  const text = entry
+    .replace(/^- /, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .join(" ")
+    .trim();
+  const match = /^\*\*(.+?):\*\*\s*([\s\S]*)$/.exec(text) ?? /^\*\*(.+?)\*\*:\s*([\s\S]*)$/.exec(text);
+  if (!match) return { body: text };
+  // In the CHANGELOG the body continues the title after a colon; standing alone it starts a sentence.
+  const body = match[2].trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+  return { title: match[1].trim(), body };
 }
 
 /** The repository's CHANGELOG on GitHub, derived from `repository.url` in package.json. */

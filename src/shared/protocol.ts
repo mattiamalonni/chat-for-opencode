@@ -20,6 +20,7 @@ import type {
 import type { Compatibility } from "./compatibility";
 import type { ContractReport } from "./contract";
 import type { Strings } from "./strings";
+import type { ReleaseNotes } from "./whatsNew";
 import type { UsageLimits, UsageStats } from "./usage";
 import type { McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
 
@@ -477,3 +478,37 @@ export type ConnectWebviewMessage =
   | { type: "deleteCredential"; id: string }
   | { type: "openLink"; href: string }
   | { type: "copy"; text: string };
+
+/** Texts of the What's New panel, translated by the host (the panel has no `STRINGS` table of its own). */
+export interface WhatsNewText {
+  title: string;
+  /** "You're on version 0.6.3", already formatted. */
+  subtitle: string;
+  latest: string;
+  /** Badge of the releases newer than the version installed before the update. */
+  newSinceUpdate: string;
+  empty: string;
+  fullChangelog: string;
+  showOnUpdate: string;
+  showOnUpdateHint: string;
+}
+
+/** Messages of the What's New panel: read-only release notes plus the "open after updates" toggle. */
+export type WhatsNewHostMessage =
+  | {
+      type: "init";
+      text: WhatsNewText;
+      releases: ReleaseNotes[];
+      /** The version that was installed before this update; releases newer than it are marked. */
+      since?: string;
+      changelogUrl?: string;
+      showOnUpdate: boolean;
+    }
+  /** `opencode.showWhatsNew` changed (from the panel or the Settings editor). */
+  | { type: "showOnUpdate"; value: boolean };
+
+export type WhatsNewWebviewMessage =
+  | { type: "ready" }
+  | { type: "setShowOnUpdate"; value: boolean }
+  /** Opened in the browser only when it is http(s). */
+  | { type: "openLink"; href: string };

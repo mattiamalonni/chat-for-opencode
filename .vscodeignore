@@ -1,7 +1,7 @@
 **
 # vsce applies `!` patterns after all ignore patterns: a broad `!dist/**` would also re-include
 # source maps and any stale build artifact. List the extension-host bundle, the lazily loaded SDK
-# bundle and the two webview bundles.
+# bundle and the webview bundles.
 !dist/extension.mjs
 !dist/sdk.mjs
 !dist/webview.js
@@ -9,6 +9,8 @@
 !dist/mermaid.js
 !dist/connect.js
 !dist/connect.css
+!dist/whatsNew.js
+!dist/whatsNew.css
 !media/**
 !package.json
 !package.nls*.json
