@@ -14,6 +14,7 @@ const LOCAL_COMMANDS: CommandInfo[] = [
   { name: "new", description: STRINGS.newCommand },
   { name: "rename", description: STRINGS.renameCommand },
   { name: "undo", description: STRINGS.undoCommand },
+  { name: "sponsor", description: STRINGS.sponsorCommand },
 ];
 
 const MODEL_KEY = "opencode.lastModel";

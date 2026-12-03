@@ -35,6 +35,8 @@ import { parseJobInfo, type JobInfo } from "../shared/jobs";
 import { ChatCommandHandler } from "./commandHandler";
 import { WebviewMessageQueue } from "./messageQueue";
 import { ExecutionStateService, type ExecutionState } from "./executionState";
+import { SupportPromptService } from "./supportPrompt";
+import { projectLinks, type ProjectPackage } from "../shared/projectLinks";
 import { createControllerState } from "./services/controllerState";
 import { isWithinWorkspace, resolveWithinWorkspace } from "./workspacePath";
 import { ChatDraftActions } from "./services/draftActions";
@@ -103,6 +105,8 @@ export class ChatController implements vscode.Disposable {
   private readonly externalAttention: ExternalAttentionService;
   /** Running background jobs of all kinds (shell, subagent, image, video, codemode). */
   private readonly jobs = new JobTracker();
+  /** Invitation to star, review or sponsor the project; see supportPrompt.ts. */
+  private readonly supportPrompt: SupportPromptService;
 
   /** Drops, picker, inline staging and the attachment path allowlist; see attachmentService.ts. */
   private readonly attachments: AttachmentService;
@@ -279,6 +283,17 @@ export class ChatController implements vscode.Disposable {
       }),
     );
     this.fileIcons = createFileIconThemeService(() => this.state.folder);
+    this.supportPrompt = new SupportPromptService({
+      globalState: ctx.globalState,
+      links: projectLinks(ctx.extension.packageJSON as ProjectPackage),
+      post: (msg) => this.post(msg),
+      isVisible: () => this.chatViews.isVisible,
+      openExternal: async (url) => {
+        await vscode.env.openExternal(vscode.Uri.parse(url));
+      },
+    });
+    const supportSub = this.execution.onDidChange((state) => this.supportPrompt.onExecution(state));
+    this.disposables.push(new vscode.Disposable(() => supportSub.dispose()));
     this.commandHandler = new ChatCommandHandler({
       getClient: () => this.client,
       getSessionId: () => this.state.sessionId,
@@ -344,6 +359,7 @@ export class ChatController implements vscode.Disposable {
       getWorkspaces: () => vscode.workspace.workspaceFolders ?? [],
       log: (line) => output.warn(line),
       prefillDraft: (text, attachments) => this.prefillDraft(text, attachments),
+      supportPrompt: (action) => this.supportPrompt.act(action),
     });
     this.permissionActions = new ChatPermissionActions({
       state: this.state,

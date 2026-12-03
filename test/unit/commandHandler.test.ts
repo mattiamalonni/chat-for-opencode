@@ -83,6 +83,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     t: (message: string) => message,
     confirmDanger: vi.fn(async () => undefined),
     copyToClipboard: vi.fn(async () => undefined),
+    supportPrompt: vi.fn(async () => undefined),
     getWorkspaces: () => [],
     log: vi.fn(),
     prefillDraft: vi.fn(),
@@ -117,6 +118,13 @@ describe("ChatCommandHandler", () => {
     await handler.handle(msg({ type: "send", text: "/new  write the tests", attachments: [], context: [] }));
     expect(hooks.newSession).toHaveBeenCalledTimes(1);
     expect(hooks.send).toHaveBeenCalledWith("write the tests", [], [], undefined);
+  });
+
+  it("/sponsor opens the support prompt without sending a prompt", async () => {
+    const { handler, hooks } = setup();
+    await handler.handle(msg({ type: "send", text: "/sponsor", attachments: [], context: [] }));
+    expect(hooks.post).toHaveBeenCalledWith({ type: "supportPrompt" });
+    expect(hooks.send).not.toHaveBeenCalled();
   });
 
   it("/rename renames the open session, and gives the text back without a title", async () => {

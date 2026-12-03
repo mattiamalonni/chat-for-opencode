@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { loadBundle } from "./chat/viewProvider";
 import { WHATS_NEW_SEEN_KEY } from "./chat/storageKeys";
 import type { AboutInfo, WhatsNewHostMessage, WhatsNewTab, WhatsNewText, WhatsNewWebviewMessage } from "./shared/protocol";
+import { projectLinks } from "./shared/projectLinks";
 import { isWhatsNewWebviewMessage } from "./shared/protocolGuards";
 import { changelogUrl, isUpdate, releaseNotes } from "./shared/whatsNew";
 
@@ -213,24 +214,21 @@ function aboutDetails(pkg: PackageJson): AboutInfo["details"] {
 }
 
 function aboutInfo(pkg: PackageJson): AboutInfo {
-  const repo = pkg.repository?.url?.replace(/^git\+/, "").replace(/\.git$/, "");
-  const github = repo && /^https:\/\/github\.com\//.test(repo) ? repo : undefined;
-  const marketplace =
-    pkg.publisher && pkg.name ? `https://marketplace.visualstudio.com/items?itemName=${pkg.publisher}.${pkg.name}` : undefined;
+  const project = projectLinks(pkg);
   const links: AboutInfo["links"] = [];
-  if (marketplace) links.push({ label: vscode.l10n.t("VS Code Marketplace"), url: marketplace });
-  if (github) {
-    links.push({ label: vscode.l10n.t("Source code on GitHub"), url: github });
-    links.push({ label: vscode.l10n.t("Report an issue"), url: pkg.bugs?.url ?? `${github}/issues` });
-    links.push({ label: vscode.l10n.t("MIT License"), url: `${github}/blob/main/LICENSE` });
-    links.push({ label: vscode.l10n.t("Third-party notices"), url: `${github}/blob/main/THIRD_PARTY_NOTICES.md` });
+  if (project.marketplace) links.push({ label: vscode.l10n.t("VS Code Marketplace"), url: project.marketplace });
+  if (project.repository) {
+    links.push({ label: vscode.l10n.t("Source code on GitHub"), url: project.repository });
+    if (project.issues) links.push({ label: vscode.l10n.t("Report an issue"), url: project.issues });
+    links.push({ label: vscode.l10n.t("MIT License"), url: `${project.repository}/blob/main/LICENSE` });
+    links.push({ label: vscode.l10n.t("Third-party notices"), url: `${project.repository}/blob/main/THIRD_PARTY_NOTICES.md` });
   }
   links.push({ label: vscode.l10n.t("OpenCode"), url: "https://opencode.ai" });
   // The same `sponsor.url` drives VS Code's own Sponsor button on the extension page.
   const actions: AboutInfo["support"]["actions"] = [];
-  if (pkg.sponsor?.url) actions.push({ label: vscode.l10n.t("Sponsor on GitHub"), url: pkg.sponsor.url, primary: true });
-  if (marketplace) actions.push({ label: vscode.l10n.t("Leave a review"), url: `${marketplace}&ssr=false#review-details` });
-  if (github) actions.push({ label: vscode.l10n.t("Star on GitHub"), url: github });
+  if (project.sponsor) actions.push({ label: vscode.l10n.t("Sponsor on GitHub"), url: project.sponsor, primary: true });
+  if (project.review) actions.push({ label: vscode.l10n.t("Leave a review"), url: project.review });
+  if (project.repository) actions.push({ label: vscode.l10n.t("Star on GitHub"), url: project.repository });
   return {
     description: vscode.l10n.t(
       "Unofficial chat for the open-source OpenCode coding agent: any model, zero setup, no telemetry. Native diffs, Allow/Reject on every edit, Plan → Build and subagents.",

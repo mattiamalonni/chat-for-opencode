@@ -15,6 +15,7 @@ body {
 /* One border token for every surface, so high-contrast themes never lose a boundary. */
 :root {
   --opencode-border: var(--vscode-widget-border, var(--vscode-panel-border, var(--vscode-contrastBorder, transparent)));
+  --support-heart: var(--vscode-charts-pink, var(--vscode-charts-red, #db61a2));
   /* Search uses the editor's find-match highlight colour for every hit, with a VS Code-like
      fallback for themes that leave it unset. Only the background changes: no border or underline. */
   --opencode-search-match: var(--vscode-editor-findMatchHighlightBackground, #ea5e00);
@@ -393,6 +394,155 @@ details[open] > summary > .chevron,
 .tool-open {
   flex: none;
   margin-right: 6px;
+}
+
+/* Support prompt: a small centred card over the chat, shown rarely after a reply. */
+.support-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--vscode-widget-shadow, rgba(0, 0, 0, 0.45));
+}
+
+.support-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  padding: 22px 18px 14px;
+  border: 1px solid var(--opencode-border);
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  box-shadow: 0 6px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+  text-align: center;
+  animation: support-in 160ms ease-out;
+}
+
+@keyframes support-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .support-dialog {
+    animation: none;
+  }
+}
+
+.support-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.support-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  color: var(--support-heart);
+  background: color-mix(in srgb, var(--support-heart) 16%, transparent);
+}
+
+.support-mark svg {
+  width: 18px;
+  height: 18px;
+}
+
+.support-dialog h2 {
+  margin: 0 0 6px;
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.support-dialog p {
+  margin: 0 0 16px;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.45;
+}
+
+.support-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.support-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--opencode-border);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground, transparent);
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  font: inherit;
+  cursor: pointer;
+}
+
+.support-action:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+.support-action.primary {
+  border-color: var(--vscode-button-border, transparent);
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.support-action.primary:hover {
+  background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
+}
+
+.support-action.sponsor svg {
+  color: var(--support-heart);
+}
+
+.support-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--opencode-border);
+  font-size: 0.92em;
+}
+
+.support-never {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+
+.support-never input {
+  margin: 0;
+  accent-color: var(--vscode-button-background);
+}
+
+.support-later {
+  padding: 2px 6px;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.support-later:hover {
+  text-decoration: underline;
 }
 
 .subagent-modal-backdrop {

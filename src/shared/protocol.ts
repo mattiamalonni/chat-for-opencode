@@ -20,6 +20,7 @@ import type {
 import type { Compatibility } from "./compatibility";
 import type { ContractReport } from "./contract";
 import type { Strings } from "./strings";
+import type { SupportPromptAction } from "./supportPrompt";
 import type { ReleaseNotes } from "./whatsNew";
 import type { UsageLimits, UsageStats } from "./usage";
 import type { McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
@@ -322,6 +323,8 @@ export type HostMessage =
    */
   | { type: "draftRestored"; sessionId?: string; text: string; force?: boolean }
   | { type: "focusInput" }
+  /** After a reply (see shared/supportPrompt.ts) or on `/sponsor`: invite to star, review or sponsor the project. */
+  | { type: "supportPrompt" }
   /** Scroll a message into view after a cross-session search jumped to it. */
   | { type: "revealMessage"; messageId: string; sessionId?: string }
   /** Editor context actions: fill the composer with an intent and attach the current selection. */
@@ -429,7 +432,9 @@ export type WebviewMessage =
   /** Re-fetch a subagent's child history when its card is expanded without live data. */
   | { type: "refreshSubagent"; sessionId: string }
   | { type: "dismissCompatibility"; version: string }
-  | { type: "dismissContract"; signature: string };
+  | { type: "dismissContract"; signature: string }
+  /** The user's answer to the support prompt; links are resolved by the host, never sent from here. */
+  | { type: "supportPrompt"; action: SupportPromptAction };
 
 /**
  * Messages of the dedicated Connect panel. They are separate from the chat protocol: a different

@@ -54,6 +54,7 @@ import { InboxPanel, ChangesPanel, TodoPanel } from "./panels";
 import { Picker } from "./picker";
 import { SessionList } from "./sessionList";
 import { SubagentModal } from "./subagentModal";
+import { SupportPrompt } from "./supportPrompt";
 import type { UsageData } from "./usagePanel";
 import { ToolsPanel, type ToolsData } from "./toolsPanel";
 interface Catalog {
@@ -119,6 +120,7 @@ export function App() {
   const [revealMessageId, setRevealMessageId] = useState<string | undefined>(undefined);
   const [showSessions, setShowSessions] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [showSupport, setShowSupport] = useState(false);
   const [toolsData, setToolsData] = useState<ToolsData>({});
   const [configChanged, setConfigChanged] = useState(false);
   const [asides, setAsides] = useState<AsideAnswer[]>(getAsides);
@@ -413,6 +415,9 @@ export function App() {
           // it put back, without clobbering anything the user typed in the meantime.
           if (msg.force) setRestoredDraft((prev) => ({ text: msg.text, token: (prev?.token ?? 0) + 1 }));
           else setDraftToken((n) => n + 1);
+          break;
+        case "supportPrompt":
+          setShowSupport(true);
           break;
         case "focusInput":
           setFocusToken((n) => n + 1);
@@ -981,6 +986,7 @@ export function App() {
                   onClose={() => setSubagentStack([])}
                 />
               )}
+              {showSupport && <SupportPrompt onClose={() => setShowSupport(false)} />}
             </div>
           </WebviewErrorBoundary>
         </SubagentNavContext.Provider>

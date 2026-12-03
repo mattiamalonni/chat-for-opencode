@@ -312,6 +312,7 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   refreshSubagent: shape({ sessionId: str() }),
   dismissCompatibility: shape({ version: str(256) }),
   dismissContract: shape({ signature: str(256) }),
+  supportPrompt: shape({ action: oneOf(["star", "sponsor", "review", "later", "never"] as const) }),
 };
 
 const HOST_VALIDATORS: Record<string, Check> = {
@@ -398,6 +399,7 @@ const HOST_VALIDATORS: Record<string, Check> = {
   drafts: shape({ drafts: rec(str(MAX_TEXT)), globalDraft: opt(str(MAX_TEXT)) }),
   draftRestored: shape({ sessionId: opt(str()), text: str(MAX_TEXT), force: opt(bool) }),
   focusInput: () => true,
+  supportPrompt: () => true,
   revealMessage: shape({ messageId: str(), sessionId: opt(str()) }),
   prefillDraft: shape({ sessionId: opt(str()), text: str(MAX_TEXT), attachments: arr(isAttachment), template: opt(bool) }),
   reverted: shape({ sessionId: str(), text: str(MAX_TEXT) }),

@@ -89,6 +89,7 @@ describe("CatalogService", () => {
       { name: "new", description: "Start a new session, then send the rest of the prompt there" },
       { name: "rename", description: "Rename the current session" },
       { name: "undo", description: "Roll back the last turn and put its prompt back in the composer" },
+      { name: "sponsor", description: "Support the project: star it, review it or sponsor it" },
     ]);
   });
 
@@ -111,6 +112,7 @@ describe("CatalogService", () => {
       { name: "new", description: "Start a new session, then send the rest of the prompt there" },
       { name: "rename", description: "Rename the current session" },
       { name: "undo", description: "Roll back the last turn and put its prompt back in the composer" },
+      { name: "sponsor", description: "Support the project: star it, review it or sponsor it" },
     ]);
   });
 

@@ -44,6 +44,10 @@ export const IconFileData = fileSvg("M5 8h6v5H5zm0 1.7h6M8 8v5");
 export const IconFileDoc = fileSvg("M5 8.6h6M5 10.4h6M5 12.2h3.8");
 export const IconSelection = svg("M2 3h12v1H2zm0 3h8v1H2zm0 3h12v1H2zm0 3h6v1H2z");
 export const IconTool = svg("M13.6 2.4a3.5 3.5 0 0 0-4.7 4.2L2.2 13.3l1.5 1.5 6.7-6.7a3.5 3.5 0 0 0 4.2-4.7l-2 2-1.5-.4-.4-1.5z");
+export const IconStar = svg("M8 1.2l2.1 4.3 4.7.7-3.4 3.3.8 4.7L8 12l-4.2 2.2.8-4.7L1.2 6.2l4.7-.7z");
+export const IconHeart = svg(
+  "M8 14.3 6.9 13.3C3 9.8 1 8 1 5.6 1 3.6 2.6 2 4.6 2c1.1 0 2.2.5 2.9 1.4L8 4l.5-.6C9.2 2.5 10.3 2 11.4 2 13.4 2 15 3.6 15 5.6c0 2.4-2 4.2-5.9 7.7z",
+);
 export const IconCheck = svg("M6.3 11.3 2.7 7.7l-1 1 4.6 4.6 8-8-1-1z");
 export const IconCopy = svg("M5.5 2h7.5v9h-1.5V3.5H5.5zm-3 3h7.5v9H2.5zm1.5 1.5v6h4.5v-6z");
 export const IconShield = function IconShield(props: P) {

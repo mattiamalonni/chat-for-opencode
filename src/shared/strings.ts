@@ -275,6 +275,7 @@ export const STRINGS = {
   newCommand: "Start a new session, then send the rest of the prompt there",
   renameCommand: "Rename the current session",
   undoCommand: "Roll back the last turn and put its prompt back in the composer",
+  sponsorCommand: "Support the project: star it, review it or sponsor it",
   customAnswer: "Other…",
   interrupted: "Response interrupted.",
   failedResponse: "The response failed",
@@ -330,6 +331,15 @@ export const STRINGS = {
   turnStatsUnknown: "n/a",
   dismiss: "Dismiss",
   details: "Details",
+  // Invitation to support the project (see shared/supportPrompt.ts); nothing is ever gated.
+  supportTitle: "Enjoying Chat for OpenCode?",
+  supportText:
+    "It's free and open source, and it will stay that way. If it helps your work, a star, a review or a sponsorship helps it keep going.",
+  supportStar: "Star on GitHub",
+  supportReview: "Leave a review",
+  supportSponsor: "Sponsor on GitHub",
+  supportLater: "Not now",
+  supportNever: "Don't ask again",
   // Connect panel (the graphical equivalent of `/connect`)
   connectTitle: "Accounts & providers",
   connectSubtitle: "Sign in to the model providers OpenCode uses. Credentials are stored by OpenCode, not by this extension.",

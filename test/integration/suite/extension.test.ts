@@ -90,7 +90,7 @@ describe("chat-for-opencode extension", () => {
     );
     assert.deepEqual(
       catalog.commands?.map((c) => c.name),
-      ["mock-init", "fork", "compact", "btw", "new", "rename", "undo"],
+      ["mock-init", "fork", "compact", "btw", "new", "rename", "undo", "sponsor"],
     );
     assert.deepEqual(catalog.selectedModel, { id: "mock-fast", providerID: "mock" });
     const sessions = await waitFor(() => lastPosted("sessions"), "sessions");
@@ -834,6 +834,13 @@ describe("chat-for-opencode extension", () => {
     await vscode.commands.executeCommand("opencode.about");
     assert.strictEqual(panels().length, 1, "About reveals the same panel on its other tab");
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  });
+
+  it("/sponsor opens the support prompt in the chat", async () => {
+    const mark = posted.length;
+    await controller.receive({ type: "send", text: "/sponsor", attachments: [], context: [] });
+    await waitFor(() => posted.slice(mark).find((m) => m.type === "supportPrompt"), "the supportPrompt message");
+    assert.ok(!posted.slice(mark).some((m) => m.type === "notice"), "no error notice");
   });
 
   it("/btw answers a side question without adding it to the conversation", async () => {

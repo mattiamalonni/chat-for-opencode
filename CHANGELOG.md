@@ -15,7 +15,11 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   for bug reports, and links to the Marketplace, source code, issues and licenses.
 - **User — Support the project:** the About tab has a small card to sponsor the extension on
   GitHub Sponsors, leave a review or star the repository; the extension page in VS Code and on the
-  Marketplace shows a **Sponsor** button. Nothing else asks for it.
+  Marketplace shows a **Sponsor** button.
+- **User — An invitation to support:** every 40 completed replies, and at most once every 4 hours,
+  a small dialog over the chat suggests a star, a review or a sponsorship, only once a reply has
+  finished. _Don't ask again_ (or any of its actions) ends it for good, and `/sponsor` opens it on
+  demand. Everything stays free.
 
 ## 0.6.3 — 2026-12-02
 

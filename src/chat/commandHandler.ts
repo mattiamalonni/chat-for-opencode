@@ -9,6 +9,7 @@
 import type * as vscode from "vscode";
 import type { FileDiff, ModelRef, SessionInfo } from "../shared/api";
 import type { ActionId, ArchivedSession, Attachment, ContextItem, DroppedFile, HostMessage, WebviewMessage } from "../shared/protocol";
+import type { SupportPromptAction } from "../shared/supportPrompt";
 import type { OpenCodeClient } from "../client/http";
 import type { ExecutionStateService } from "./executionState";
 import type { Generation } from "./generation";
@@ -93,10 +94,12 @@ export interface CommandHandlerHooks {
   log(line: string): void;
   /** Put text (and its files) back in the composer, e.g. when a local command was refused. */
   prefillDraft(text: string, attachments: Attachment[]): void;
+  /** Records the answer to the support prompt and opens the chosen link. */
+  supportPrompt(action: SupportPromptAction): Promise<void>;
 }
 
 /** Local slash commands handled here; `/fork`, `/compact` and `/btw` live with prompt delivery. */
-const LOCAL_COMMAND = /^\/(new|rename|undo)(?:\s+([\s\S]*))?$/;
+const LOCAL_COMMAND = /^\/(new|rename|undo|sponsor)(?:\s+([\s\S]*))?$/;
 
 export class ChatCommandHandler {
   constructor(private readonly hooks: CommandHandlerHooks) {}
@@ -463,13 +466,17 @@ export class ChatCommandHandler {
         await h.globalState.update(CONTRACT_DISMISSED_KEY, msg.signature);
         h.postConnection();
         return;
+      case "supportPrompt":
+        await h.supportPrompt(msg.action);
+        return;
     }
   }
 
   /** MCP servers and saved permissions of the connected folder; a list the server cannot give is `null`. */
   /**
    * `/new [prompt]` opens a new session (and sends the prompt there), `/rename <title>` renames the
-   * open one and `/undo` rolls back its last turn through the usual confirmation. Returns false when
+   * open one, `/undo` rolls back its last turn through the usual confirmation and `/sponsor` opens the
+   * support prompt on demand (outside its schedule). Returns false when
    * the text is not one of them, so it is sent as a normal prompt.
    */
   private async localCommand(
@@ -494,6 +501,10 @@ export class ChatCommandHandler {
         await h.newSession();
         if (arg) await h.send(arg, attachments, context, delivery);
         else if (attachments.length) h.prefillDraft("", attachments);
+        return true;
+      case "sponsor":
+        h.post({ type: "supportPrompt" });
+        if (attachments.length) h.prefillDraft("", attachments);
         return true;
       case "rename":
         if (!sid) return refuse(h.t("There is no conversation to rename yet."));
