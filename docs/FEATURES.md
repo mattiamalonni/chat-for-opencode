@@ -213,7 +213,7 @@ project are therefore not shown here.
   server actually returns (e.g. _Build_ / _Plan_). A model's reasoning effort is a side menu of its row
   in the model picker (hover the model or press `→`; a plain click uses the default effort), with what the
   model accepts (e.g. _Text, Image, Tools_) under the efforts; closed,
-  the picker shows the context window and effort after the model name (e.g. _Hy4 flash Free  1M · High_).
+  the picker shows the context window and effort after the model name (e.g. _Hy4 flash Free 1M · High_).
   `Cmd/Ctrl+M` opens the model picker while the chat has focus and returns focus to the composer after
   a selection.
 - **Onboarding**: the welcome screen offers starter prompts that the current editor context can
