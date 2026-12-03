@@ -95,11 +95,23 @@ test("the checkbox posts the setting and follows host updates", async ({ page })
   await expect(box).toBeChecked();
 });
 
-test("links open through the host", async ({ page }) => {
+test("links open through the host, and only once", async ({ page }) => {
+  // VS Code's webview frame opens any clicked `<a href>` from a window "click" listener that
+  // ignores preventDefault(); a click reaching it would open the page a second time.
+  await page.evaluate(() => {
+    const w = window as unknown as { __windowLinkClicks: number };
+    w.__windowLinkClicks = 0;
+    window.addEventListener("click", (e) => {
+      if ((e.target as Element).closest("a")) w.__windowLinkClicks++;
+    });
+  });
   await page.getByRole("link", { name: "docs" }).click();
   expect((await posted(page)).at(-1)).toEqual({ type: "openLink", href: "https://example.test/docs" });
   await page.getByRole("link", { name: /Full changelog/ }).click();
   expect((await posted(page)).at(-1)).toEqual({ type: "openLink", href: "https://example.test/CHANGELOG.md" });
+  await page.getByRole("tab", { name: TEXT.tabAbout }).click();
+  await page.getByRole("link", { name: /Report an issue/ }).click();
+  expect(await page.evaluate(() => (window as unknown as { __windowLinkClicks: number }).__windowLinkClicks)).toBe(0);
 });
 
 test("says so when there are no notes", async ({ page }) => {

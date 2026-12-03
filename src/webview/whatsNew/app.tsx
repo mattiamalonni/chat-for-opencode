@@ -38,11 +38,16 @@ function formatDate(date: string): string {
   }
 }
 
-/** Links inside the notes open in the browser through the host, never inside the webview. */
+/**
+ * Links open in the browser through the host. VS Code's webview frame also opens any clicked
+ * `<a href>` from a bubbling `click` listener on the window that ignores `preventDefault()`, so the
+ * event must stop here or the page opens twice.
+ */
 function onLinkClick(e: MouseEvent): void {
   const link = (e.target as HTMLElement | null)?.closest("a");
   if (!link) return;
   e.preventDefault();
+  e.stopPropagation();
   const href = link.getAttribute("href");
   if (href) post({ type: "openLink", href });
 }

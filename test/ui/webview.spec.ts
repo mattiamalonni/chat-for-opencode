@@ -1339,8 +1339,17 @@ test("renders markdown with highlighted code and copies code via the host", asyn
   await expect(page.locator(".md [onerror]")).toHaveCount(0);
   await page.getByRole("button", { name: STRINGS.copy, exact: true }).click();
   expect(await lastPosted(page, "copy")).toEqual({ type: "copy", text: "const answer: number = 42;" });
+  // VS Code's webview frame opens clicked links from a window listener; it must never see this one.
+  await page.evaluate(() => {
+    const w = window as unknown as { __windowLinkClicks: number };
+    w.__windowLinkClicks = 0;
+    window.addEventListener("click", (e) => {
+      if ((e.target as Element).closest("a")) w.__windowLinkClicks++;
+    });
+  });
   await page.getByRole("link", { name: "docs" }).click();
   expect(await lastPosted(page, "openLink")).toEqual({ type: "openLink", href: "https://opencode.ai" });
+  expect(await page.evaluate(() => (window as unknown as { __windowLinkClicks: number }).__windowLinkClicks)).toBe(0);
 });
 
 test("a code block can be applied to the file referenced just above it", async ({ page }) => {

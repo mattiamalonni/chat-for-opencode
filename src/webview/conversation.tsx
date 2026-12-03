@@ -390,12 +390,16 @@ export function Conversation({
     const fileLink = target.closest<HTMLElement>("[data-file]");
     if (fileLink) {
       e.preventDefault();
+      e.stopPropagation();
       post({ type: "openFile", path: fileLink.dataset.file ?? "" });
       return;
     }
     const link = target.closest("a[href]");
     if (link) {
+      // VS Code's webview frame opens any clicked `<a href>` itself, from a window listener that
+      // ignores preventDefault(): stop the event so the link is not opened twice.
       e.preventDefault();
+      e.stopPropagation();
       post({ type: "openLink", href: link.getAttribute("href") ?? "" });
     }
   };
