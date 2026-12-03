@@ -3071,10 +3071,6 @@ button:disabled {
   flex-shrink: 2;
 }
 
-.picker.variant {
-  flex-shrink: 0;
-}
-
 .picker-trigger {
   display: inline-flex;
   align-items: center;
@@ -3257,6 +3253,80 @@ button:disabled {
 
 .picker-option.active .picker-meta {
   color: inherit;
+}
+
+/* Reasoning effort: a side menu of the model option, opened by hovering it or with ArrowRight. */
+.picker-model-details,
+.picker-submenu .picker-label {
+  text-transform: capitalize;
+}
+
+/* Closed model picker: "Name  1M · High". The name truncates; effort and context stay whole. */
+.picker.model .picker-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.picker-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker-model-details {
+  flex: none;
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.picker-submenu {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  max-width: 260px;
+  background: var(--vscode-quickInput-background, var(--vscode-editorWidget-background));
+  color: var(--vscode-quickInput-foreground, var(--vscode-foreground));
+  border: 1px solid var(--opencode-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+.picker-sub-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+/* Under the efforts: what the model accepts (e.g. "Text, Image, Tools"). */
+.picker-sub-info {
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--opencode-border);
+  font-size: 0.85em;
+  line-height: 1.45;
+  color: var(--vscode-descriptionForeground);
+}
+
+.picker-sub-info > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-submenu .picker-option {
+  align-items: center;
+  padding: 4px 4px 4px 8px;
+}
+
+.picker-submenu .picker-check {
+  margin-left: auto;
+  padding-left: 12px;
+  box-sizing: content-box;
 }
 
 .context-meter {

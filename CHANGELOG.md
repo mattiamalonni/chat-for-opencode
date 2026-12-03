@@ -6,6 +6,11 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Reasoning effort inside the model picker:** hover a model (or press `→`) to pick
+  _Default_, _High_, … from a side menu, which also shows what the model accepts
+  (e.g. _Text, Image, Tools_); clicking the model itself uses its default effort. The
+  separate effort dropdown is gone: the closed model picker shows the context window and the effort
+  after the name (e.g. _Hy4 flash Free  1M · High_).
 - **User — Mention agents with `#`:** type `#` in the composer to pick a subagent such as
   `#explore` or `#general` and suggest the model hand work to it; `@` stays for files. The prompt
   reaches OpenCode as its usual `@agent` mention, without switching the session's agent.

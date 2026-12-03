@@ -49,6 +49,13 @@ export const STRINGS = {
   searchModels: "Search models",
   noModelsFound: "No matching models",
   contextWindow: "{0} context window",
+  // What a model accepts, under its reasoning efforts in the model picker.
+  modelInputText: "Text",
+  modelInputImage: "Image",
+  modelInputAudio: "Audio",
+  modelInputVideo: "Video",
+  modelInputPdf: "PDF",
+  modelTools: "Tools",
   contextUsage: "Context: {0} of {1} tokens used ({2}%)",
   contextUsageUnknown: "Context: {0} tokens window, usage available after the first reply",
   sessionCost: "Session cost: {0}",

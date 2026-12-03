@@ -29,6 +29,7 @@ const MODELS = [
     name: "Hy4 flash Free",
     enabled: true,
     variants: [{ id: "none" }, { id: "high" }],
+    capabilities: { tools: true, input: ["text", "image", "hologram"], output: ["text"] },
     limit: { context: 1048576, output: 65536 },
   },
   {
@@ -2452,11 +2453,19 @@ test("custom pickers: agent, variant and searchable model (mouse + keyboard)", a
   expect(await lastPosted(page, "setAgent")).toEqual({ type: "setAgent", agent: "plan" });
   await expect(agentList).toHaveCount(0);
 
-  // Keyboard: open with ArrowDown, move, confirm with Enter; Escape closes without changing.
-  const variant = page.getByRole("button", { name: new RegExp(`^${STRINGS.variant}:`) });
-  await variant.focus();
+  // Reasoning effort is a side menu of the model row: ArrowRight opens it, ArrowLeft/Escape leave it.
+  expect(await page.getByRole("button", { name: new RegExp(`^${STRINGS.variant}:`) }).count()).toBe(0);
+  const modelTrigger = page.getByRole("button", { name: `${STRINGS.model}: Hy4 flash Free` });
+  await modelTrigger.focus();
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("listbox", { name: STRINGS.variant })).toBeVisible();
+  const efforts = page.getByRole("listbox", { name: STRINGS.variant });
+  await page.keyboard.press("ArrowRight");
+  await expect(efforts).toBeVisible();
+  await expect(efforts.getByRole("option")).toHaveText([STRINGS.defaultVariant, "none", "high"]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(efforts).toHaveCount(0);
+  await expect(page.getByRole("listbox", { name: STRINGS.model })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -2464,10 +2473,13 @@ test("custom pickers: agent, variant and searchable model (mouse + keyboard)", a
     type: "setModel",
     model: { providerID: "opencode", id: "hy4-flash-free", variant: "high" },
   });
-  await expect(variant).toBeFocused();
-  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("listbox", { name: STRINGS.model })).toHaveCount(0);
+  // A model without efforts has no side menu.
+  await modelTrigger.click();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
+  await expect(efforts).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox", { name: STRINGS.variant })).toHaveCount(0);
 
   await page.getByRole("button", { name: `${STRINGS.model}: Hy4 flash Free` }).click();
   const models = page.getByRole("listbox", { name: STRINGS.model });
@@ -2601,15 +2613,17 @@ test("Ctrl+G on a session without turns shows an empty timeline", async ({ page 
 test("picker popup stays inside a narrow view", async ({ page }) => {
   await page.setViewportSize({ width: 260, height: 600 });
   await boot(page);
-  const variantValue = page.locator(".picker.variant .picker-value");
-  await expect(variantValue).toHaveText(STRINGS.defaultVariant);
-  expect(await variantValue.evaluate((el: HTMLElement) => el.scrollWidth)).toBeLessThanOrEqual(
-    await variantValue.evaluate((el: HTMLElement) => el.clientWidth),
-  );
-  await page.getByRole("button", { name: new RegExp(`^${STRINGS.variant}:`) }).click();
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.model}:`) }).click();
   const box = await page.locator(".picker-popup").boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(260);
+  // The effort side menu has no room beside the popup here: it opens under the row, inside the view.
+  await page.locator(".picker-option.selected").hover();
+  const sub = page.getByRole("listbox", { name: STRINGS.variant });
+  await expect(sub).toBeVisible();
+  const subBox = await sub.boundingBox();
+  expect(subBox!.x).toBeGreaterThanOrEqual(0);
+  expect(subBox!.x + subBox!.width).toBeLessThanOrEqual(260);
 });
 
 test("session list: switch and delete with confirmation", async ({ page }) => {
@@ -2637,46 +2651,74 @@ test("session list: switch and delete with confirmation", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
 });
 
-test("a selected variant the model does not list still shows in the effort picker", async ({ page }) => {
+test("a selected variant the model does not list still shows in the effort menu", async ({ page }) => {
   await boot(page);
-  const variant = page.getByRole("button", { name: new RegExp(`^${STRINGS.variant}:`) });
-  await expect(variant.locator(".picker-value")).toHaveText(STRINGS.defaultVariant);
-  // A session started elsewhere can carry a variant the model list does not have: never a blank box.
-  await host(page, {
-    type: "catalog",
-    models: MODELS as never,
-    agents: AGENTS as never,
-    skills: [],
-    selectedModel: { id: "hy4-flash-free", providerID: "opencode", variant: "max" },
-    selectedAgent: "build",
-  });
-  await expect(variant.locator(".picker-value")).toHaveText("max");
+  const trigger = page.locator(".picker.model .picker-trigger");
+  const details = trigger.locator(".picker-model-details");
+  // Closed, the picker shows the context window and the effort after the name.
+  await expect(details).toHaveText(`1M · ${STRINGS.defaultVariant}`);
+  await expect(trigger).toHaveAccessibleName(
+    `${STRINGS.model}: Hy4 flash Free, 1M context window, ${STRINGS.variant} ${STRINGS.defaultVariant}`,
+  );
+  const catalog = (variant: string) =>
+    host(page, {
+      type: "catalog",
+      models: MODELS as never,
+      agents: AGENTS as never,
+      skills: [],
+      selectedModel: { id: "hy4-flash-free", providerID: "opencode", variant },
+      selectedAgent: "build",
+    });
+  // A session started elsewhere can carry a variant the model list does not have: never hidden.
+  await catalog("max");
+  await expect(details).toHaveText("1M · max");
+  await expect(trigger).toHaveAccessibleName(`${STRINGS.model}: Hy4 flash Free, 1M context window, ${STRINGS.variant} max`);
   // OpenCode names the model's default effort "default": that is the Default entry, not a second one.
-  await host(page, {
-    type: "catalog",
-    models: MODELS as never,
-    agents: AGENTS as never,
-    skills: [],
-    selectedModel: { id: "hy4-flash-free", providerID: "opencode", variant: "default" },
-    selectedAgent: "build",
-  });
-  await expect(variant.locator(".picker-value")).toHaveText(STRINGS.defaultVariant);
-  await variant.click();
+  await catalog("default");
+  await expect(details).toHaveText(`1M · ${STRINGS.defaultVariant}`);
+  await trigger.click();
+  await page.keyboard.press("ArrowRight");
   const efforts = page.getByRole("listbox", { name: STRINGS.variant }).getByRole("option");
   await expect(efforts).toHaveCount(3);
   await expect(efforts.first()).toHaveAttribute("aria-selected", "true");
+  // Under the efforts: what the model accepts (unknown kinds as reported).
+  const info = page.locator(".picker-sub-info > div");
+  await expect(info).toHaveText([`${STRINGS.modelInputText}, ${STRINGS.modelInputImage}, hologram, ${STRINGS.modelTools}`]);
+  await expect(page.getByRole("listbox", { name: STRINGS.variant })).toHaveAccessibleDescription(
+    `${STRINGS.modelInputText}, ${STRINGS.modelInputImage}, hologram, ${STRINGS.modelTools}`,
+  );
   await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await catalog("max");
+  await trigger.click();
+  // Hovering a model opens its efforts; clicking the model itself keeps whatever it uses.
+  await page.locator(".picker-option.selected").hover();
+  await expect(efforts).toHaveCount(4);
+  await page.getByRole("listbox", { name: STRINGS.variant }).getByRole("option", { name: STRINGS.defaultVariant }).click();
+  expect(await lastPosted(page, "setModel")).toEqual({ type: "setModel", model: { providerID: "opencode", id: "hy4-flash-free" } });
+
+  // Moving to a model without efforts closes the side menu; picking it uses its default.
+  await trigger.click();
+  await page.locator(".picker-option.selected").hover();
+  await expect(efforts).toHaveCount(4);
+  const sonnet = page.getByRole("listbox", { name: STRINGS.model }).getByRole("option", { name: /Claude Sonnet/ });
+  // In a sidebar-wide view the menu sits over the right part of nearby rows: their names stay reachable.
+  await sonnet.locator(".picker-label").hover();
+  await expect(efforts).toHaveCount(0);
+  await sonnet.click();
   await host(page, {
     type: "catalog",
     models: MODELS as never,
     agents: AGENTS as never,
     skills: [],
-    selectedModel: { id: "hy4-flash-free", providerID: "opencode", variant: "max" },
+    selectedModel: { id: "claude-sonnet-5.5", providerID: "github-copilot" },
     selectedAgent: "build",
   });
-  await variant.click();
-  await page.getByRole("listbox", { name: STRINGS.variant }).getByRole("option", { name: STRINGS.defaultVariant }).click();
-  expect(await lastPosted(page, "setModel")).toEqual({ type: "setModel", model: { providerID: "opencode", id: "hy4-flash-free" } });
+  await expect(details).toHaveText("200K");
+  expect(await lastPosted(page, "setModel")).toEqual({
+    type: "setModel",
+    model: { providerID: "github-copilot", id: "claude-sonnet-5.5" },
+  });
 });
 
 test("session list: archive a session, browse the archive and restore it", async ({ page }) => {
@@ -3478,6 +3520,8 @@ test("model picker shows context windows and the meter shows context usage", asy
   const models = page.getByRole("listbox", { name: STRINGS.model });
   await expect(models.getByRole("option", { name: /Claude Sonnet/ }).locator(".picker-meta")).toHaveText("200K200K context window");
   await expect(models.getByRole("option", { name: /Hy4/ }).locator(".picker-meta [aria-hidden]")).toHaveText("1M");
+  // Name, id and context size only: the effort is not shown in the row.
+  await expect(models.getByRole("option", { name: /Hy4/ })).toHaveText("Hy4 flash Freehy4-flash-free1M1M context window");
   await page.waitForTimeout(150);
   await page.screenshot({ path: join(SHOTS, "11-model-context-dark.png") });
   await page.keyboard.press("Escape");

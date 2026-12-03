@@ -209,9 +209,13 @@ project are therefore not shown here.
 - **One chat, several views**: opens on the right in the Secondary Side Bar like Copilot Chat,
   movable anywhere with _OpenCode: Move Chat View…_ or drag and drop.
   _OpenCode: Open Chat in Editor_ opens a second, wider view of the same session.
-- **Custom, searchable pickers** for models, reasoning effort and agents, grouped by provider and
-  filled with what your server actually returns (e.g. _Build_ / _Plan_). `Cmd/Ctrl+M` opens the model
-  picker while the chat has focus and returns focus to the composer after a selection.
+- **Custom, searchable pickers** for models and agents, grouped by provider and filled with what your
+  server actually returns (e.g. _Build_ / _Plan_). A model's reasoning effort is a side menu of its row
+  in the model picker (hover the model or press `→`; a plain click uses the default effort), with what the
+  model accepts (e.g. _Text, Image, Tools_) under the efforts; closed,
+  the picker shows the context window and effort after the model name (e.g. _Hy4 flash Free  1M · High_).
+  `Cmd/Ctrl+M` opens the model picker while the chat has focus and returns focus to the composer after
+  a selection.
 - **Onboarding**: the welcome screen offers starter prompts that the current editor context can
   satisfy, or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
   with the missing action one click away.
