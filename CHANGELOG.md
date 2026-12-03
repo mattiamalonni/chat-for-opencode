@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.6.5 — 2026-12-03
 
 - **User — Reasoning effort inside the model picker:** hover a model (or press `→`) to pick
   _Default_, _High_, … from a side menu, which also shows what the model accepts
