@@ -112,6 +112,11 @@ settings, see [REFERENCE.md](REFERENCE.md).
   with your active file icon theme's icons (including dark/light/high-contrast and glyph fonts).
 - **`@` mentions** are reserved for files, with fuzzy workspace search: picking a file attaches it as
   a chip and removes the `@query` from the input.
+- **`#` mentions** name a subagent (`#explore`, `#general`, your own agents with `mode: subagent` or
+  `all`; hidden and primary agents are left out) to suggest the model delegate to it. Known names are
+  highlighted; when the prompt is sent each becomes OpenCode's `@agent` (with the matching `agents`
+  entry), so the session's own agent does not change. `#` opens suggestions only while an agent
+  matches, so `#123` or a Markdown heading stays plain text.
 - **Attach external files** by dragging them into the chat (hold **Shift**: VS Code otherwise opens
   the file), pasting a file into the prompt, or using the folder button's native picker. Files
   outside the workspace — and all local files when using an external endpoint — are sent inline.

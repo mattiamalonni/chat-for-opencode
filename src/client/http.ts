@@ -23,6 +23,7 @@ import type {
   SessionMessage,
 } from "../shared/api";
 import type { ServerEvent } from "../shared/api";
+import type { AgentMention } from "../shared/agentMentions";
 import { normalizeUsageLimits, normalizeUsageStats, type UsageLimits, type UsageStats } from "../shared/usage";
 import {
   normalizeMcpServers,
@@ -218,8 +219,17 @@ export class OpenCodeClient {
     return index < 0 ? undefined : page.slice(0, index).reverse();
   }
 
-  async prompt(id: string, text: string, files: FileAttachment[] = [], delivery?: "steer" | "queue"): Promise<{ id: string }> {
-    const res = await this.call(() => this.api.session.prompt({ sessionID: id, text, files, delivery }));
+  /** `agents` names the agents `@`-mentioned in `text` (see `resolveAgentMentions`). */
+  async prompt(
+    id: string,
+    text: string,
+    files: FileAttachment[] = [],
+    delivery?: "steer" | "queue",
+    agents: AgentMention[] = [],
+  ): Promise<{ id: string }> {
+    const res = await this.call(() =>
+      this.api.session.prompt({ sessionID: id, text, files, delivery, ...(agents.length > 0 ? { agents } : {}) }),
+    );
     return { id: String(res.id) };
   }
 

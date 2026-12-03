@@ -64,6 +64,7 @@ export interface ComposerProps {
 
 import { Chips } from "./chips";
 import { promptVariableRanges } from "../../shared/promptVariables";
+import { AGENT_MENTION_RE, agentTokenRanges, mentionableAgents } from "../../shared/agentMentions";
 import { commandTokenRanges, FILE_MENTION_RE, SKILL_COMMAND_RE, type Mention, type MentionItem } from "./mention";
 import { MentionPopup } from "./mentionPopup";
 import { StatusBar } from "./statusBar";
@@ -206,7 +207,15 @@ export function Composer(props: ComposerProps) {
         : [],
     [mention?.kind, mention?.query, props.prompts],
   );
+  const agentOptions = useMemo(() => mentionableAgents(props.agents), [props.agents]);
+  const matchAgents = (query: string) =>
+    agentOptions.filter((a) => `${a.id} ${a.name} ${a.description ?? ""}`.toLowerCase().includes(query.toLowerCase()));
+  const agentResults: AgentInfo[] = useMemo(
+    () => (mention?.kind === "agent" ? matchAgents(mention.query).slice(0, 30) : []),
+    [mention?.kind, mention?.query, agentOptions],
+  );
   const results: MentionItem[] = [
+    ...agentResults.map((item): MentionItem => ({ kind: "agent", item })),
     ...promptResults.map((item): MentionItem => ({ kind: "prompt", item })),
     ...commandResults.map((item): MentionItem => ({ kind: "command", item })),
     ...skillResults.map((item): MentionItem => ({ kind: "skill", item })),
@@ -221,12 +230,15 @@ export function Composer(props: ComposerProps) {
     () => new Set([...props.commands.map((c) => c.name), ...props.skills.map((s) => s.id)]),
     [props.commands, props.skills],
   );
+  const agentNames = useMemo(() => new Set(agentOptions.map((a) => a.id)), [agentOptions]);
   const tokenRanges = useMemo(() => {
-    const commands = commandTokenRanges(text, commandNames).map((r) => ({ ...r, kind: "command" as const }));
+    const commands = [...commandTokenRanges(text, commandNames), ...agentTokenRanges(text, agentNames)]
+      .sort((a, b) => a.start - b.start)
+      .map((r) => ({ ...r, kind: "command" as const }));
     if (!props.variablesActive) return commands;
     const variables = promptVariableRanges(text).map((r) => ({ ...r, kind: "variable" as const }));
     return [...commands, ...variables].sort((a, b) => a.start - b.start);
-  }, [text, commandNames, props.variablesActive]);
+  }, [text, commandNames, agentNames, props.variablesActive]);
 
   // Keep the highlighted row inside the scrollable popup when walking a long list with the keys.
   useLayoutEffect(() => {
@@ -242,6 +254,14 @@ export function Composer(props: ComposerProps) {
 
   const updateMention = (value: string, caret: number) => {
     const beforeCaret = value.slice(0, caret);
+    // `#` opens suggestions only while some agent matches, so `#123` or `#include` never shows an
+    // empty popup (which would also hold on to Esc and the Up/Down prompt history).
+    const agentMatch = AGENT_MENTION_RE.exec(beforeCaret);
+    if (agentMatch) {
+      const found = matchAgents(agentMatch[2]).length > 0;
+      setMention(found ? { query: agentMatch[2], start: caret - agentMatch[2].length - 1, kind: "agent" } : undefined);
+      return;
+    }
     const skillMatch = SKILL_COMMAND_RE.exec(beforeCaret);
     const fileMatch = FILE_MENTION_RE.exec(beforeCaret);
     const match = skillMatch ?? fileMatch;
@@ -263,7 +283,15 @@ export function Composer(props: ComposerProps) {
     // Skills and slash commands stay in the text as `/skill` / `/command` (a skill is rewritten to
     // `@skill` when the prompt is sent). Files are attached as chips and sent separately as `files`,
     // so drop the `@query` instead of leaving it in the input.
-    const label = item.kind === "command" ? `/${item.item.name} ` : item.kind === "skill" ? `/${item.item.id} ` : "";
+    // Agents stay as `#agent` (rewritten to OpenCode's `@agent` when the prompt is sent).
+    const label =
+      item.kind === "command"
+        ? `/${item.item.name} `
+        : item.kind === "skill"
+          ? `/${item.item.id} `
+          : item.kind === "agent"
+            ? `#${item.item.id} `
+            : "";
     const next = text.slice(0, mention.start) + label + text.slice(caret);
     setText(next);
     setMention(undefined);

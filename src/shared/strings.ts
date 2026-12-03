@@ -5,7 +5,7 @@
  */
 export const STRINGS = {
   appName: "OpenCode",
-  inputPlaceholder: "Ask OpenCode… @ for files, / for skills, ! for shell",
+  inputPlaceholder: "Ask OpenCode… @ for files, # for agents, / for skills, ! for shell",
   inputLabel: "Message to OpenCode",
   send: "Send",
   stop: "Stop",
@@ -178,7 +178,7 @@ export const STRINGS = {
   compactBusy: "Wait for the current response to finish before compacting",
   compactCommand: "Compact the conversation, then send the rest of the prompt",
   welcomeStarters: "Try one of these",
-  welcomeHint: "Enter to send · @ for files · / for skills · ! for shell",
+  welcomeHint: "Enter to send · @ for files · # for agents · / for skills · ! for shell",
   starterExplain: "Explain the active file",
   starterBugs: "Find bugs in the selection",
   starterTests: "Write tests for the active file",

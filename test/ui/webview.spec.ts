@@ -2322,6 +2322,36 @@ test("known /commands and /skills are highlighted like links in the input", asyn
   await expect(highlight).toContainText("/mock-init /nope");
 });
 
+test("# suggests subagents, inserts #agent and highlights it; #123 opens nothing", async ({ page }) => {
+  await boot(page);
+  await host(page, {
+    type: "catalog",
+    models: MODELS as never,
+    agents: [
+      { id: "build", name: "Build", mode: "primary", hidden: false },
+      { id: "explore", name: "Explore", description: "Searches the codebase.", mode: "subagent", hidden: false },
+      { id: "title", name: "Title", mode: "subagent", hidden: true },
+    ] as never,
+    skills: [],
+    commands: [],
+    selectedModel: { id: "hy4-flash-free", providerID: "opencode" },
+    selectedAgent: "build",
+  });
+  const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
+  const highlight = page.locator(".input-highlight");
+
+  await input.fill("ask #");
+  await expect(page.locator(".mention-popup li")).toHaveCount(1);
+  await expect(page.locator(".mention-popup")).toContainText("#explore · Searches the codebase.");
+  await input.press("Enter");
+  await expect(input).toHaveValue("ask #explore ");
+  await expect(highlight.locator(".command-token")).toHaveText("#explore");
+
+  await input.fill("fixes #123");
+  await expect(page.locator(".mention-popup")).toHaveCount(0);
+  await expect(highlight.locator(".command-token")).toHaveCount(0);
+});
+
 test("keyboard navigation keeps the active suggestion scrolled into view", async ({ page }) => {
   await boot(page);
   const many = Array.from({ length: 30 }, (_, i) => ({

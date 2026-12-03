@@ -1,6 +1,6 @@
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
-import { IconTool } from "../icons";
+import { IconOpenCode, IconTool } from "../icons";
 import type { MentionItem } from "./mention";
 
 export function MentionPopup(props: { results: MentionItem[]; active: number; onPick: (item: MentionItem) => void; listId: string }) {
@@ -23,7 +23,9 @@ export function MentionPopup(props: { results: MentionItem[]; active: number; on
                   ? `command:${r.item.name}`
                   : r.kind === "prompt"
                     ? `prompt:${r.item.id}`
-                    : `skill:${r.item.id}`
+                    : r.kind === "agent"
+                      ? `agent:${r.item.id}`
+                      : `skill:${r.item.id}`
             }
             id={`mention-${i}`}
             role="option"
@@ -34,7 +36,13 @@ export function MentionPopup(props: { results: MentionItem[]; active: number; on
               pick(r);
             }}
           >
-            {r.kind === "file" ? <FileTypeIcon path={r.item.detail ?? r.item.name} /> : <IconTool />}
+            {r.kind === "file" ? (
+              <FileTypeIcon path={r.item.detail ?? r.item.name} />
+            ) : r.kind === "agent" ? (
+              <IconOpenCode />
+            ) : (
+              <IconTool />
+            )}
             <span class="mention-name">{r.kind === "prompt" ? r.item.title : r.item.name}</span>
             <span class="mention-path">
               {r.kind === "file"
@@ -43,7 +51,9 @@ export function MentionPopup(props: { results: MentionItem[]; active: number; on
                   ? `/${r.item.id} · ${r.item.description}`
                   : r.kind === "command"
                     ? `/${r.item.name}${r.item.description ? ` · ${r.item.description}` : ""}`
-                    : `@${r.item.id}${r.item.description ? ` · ${r.item.description}` : ""}`}
+                    : r.kind === "agent"
+                      ? `#${r.item.id}${r.item.description ? ` · ${r.item.description}` : ""}`
+                      : `@${r.item.id}${r.item.description ? ` · ${r.item.description}` : ""}`}
             </span>
           </li>
         ))

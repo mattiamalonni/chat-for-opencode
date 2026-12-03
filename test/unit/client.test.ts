@@ -129,6 +129,9 @@ describe("OpenCodeClient adapter over the SDK", () => {
     const files = [{ uri: "file:///work/a.ts", name: "a.ts" }];
     expect(await client.prompt("ses", "hello", files, "steer")).toEqual({ id: "msg_1" });
     expect(api.session.prompt).toHaveBeenCalledWith({ sessionID: "ses", text: "hello", files, delivery: "steer" });
+    const agents = [{ name: "explore", mention: { start: 4, end: 12, text: "@explore" } }];
+    await client.prompt("ses", "ask @explore", [], undefined, agents);
+    expect(api.session.prompt).toHaveBeenLastCalledWith({ sessionID: "ses", text: "ask @explore", files: [], delivery: undefined, agents });
     await client.command("ses", "init", "arg", files, "queue");
     expect(api.session.command).toHaveBeenCalledWith({ sessionID: "ses", name: "init", text: "arg", files, delivery: "queue" });
   });

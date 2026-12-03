@@ -1,4 +1,4 @@
-import type { CommandSuggestion, SkillSuggestion } from "../../shared/api";
+import type { AgentInfo, CommandSuggestion, SkillSuggestion } from "../../shared/api";
 import type { Attachment, PromptDefinition } from "../../shared/protocol";
 
 export const FILE_MENTION_RE = /(^|\s)@([^\s@]*)$/;
@@ -22,5 +22,6 @@ export type MentionItem =
   | { kind: "file"; item: Attachment }
   | { kind: "skill"; item: SkillSuggestion }
   | { kind: "command"; item: CommandSuggestion }
-  | { kind: "prompt"; item: PromptDefinition };
-export type Mention = { query: string; start: number; kind: "file" | "skill" };
+  | { kind: "prompt"; item: PromptDefinition }
+  | { kind: "agent"; item: AgentInfo };
+export type Mention = { query: string; start: number; kind: "file" | "skill" | "agent" };
