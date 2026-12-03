@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.6.4 — 2026-12-03
 
 - **User — A real What's New page:** after an update, the release notes open in their own editor
   tab instead of a Markdown preview, with each change titled, the releases added since your previous
