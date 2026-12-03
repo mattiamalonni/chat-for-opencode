@@ -40,7 +40,7 @@ repository keeps only `.gitkeep`.
   Generated from `package.json` + `package.nls.json` by `npm run gen:docs` and checked by
   `npm run verify:docs`.
 
-The supported OpenAPI snapshot is [`openapi-2.4.3.json`](openapi-2.4.3.json); the TypeScript types
+The supported OpenAPI snapshot is [`openapi-2.4.4.json`](openapi-2.4.4.json); the TypeScript types
 derived from it (`src/shared/openapi.generated.ts`) are checked in and verified in CI by
 `npm run gen:types`. Older snapshots live in git history only; the recorded 2.2.7 SSE fixtures are
-checked against the 2.4.3 schema.
+checked against the 2.4.4 schema.

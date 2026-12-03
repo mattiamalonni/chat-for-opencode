@@ -14,7 +14,7 @@ Any model. Zero setup. No telemetry.
 [![CI](https://github.com/mattiamalonni/chat-for-opencode/actions/workflows/ci.yml/badge.svg)](https://github.com/mattiamalonni/chat-for-opencode/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/mattiamalonni/chat-for-opencode)](LICENSE)
 [![Telemetry: none](https://img.shields.io/badge/telemetry-none-brightgreen)](#private-by-design)
-[![OpenCode SDK 2.4.3](https://img.shields.io/badge/OpenCode_SDK-2.4.3-blueviolet)](https://opencode.ai/docs/sdk/)
+[![OpenCode SDK 2.4.4](https://img.shields.io/badge/OpenCode_SDK-2.4.4-blueviolet)](https://opencode.ai/docs/sdk/)
 
 ![Chat for OpenCode: ask about the selected code, approve the proposed edit, see the fix applied](docs/images/demo.gif)
 

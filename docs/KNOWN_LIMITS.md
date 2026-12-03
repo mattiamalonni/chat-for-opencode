@@ -143,7 +143,7 @@ test or a manual probe actually ran.
   npm reports a high-severity advisory for that version. The extension keeps OpenCode's dependency
   tree intact instead of overriding a transitive package, so `npm audit --audit-level=high` stays
   dirty. The release gate checks `critical` advisories and `npm run audit:high` prints the full list.
-- **Version policy.** The extension ships a pinned SDK (2.4.3), so an installed release has exactly
+- **Version policy.** The extension ships a pinned SDK (2.4.4), so an installed release has exactly
   one OpenCode version and cannot drift at runtime. Upgrading OpenCode requires a new extension
   release; the embedded host does not read a CLI version from the machine. The contract smoke test,
   version banner and `src/shared/adapter.ts` normalisers apply to a server reached through

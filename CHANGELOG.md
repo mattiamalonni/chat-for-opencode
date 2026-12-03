@@ -4,6 +4,16 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — OpenCode 2.4.4:** the bundled OpenCode is now 2.4.4 (was 2.4.3), with more accurate
+  token counts after compaction, MCP tool calls retried across reconnects, and usage-limit reset
+  times in local time; sending a prompt or a `!` command to an archived session no longer
+  unarchives it.
+- **Internal — OpenAPI snapshot 2.4.4:** the contract snapshot and generated types follow the bundled
+  SDK; for the shapes the extension uses, 2.4.4 only adds a 409 on session shell and a 503 on
+  `/api/shell`, both handled as a failed shell command.
+
 ## 0.6.4 — 2026-12-03
 
 - **User — A real What's New page:** after an update, the release notes open in their own editor
