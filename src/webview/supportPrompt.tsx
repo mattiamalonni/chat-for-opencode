@@ -7,8 +7,8 @@ import { post } from "./vscode";
 
 /**
  * The invitation to support the project, shown over the chat after a reply (the host decides
- * when). Every way out (an action, "Not now", Escape, a click outside) posts one answer; with
- * "Don't ask again" ticked, closing it is "never" instead of "later".
+ * when). Every way out (an action, "Not now", Escape, a click outside) posts one answer, with
+ * whether "Don't ask again" was ticked; only that box ends the invitation.
  */
 export function SupportPrompt({ onClose }: { onClose: () => void }) {
   const t = useT();
@@ -19,10 +19,10 @@ export function SupportPrompt({ onClose }: { onClose: () => void }) {
   const answer = (action: SupportPromptAction) => {
     if (answered.current) return;
     answered.current = true;
-    post({ type: "supportPrompt", action });
+    post({ type: "supportPrompt", action, never });
     onClose();
   };
-  const dismiss = () => answer(never ? "never" : "later");
+  const dismiss = () => answer("later");
   const dismissRef = useRef(dismiss);
   dismissRef.current = dismiss;
 

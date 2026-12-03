@@ -312,7 +312,7 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   refreshSubagent: shape({ sessionId: str() }),
   dismissCompatibility: shape({ version: str(256) }),
   dismissContract: shape({ signature: str(256) }),
-  supportPrompt: shape({ action: oneOf(["star", "sponsor", "review", "later", "never"] as const) }),
+  supportPrompt: shape({ action: oneOf(["star", "sponsor", "review", "later", "never"] as const), never: opt(bool) }),
 };
 
 const HOST_VALIDATORS: Record<string, Check> = {

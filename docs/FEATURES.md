@@ -201,8 +201,8 @@ project are therefore not shown here.
   attachments and file references work across folders, and session rows show their folder. One
   folder is actively connected at a time; the folder picker in the header switches while each
   folder keeps its own last session.
-- **One chat, several views**: opens on the right in the Secondary Side Bar like Copilot Chat (VS
-  Code 1.104+), movable anywhere with _OpenCode: Move Chat View…_ or drag and drop.
+- **One chat, several views**: opens on the right in the Secondary Side Bar like Copilot Chat,
+  movable anywhere with _OpenCode: Move Chat View…_ or drag and drop.
   _OpenCode: Open Chat in Editor_ opens a second, wider view of the same session.
 - **Custom, searchable pickers** for models, reasoning effort and agents, grouped by provider and
   filled with what your server actually returns (e.g. _Build_ / _Plan_). `Cmd/Ctrl+M` opens the model
@@ -221,11 +221,12 @@ project are therefore not shown here.
   to paste them into a bug report, and links to the Marketplace, the source code, the issue tracker
   and the licenses. A small **Support the project** card links to GitHub Sponsors (the same link as
   the **Sponsor** button VS Code shows on the extension page), a Marketplace review and a GitHub star.
-- **An invitation to support the project**: every 40 completed replies, and at most once every 4
-  hours, a small dialog over the chat suggests a GitHub star, a review or a sponsorship. It appears
-  when a reply has finished, never while the agent works, and only in a visible chat. Any of its
-  actions, or _Don't ask again_, ends it for good. The extension is free and stays free: nothing is
-  ever locked behind it. `/sponsor` opens the same dialog whenever you like.
+- **An invitation to support the project**: each day, after 50, 150 and 300 completed
+  replies (at most three times a day), a small dialog over the chat suggests a GitHub star, a
+  review or a sponsorship. It appears when a reply has finished, never while the agent works, and
+  only in a visible chat. Only _Don't ask again_ ends it for good; its buttons just open the link.
+  The extension is free and stays free: nothing is ever locked behind it. `/sponsor` opens the same
+  dialog whenever you like.
 - Keyboard friendly and screen-reader labelled; works with IMEs. The UI follows VS Code's display
   language: English and Italian today (chat, Connect panel, notifications, commands, settings and
   walkthrough), English for any other locale.

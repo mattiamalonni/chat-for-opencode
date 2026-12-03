@@ -434,7 +434,8 @@ export type WebviewMessage =
   | { type: "dismissCompatibility"; version: string }
   | { type: "dismissContract"; signature: string }
   /** The user's answer to the support prompt; links are resolved by the host, never sent from here. */
-  | { type: "supportPrompt"; action: SupportPromptAction };
+  /** `never`: "Don't ask again" was ticked when the dialog was answered. */
+  | { type: "supportPrompt"; action: SupportPromptAction; never?: boolean };
 
 /**
  * Messages of the dedicated Connect panel. They are separate from the chat protocol: a different

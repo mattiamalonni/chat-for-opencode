@@ -4958,19 +4958,25 @@ test("the support prompt answers once, through the host, and honours Don't ask a
   await expect(page.getByRole("button", { name: STRINGS.supportStar })).toBeFocused();
   await page.getByRole("button", { name: STRINGS.supportStar }).click();
   await expect(dialog).toHaveCount(0);
-  expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "star" });
+  expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "star", never: false });
 
   // Escape is "later"…
   await host(page, { type: "supportPrompt" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "later" });
+  expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "later", never: false });
 
   // …unless "Don't ask again" is ticked.
   await host(page, { type: "supportPrompt" });
   await page.getByRole("checkbox", { name: STRINGS.supportNever }).check();
   await page.getByRole("button", { name: STRINGS.supportLater, exact: true }).click();
-  expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "never" });
+  expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "later", never: true });
   await expect(dialog).toHaveCount(0);
+
+  // An action with the box ticked opens its link and still reports the choice.
+  await host(page, { type: "supportPrompt" });
+  await page.getByRole("checkbox", { name: STRINGS.supportNever }).check();
+  await page.getByRole("button", { name: STRINGS.supportReview }).click();
+  expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "review", never: true });
 });

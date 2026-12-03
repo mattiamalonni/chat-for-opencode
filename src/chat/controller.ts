@@ -359,7 +359,7 @@ export class ChatController implements vscode.Disposable {
       getWorkspaces: () => vscode.workspace.workspaceFolders ?? [],
       log: (line) => output.warn(line),
       prefillDraft: (text, attachments) => this.prefillDraft(text, attachments),
-      supportPrompt: (action) => this.supportPrompt.act(action),
+      supportPrompt: (action, never) => this.supportPrompt.act(action, never),
     });
     this.permissionActions = new ChatPermissionActions({
       state: this.state,

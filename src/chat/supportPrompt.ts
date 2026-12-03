@@ -51,7 +51,7 @@ export class SupportPromptService {
     if (!wasRunning || execution.status !== "succeeded") return;
     let state = this.state;
     if (state.done) return;
-    state = recordReply(state);
+    state = recordReply(state, this.now());
     if (this.d.isVisible() && shouldAsk(state, this.now())) {
       state = markAsked(state, this.now());
       this.d.post({ type: "supportPrompt" });
@@ -59,8 +59,9 @@ export class SupportPromptService {
     void this.save(state);
   }
 
-  async act(action: SupportPromptAction): Promise<void> {
-    await this.save(applyAction(this.state, action));
+  /** Opens the chosen link. Only "Don't ask again" (`never`) changes the schedule. */
+  async act(action: SupportPromptAction, never = false): Promise<void> {
+    await this.save(applyAction(this.state, action, never));
     const url =
       action === "star"
         ? this.d.links.repository

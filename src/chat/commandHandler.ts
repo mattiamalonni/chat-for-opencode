@@ -95,7 +95,7 @@ export interface CommandHandlerHooks {
   /** Put text (and its files) back in the composer, e.g. when a local command was refused. */
   prefillDraft(text: string, attachments: Attachment[]): void;
   /** Records the answer to the support prompt and opens the chosen link. */
-  supportPrompt(action: SupportPromptAction): Promise<void>;
+  supportPrompt(action: SupportPromptAction, never?: boolean): Promise<void>;
 }
 
 /** Local slash commands handled here; `/fork`, `/compact` and `/btw` live with prompt delivery. */
@@ -467,7 +467,7 @@ export class ChatCommandHandler {
         h.postConnection();
         return;
       case "supportPrompt":
-        await h.supportPrompt(msg.action);
+        await h.supportPrompt(msg.action, msg.never);
         return;
     }
   }

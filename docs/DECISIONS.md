@@ -68,11 +68,12 @@ to answer.
 ## D10 — Secondary Side Bar container
 
 `contributes.viewsContainers.secondarySidebar` exists only from VS Code 1.104 (checked in
-`viewsExtensionPoint.ts` at tags 1.103.0 / 1.104.0). We keep `engines.vscode ^1.99.0` and contribute
-only that container: on 1.99–1.103 VS Code logs a warning and places the view in the Explorer
-(verified by the integration suite on 1.99.3), from where it can be moved with
-_OpenCode: Move Chat View…_ (`workbench.action.moveFocusedView`). An extra Activity Bar container
-was rejected because it would create a duplicate, empty icon on new VS Code versions.
+`viewsExtensionPoint.ts` at tags 1.103.0 / 1.104.0). The extension contributes only that container.
+It used to support `engines.vscode ^1.99.0`, where VS Code logged a warning and placed the view in the
+Explorer. Embedding the OpenCode SDK raised the floor to `^1.134.0` (the SDK needs the Node 24
+runtime of recent extension hosts), so every supported version shows the view in the Secondary Side
+Bar. _OpenCode: Move Chat View…_ (`workbench.action.moveView`) moves it elsewhere. An extra Activity
+Bar container was rejected because it would create a duplicate, empty icon.
 
 ## D11 — Custom pickers instead of `<select>`
 

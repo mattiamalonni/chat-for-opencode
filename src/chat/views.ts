@@ -155,6 +155,8 @@ export class ChatViews implements vscode.Disposable {
     for (const sub of this.subscriptions.values()) sub.dispose();
     this.subscriptions.clear();
     this.all.clear();
+    this.ready.clear();
+    this.queued.clear();
     this.listeners.clear();
     this.sidebar = undefined;
     this.panel = undefined;

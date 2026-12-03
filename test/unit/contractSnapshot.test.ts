@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseServerEvent } from "../../src/client/sse";
+import { parseServerEvent } from "../mock/sseWire";
 import { REQUIRED_ENDPOINTS } from "../../src/client/endpoints";
 import { normalizeServerEvent } from "../../src/shared/adapter";
 

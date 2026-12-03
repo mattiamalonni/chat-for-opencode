@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EventStream, SseOverflowError, SseParser, parseServerEvent, type EventSubscriber, type SseMessage } from "../../src/client/sse";
+import { EventStream, type EventSubscriber } from "../../src/client/sse";
+import { SseOverflowError, SseParser, parseServerEvent, type SseMessage } from "../mock/sseWire";
 import type { ServerEvent } from "../../src/shared/api";
 
 function collect(chunks: string[]): { messages: SseMessage[]; comments: string[] } {
