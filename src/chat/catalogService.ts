@@ -1,3 +1,4 @@
+import { mentionableAgents } from "../shared/agentMentions";
 import * as vscode from "vscode";
 import type { OpenCodeClient } from "../client/http";
 import { normalizeAgent, normalizeCommand, normalizeList, normalizeModel, normalizeSkill } from "../shared/adapter";
@@ -29,7 +30,10 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
  */
 export class CatalogService {
   models: ModelInfo[] = [];
+  /** Primary agents for the agent picker; subagents cannot run a session on their own. */
   agents: AgentInfo[] = [];
+  /** Subagents a prompt can delegate to with `#name` (see `mentionableAgents`). */
+  mentionAgents: AgentInfo[] = [];
   skills: SkillInfo[] = [];
   commands: CommandInfo[] = [];
   selectedModel: ModelRef | undefined;
@@ -59,7 +63,9 @@ export class CatalogService {
   /** Rebuild models/agents and restore the remembered selection from globalState. */
   setModelsAndAgents(rawModels: ModelInfo[], defaultModel: ModelInfo | null, rawAgents: AgentInfo[]): void {
     this.models = normalizeList(rawModels, normalizeModel).filter((m) => m.enabled !== false);
-    this.agents = normalizeList(rawAgents, normalizeAgent).filter((a) => a.mode !== "subagent" && !a.hidden);
+    const agents = normalizeList(rawAgents, normalizeAgent);
+    this.agents = agents.filter((a) => a.mode !== "subagent" && !a.hidden);
+    this.mentionAgents = mentionableAgents(agents);
 
     const saved = this.ctx.globalState.get<ModelRef>(MODEL_KEY);
     const find = (ref?: ModelRef) => (ref ? this.models.find((m) => m.id === ref.id && m.providerID === ref.providerID) : undefined);
@@ -159,6 +165,7 @@ export class CatalogService {
       type: "catalog",
       models: this.models,
       agents: this.agents,
+      mentionAgents: this.mentionAgents,
       skills: this.skills.map(({ id, name, description }) => ({ id, name, description })),
       commands: this.publishedCommands(),
       selectedModel: this.selectedModel,

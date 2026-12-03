@@ -336,6 +336,7 @@ const HOST_VALIDATORS: Record<string, Check> = {
   catalog: shape({
     models: arr(obj),
     agents: arr(obj),
+    mentionAgents: opt(arr(obj)),
     skills: arr(obj),
     commands: opt(arr(obj)),
     selectedModel: opt(isModelRef),

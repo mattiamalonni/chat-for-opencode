@@ -27,6 +27,8 @@ export interface ComposerProps {
   disabled: boolean;
   models: ModelInfo[];
   agents: AgentInfo[];
+  /** Subagents offered after `#`. */
+  mentionAgents: AgentInfo[];
   skills: SkillSuggestion[];
   commands: CommandSuggestion[];
   selectedModel?: ModelRef;
@@ -64,7 +66,7 @@ export interface ComposerProps {
 
 import { Chips } from "./chips";
 import { promptVariableRanges } from "../../shared/promptVariables";
-import { AGENT_MENTION_RE, agentTokenRanges, mentionableAgents } from "../../shared/agentMentions";
+import { AGENT_MENTION_RE, agentTokenRanges } from "../../shared/agentMentions";
 import { commandTokenRanges, FILE_MENTION_RE, SKILL_COMMAND_RE, type Mention, type MentionItem } from "./mention";
 import { MentionPopup } from "./mentionPopup";
 import { StatusBar } from "./statusBar";
@@ -207,7 +209,7 @@ export function Composer(props: ComposerProps) {
         : [],
     [mention?.kind, mention?.query, props.prompts],
   );
-  const agentOptions = useMemo(() => mentionableAgents(props.agents), [props.agents]);
+  const agentOptions = props.mentionAgents;
   const matchAgents = (query: string) =>
     agentOptions.filter((a) => `${a.id} ${a.name} ${a.description ?? ""}`.toLowerCase().includes(query.toLowerCase()));
   const agentResults: AgentInfo[] = useMemo(

@@ -263,6 +263,8 @@ export type HostMessage =
       type: "catalog";
       models: ModelInfo[];
       agents: AgentInfo[];
+      /** Subagents offered for `#name` mentions; optional so older messages without them still render. */
+      mentionAgents?: AgentInfo[];
       skills: SkillSuggestion[];
       /** Slash commands; optional so older hosts/messages without them still render. */
       commands?: CommandSuggestion[];

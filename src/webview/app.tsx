@@ -60,6 +60,7 @@ import { ToolsPanel, type ToolsData } from "./toolsPanel";
 interface Catalog {
   models: ModelInfo[];
   agents: AgentInfo[];
+  mentionAgents: AgentInfo[];
   skills: SkillSuggestion[];
   commands: CommandSuggestion[];
   selectedModel?: ModelRef;
@@ -90,7 +91,7 @@ export function App() {
   });
   const [contract, setContract] = useState<{ report: ContractReport; dismissed: boolean }>({ report: emptyContract, dismissed: false });
   const [issuesUrl, setIssuesUrl] = useState<string | undefined>();
-  const [catalog, setCatalog] = useState<Catalog>({ models: [], agents: [], skills: [], commands: [] });
+  const [catalog, setCatalog] = useState<Catalog>({ models: [], agents: [], mentionAgents: [], skills: [], commands: [] });
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsHasMore, setSessionsHasMore] = useState(false);
   const [archivedSessions, setArchivedSessions] = useState<ArchivedSession[]>([]);
@@ -234,6 +235,7 @@ export function App() {
           setCatalog({
             models: msg.models,
             agents: msg.agents,
+            mentionAgents: msg.mentionAgents ?? [],
             skills: msg.skills,
             commands: msg.commands ?? [],
             selectedModel: msg.selectedModel,
@@ -939,6 +941,7 @@ export function App() {
                 disabled={!connected}
                 models={catalog.models}
                 agents={catalog.agents}
+                mentionAgents={catalog.mentionAgents}
                 skills={catalog.skills}
                 commands={catalog.commands}
                 selectedModel={catalog.selectedModel}

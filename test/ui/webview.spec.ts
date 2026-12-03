@@ -2328,10 +2328,10 @@ test("# suggests subagents, inserts #agent and highlights it; #123 opens nothing
   await host(page, {
     type: "catalog",
     models: MODELS as never,
-    agents: [
-      { id: "build", name: "Build", mode: "primary", hidden: false },
+    agents: [{ id: "build", name: "Build", mode: "primary", hidden: false }] as never,
+    mentionAgents: [
       { id: "explore", name: "Explore", description: "Searches the codebase.", mode: "subagent", hidden: false },
-      { id: "title", name: "Title", mode: "subagent", hidden: true },
+      { id: "general", name: "General", description: "Multi-step research.", mode: "subagent", hidden: false },
     ] as never,
     skills: [],
     commands: [],
@@ -2341,9 +2341,13 @@ test("# suggests subagents, inserts #agent and highlights it; #123 opens nothing
   const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
   const highlight = page.locator(".input-highlight");
 
+  // A bare `#` lists every agent that can be mentioned, like `/` lists commands and skills.
   await input.fill("ask #");
-  await expect(page.locator(".mention-popup li")).toHaveCount(1);
+  await expect(page.locator(".mention-popup li")).toHaveCount(2);
   await expect(page.locator(".mention-popup")).toContainText("#explore · Searches the codebase.");
+  await expect(page.locator(".mention-popup")).toContainText("#general · Multi-step research.");
+  await input.fill("ask #exp");
+  await expect(page.locator(".mention-popup li")).toHaveCount(1);
   await input.press("Enter");
   await expect(input).toHaveValue("ask #explore ");
   await expect(highlight.locator(".command-token")).toHaveText("#explore");

@@ -38,6 +38,8 @@ describe("CatalogService", () => {
     catalog.setModelsAndAgents(models, null, agents);
     expect(catalog.models.map((m) => m.id)).toEqual(["fast"]);
     expect(catalog.agents.map((a) => a.id)).toEqual(["plan", "build"]);
+    // Subagents leave the picker but stay available for `#name` mentions.
+    expect(catalog.mentionAgents.map((a) => a.id)).toEqual(["sub"]);
     expect(catalog.selectedModel).toEqual({ id: "fast", providerID: "p" });
     expect(catalog.selectedAgent).toBe("build");
   });

@@ -1,5 +1,5 @@
 import { hasPromptVariables } from "../../shared/promptVariables";
-import { mentionableAgents, resolveAgentMentions } from "../../shared/agentMentions";
+import { resolveAgentMentions } from "../../shared/agentMentions";
 import * as vscode from "vscode";
 import type { OpenCodeClient, PermissionRule } from "../../client/http";
 import { ExternalServer } from "../../server/server";
@@ -397,7 +397,7 @@ export class ChatPromptActions {
         await client.command(sid, command.name, (slash[2] ?? "").trim(), files, delivery);
       } else {
         // `#agent` in the composer is OpenCode's `@agent`: rewrite it and name the agents it mentions.
-        const mentioned = resolveAgentMentions(text, new Set(mentionableAgents(this.d.catalog.agents).map((a) => a.id)));
+        const mentioned = resolveAgentMentions(text, new Set(this.d.catalog.mentionAgents.map((a) => a.id)));
         await client.prompt(sid, mentioned.text, files, delivery, mentioned.agents);
       }
       if (child) return true;
