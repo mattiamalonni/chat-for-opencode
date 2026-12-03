@@ -14,6 +14,9 @@
     "url": "https://github.com/mattiamalonni/chat-for-opencode/issues"
   },
   "homepage": "https://github.com/mattiamalonni/chat-for-opencode#readme",
+  "sponsor": {
+    "url": "https://github.com/sponsors/mattiamalonni"
+  },
   "icon": "media/icon.png",
   "galleryBanner": {
     "color": "#1e1e2e",
@@ -224,6 +227,11 @@
         "category": "OpenCode"
       },
       {
+        "command": "opencode.about",
+        "title": "%command.about%",
+        "category": "OpenCode"
+      },
+      {
         "command": "opencode.stopServer",
         "title": "%command.stopServer%",
         "category": "OpenCode"
@@ -296,6 +304,11 @@
           "command": "opencode.whatsNew",
           "when": "view == opencode.chatView",
           "group": "4_help@1"
+        },
+        {
+          "command": "opencode.about",
+          "when": "view == opencode.chatView",
+          "group": "4_help@2"
         }
       ],
       "commandPalette": [
@@ -357,6 +370,11 @@
           "command": "opencode.whatsNew",
           "when": "activeWebviewPanelId == 'opencode.chat'",
           "group": "4_help@1"
+        },
+        {
+          "command": "opencode.about",
+          "when": "activeWebviewPanelId == 'opencode.chat'",
+          "group": "4_help@2"
         }
       ]
     },

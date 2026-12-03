@@ -10,6 +10,12 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   tab instead of a Markdown preview, with each change titled, the releases added since your previous
   version marked _New for you_, and a _Show this page after the next update_ checkbox to stop it
   opening (the same `opencode.showWhatsNew` setting).
+- **User — About page:** _OpenCode: About_ (also in the **…** menu) opens the same page on its
+  About tab: extension and bundled OpenCode versions, editor and platform, a **Copy details** button
+  for bug reports, and links to the Marketplace, source code, issues and licenses.
+- **User — Support the project:** the About tab has a small card to sponsor the extension on
+  GitHub Sponsors, leave a review or star the repository; the extension page in VS Code and on the
+  Marketplace shows a **Sponsor** button. Nothing else asks for it.
 
 ## 0.6.3 — 2026-12-02
 

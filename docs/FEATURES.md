@@ -192,7 +192,7 @@ project are therefore not shown here.
 - **Where the buttons are**: the title bar holds what concerns the extension — **Tools & permissions**,
   **Connect provider**, **Open chat in editor** and **Settings** as icons; the **…** menu groups
   _Reload configuration_, _Restart server_ and _Stop server_; _Show logs_ and _Check setup_; _Move chat
-  view_; and _What's New_. An editor tab with the chat has the same bar except the side-bar-only
+  view_; and _What's New_ and _About_. An editor tab with the chat has the same bar except the side-bar-only
   entries. The chat itself holds what concerns the session: the header has search, sync, compact and export,
   then **New session** set apart; the composer has files, auto-approve, fork and the usage meter.
   The command palette offers Stop only while a response runs, Compact only when the session is idle,
@@ -211,11 +211,17 @@ project are therefore not shown here.
   satisfy, or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
   with the missing action one click away.
 - **What's New**: after an update, the user-facing changes of the latest three releases (the
-  `User` entries of the bundled CHANGELOG) open once in a dedicated editor tab, with the releases
+  `User` entries of the bundled CHANGELOG) open once in the extension's own editor tab, with the releases
   added since your previous version marked _New for you_. A checkbox at the bottom, _Show this page
   after the next update_, turns it off (it is the `opencode.showWhatsNew` setting); reopen the page
   any time from the **…** menu of the OpenCode view or with _OpenCode: What's New_. A fresh install
   does not open it (the walkthrough covers that).
+- **About**: the second tab of the same page (_OpenCode: About_, or the **…** menu) lists the
+  extension version, the bundled OpenCode version, the editor and the platform, with **Copy details**
+  to paste them into a bug report, and links to the Marketplace, the source code, the issue tracker
+  and the licenses. A small **Support the project** card links to GitHub Sponsors (the same link as
+  the **Sponsor** button VS Code shows on the extension page), a Marketplace review and a GitHub star;
+  nothing asks for it anywhere else.
 - Keyboard friendly and screen-reader labelled; works with IMEs. The UI follows VS Code's display
   language: English and Italian today (chat, Connect panel, notifications, commands, settings and
   walkthrough), English for any other locale.

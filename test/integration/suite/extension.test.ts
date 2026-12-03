@@ -824,15 +824,15 @@ describe("chat-for-opencode extension", () => {
     await waitFor(() => posted.slice(mark).find((m) => m.type === "openTools"), "the openTools message");
   });
 
-  it("What's New opens its own panel, once, and reveals it when reopened", async () => {
+  it("What's New and About share one panel", async () => {
     const panels = () =>
       vscode.window.tabGroups.all
         .flatMap((group) => group.tabs)
         .filter((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith("opencode.whatsNew"));
     await vscode.commands.executeCommand("opencode.whatsNew");
     await waitFor(() => panels()[0], "the What's New panel");
-    await vscode.commands.executeCommand("opencode.whatsNew");
-    assert.strictEqual(panels().length, 1, "a second call reveals the same panel");
+    await vscode.commands.executeCommand("opencode.about");
+    assert.strictEqual(panels().length, 1, "About reveals the same panel on its other tab");
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
 

@@ -6,18 +6,26 @@ import type { WhatsNewHostMessage, WhatsNewText, WhatsNewWebviewMessage } from "
 const HARNESS = "file://" + join(__dirname, "whatsNew-harness.html");
 
 const TEXT: WhatsNewText = {
-  title: "What's new in Chat for OpenCode",
-  subtitle: "You're on version 0.6.3.",
+  title: "Chat for OpenCode",
+  subtitle: "Version 0.6.3",
+  tabWhatsNew: "What's New",
+  tabAbout: "About",
+  whatsNewIntro: "The latest changes, newest first.",
   latest: "Latest",
   newSinceUpdate: "New for you",
   empty: "No release notes are available.",
   fullChangelog: "Full changelog on GitHub",
   showOnUpdate: "Show this page after the next update",
   showOnUpdateHint: "Reopen it from the … menu.",
+  aboutDetails: "Details",
+  aboutLinks: "Links",
+  copyDetails: "Copy details",
+  copied: "Copied",
 };
 
 const INIT: WhatsNewHostMessage = {
   type: "init",
+  tab: "whatsNew",
   text: TEXT,
   releases: [
     {
@@ -31,6 +39,23 @@ const INIT: WhatsNewHostMessage = {
   since: "0.6.1",
   changelogUrl: "https://example.test/CHANGELOG.md",
   showOnUpdate: true,
+  about: {
+    description: "Unofficial chat for OpenCode.",
+    details: [
+      { label: "Version", value: "0.6.3" },
+      { label: "Bundled OpenCode", value: "2.4.3" },
+    ],
+    links: [{ label: "Report an issue", url: "https://example.test/issues" }],
+    support: {
+      title: "Support the project",
+      text: "Free and open source.",
+      actions: [
+        { label: "Sponsor on GitHub", url: "https://example.test/sponsors", primary: true },
+        { label: "Leave a review", url: "https://example.test/review" },
+      ],
+    },
+    notice: "Not affiliated with the OpenCode team.",
+  },
 };
 
 async function host(page: Page, msg: WhatsNewHostMessage): Promise<void> {
@@ -80,4 +105,35 @@ test("links open through the host", async ({ page }) => {
 test("says so when there are no notes", async ({ page }) => {
   await host(page, { ...INIT, releases: [] } as WhatsNewHostMessage);
   await expect(page.getByText(TEXT.empty)).toBeVisible();
+});
+
+test("About shows the details, copies them through the host and remembers the tab", async ({ page }) => {
+  await page.getByRole("tab", { name: TEXT.tabAbout }).click();
+  expect((await posted(page)).at(-1)).toEqual({ type: "tab", tab: "about" });
+  await expect(page.getByRole("tab", { name: TEXT.tabAbout })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".wn-detail dd")).toHaveText(["0.6.3", "2.4.3"]);
+  // The update checkbox belongs to What's New only.
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await page.getByRole("button", { name: TEXT.copyDetails }).click();
+  expect((await posted(page)).at(-1)).toEqual({ type: "copyAbout" });
+  await expect(page.getByRole("button", { name: `✓ ${TEXT.copied}` })).toBeVisible();
+  await page.getByRole("link", { name: /Report an issue/ }).click();
+  expect((await posted(page)).at(-1)).toEqual({ type: "openLink", href: "https://example.test/issues" });
+});
+
+test("opens on the tab the host asks for, and arrow keys switch tabs", async ({ page }) => {
+  await host(page, { ...INIT, tab: "about" } as WhatsNewHostMessage);
+  await expect(page.getByRole("tab", { name: TEXT.tabAbout })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: TEXT.tabAbout }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: TEXT.tabWhatsNew })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 2, name: "0.6.3" })).toBeVisible();
+});
+
+test("the support card opens the sponsorship through the host", async ({ page }) => {
+  await page.getByRole("tab", { name: TEXT.tabAbout }).click();
+  await expect(page.getByRole("heading", { name: /Support the project/ })).toBeVisible();
+  const sponsor = page.getByRole("link", { name: "Sponsor on GitHub" });
+  await expect(sponsor).toHaveClass(/wn-action--primary/);
+  await sponsor.click();
+  expect((await posted(page)).at(-1)).toEqual({ type: "openLink", href: "https://example.test/sponsors" });
 });

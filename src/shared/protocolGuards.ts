@@ -543,19 +543,37 @@ export function isConnectHostMessage(value: unknown): value is ConnectHostMessag
 
 // ---- What's New panel ------------------------------------------------------------------------
 
+const isWhatsNewTab: Check = oneOf(["whatsNew", "about"] as const);
+const isLabelled = (field: string): Check => shape({ label: str(MAX_LABEL), [field]: field === "url" ? str(MAX_URI) : str(MAX_TEXT) });
+
 const WHATS_NEW_WEBVIEW_VALIDATORS: Record<string, Check> = {
   ready: () => true,
+  tab: shape({ tab: isWhatsNewTab }),
+  copyAbout: () => true,
   setShowOnUpdate: shape({ value: bool }),
   openLink: shape({ href: str(MAX_URI) }),
 };
 
 const WHATS_NEW_HOST_VALIDATORS: Record<string, Check> = {
   init: shape({
+    tab: isWhatsNewTab,
     text: rec(str(MAX_TEXT)),
     releases: arr(shape({ version: str(MAX_LABEL), date: str(MAX_LABEL), entries: arr(str(MAX_TEXT)) }), 100),
     since: opt(str(MAX_LABEL)),
     changelogUrl: opt(str(MAX_URI)),
     showOnUpdate: bool,
+    about: shape({
+      description: str(MAX_TEXT),
+      details: arr(isLabelled("value"), 50),
+      links: arr(isLabelled("url"), 50),
+      support: shape({
+        title: str(MAX_LABEL),
+        text: str(MAX_TEXT),
+        actions: arr(shape({ label: str(MAX_LABEL), url: str(MAX_URI), primary: opt(bool) }), 10),
+      }),
+      notice: str(MAX_TEXT),
+      icon: opt(str(MAX_URI)),
+    }),
   }),
   showOnUpdate: shape({ value: bool }),
 };

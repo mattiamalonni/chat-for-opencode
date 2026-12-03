@@ -99,7 +99,8 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       void chat.onWorkspaceTrustChanged(true);
     }),
     ...registerCommands({ chat, statusBar, connect, output, logError }),
-    vscode.commands.registerCommand("opencode.whatsNew", () => whatsNew.open()),
+    vscode.commands.registerCommand("opencode.whatsNew", () => whatsNew.open("whatsNew")),
+    vscode.commands.registerCommand("opencode.about", () => whatsNew.open("about")),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (!e.affectsConfiguration("opencode.todoList")) return;
       const reload = vscode.l10n.t("Reload Window");

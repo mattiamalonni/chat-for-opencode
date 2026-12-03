@@ -8,6 +8,7 @@
   --wn-muted: var(--vscode-descriptionForeground);
   --wn-accent: var(--vscode-textLink-foreground, var(--vscode-focusBorder));
   --wn-radius: 8px;
+  --wn-heart: var(--vscode-charts-pink, var(--vscode-charts-red, #db61a2));
   --wn-width: 760px;
 }
 
@@ -68,7 +69,15 @@ code {
 }
 
 .wn-header {
-  margin-bottom: 32px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.wn-logo {
+  flex: none;
+  border-radius: 10px;
 }
 
 .wn-header h1 {
@@ -83,6 +92,203 @@ code {
 .wn-empty {
   margin: 0;
   color: var(--wn-muted);
+}
+
+.wn-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--wn-border);
+}
+
+.wn-tab {
+  position: relative;
+  padding: 8px 14px;
+  border: none;
+  background: none;
+  color: var(--wn-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wn-tab:hover {
+  color: var(--vscode-foreground);
+}
+
+.wn-tab[aria-selected="true"] {
+  color: var(--vscode-foreground);
+}
+
+/* The active tab is underlined on the list's border, like VS Code's own tab bars. */
+.wn-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--vscode-panelTitle-activeBorder, var(--wn-accent));
+}
+
+.wn-intro {
+  margin: 0 0 28px;
+  color: var(--wn-muted);
+}
+
+.wn-card {
+  margin-bottom: 20px;
+  border: 1px solid var(--wn-border);
+  border-radius: var(--wn-radius);
+  background: var(--wn-surface);
+}
+
+.wn-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--wn-border);
+}
+
+.wn-card-head h2 {
+  margin: 0;
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--wn-muted);
+}
+
+.wn-button {
+  padding: 3px 12px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground, var(--vscode-button-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-button-foreground));
+  font: inherit;
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+.wn-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-hoverBackground));
+}
+
+.wn-details {
+  margin: 0;
+  padding: 6px 16px;
+}
+
+.wn-detail {
+  display: grid;
+  grid-template-columns: minmax(120px, 34%) 1fr;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.wn-detail + .wn-detail {
+  border-top: 1px dashed var(--wn-border);
+}
+
+.wn-detail dt {
+  color: var(--wn-muted);
+}
+
+.wn-detail dd {
+  margin: 0;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+}
+
+.wn-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 12px 16px;
+  list-style: none;
+}
+
+.wn-links a {
+  display: inline-block;
+  padding: 3px 0;
+}
+
+/* Support: a quiet card, tinted with the accent; the sponsorship is the only filled button. */
+.wn-support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid var(--wn-border);
+  border-left: 3px solid var(--wn-heart);
+  border-radius: var(--wn-radius);
+  background: var(--wn-surface);
+}
+
+.wn-support-text {
+  flex: 1 1 320px;
+}
+
+.wn-support h2 {
+  margin: 0 0 4px;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.wn-support p {
+  margin: 0;
+  color: var(--wn-muted);
+}
+
+.wn-heart {
+  color: var(--wn-heart);
+}
+
+.wn-support-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wn-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border: 1px solid var(--wn-border);
+  border-radius: 4px;
+  color: var(--vscode-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.wn-action:hover {
+  color: var(--vscode-foreground);
+  text-decoration: none;
+  background: var(--vscode-toolbar-hoverBackground, var(--wn-border));
+}
+
+.wn-action--primary {
+  border-color: var(--vscode-button-border, transparent);
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.wn-action--primary:hover {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
+}
+
+.wn-notice {
+  margin: 24px 0 0;
+  color: var(--wn-muted);
+  font-size: 0.9em;
 }
 
 .wn-release {

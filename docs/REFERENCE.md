@@ -23,6 +23,7 @@ Do not edit the generated blocks by hand; change the manifest and regenerate.
 | OpenCode: Tools & Permissions                          | –                    |                                                                              |
 | OpenCode: Reload Configuration                         | –                    |                                                                              |
 | OpenCode: What's New                                   | –                    |                                                                              |
+| OpenCode: About                                        | –                    |                                                                              |
 | OpenCode: Stop Server                                  | –                    |                                                                              |
 | OpenCode: Move Chat View… (left/right side bar, panel) | –                    | left/right side bar or panel                                                 |
 | OpenCode: Check setup…                                 | –                    | show the bundled-SDK setup help, open settings or logs, retry the connection |

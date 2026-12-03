@@ -17,6 +17,7 @@
   "command.openTools": "Tools & Permissions",
   "command.reloadConfig": "Reload Configuration",
   "command.whatsNew": "What's New",
+  "command.about": "About",
   "command.stopServer": "Stop Server",
   "config.endpoint": "URL of an OpenCode server you run yourself (e.g. `http://127.0.0.1:4096`). When unset, the bundled SDK hosts OpenCode inside VS Code. Use **OpenCode: Set Server Password…** to store the server password in the OS keychain.",
   "config.autoContext": "Show the active file and selection as context chips. Selections are attached automatically; add the active file to a message with one click.",

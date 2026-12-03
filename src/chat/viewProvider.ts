@@ -26,9 +26,11 @@ export function loadBundle(
   extensionUri: vscode.Uri,
   bundle: "webview" | "connect" | "whatsNew",
   title: string,
+  /** Further folders the page may load from (the What's New panel shows the extension icon from `media`). */
+  extraRoots: vscode.Uri[] = [],
 ): void {
   const dist = vscode.Uri.joinPath(extensionUri, "dist");
-  webview.options = { enableScripts: true, localResourceRoots: [dist] };
+  webview.options = { enableScripts: true, localResourceRoots: [dist, ...extraRoots] };
   webview.html = renderHtml({
     cspSource: webview.cspSource,
     scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, `${bundle}.js`)).toString(),

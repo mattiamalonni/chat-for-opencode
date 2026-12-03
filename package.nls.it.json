@@ -17,6 +17,7 @@
   "command.openTools": "Strumenti e permessi",
   "command.reloadConfig": "Ricarica la configurazione",
   "command.whatsNew": "Novità",
+  "command.about": "Informazioni",
   "command.stopServer": "Ferma il server",
   "config.endpoint": "URL di un server OpenCode gestito da te (es. `http://127.0.0.1:4096`). Se non è impostato, l'SDK incluso esegue OpenCode dentro VS Code. Usa **OpenCode: Imposta la password del server…** per salvare la password del server nel portachiavi del sistema.",
   "config.autoContext": "Mostra il file attivo e la selezione come chip di contesto. Le selezioni vengono allegate automaticamente; il file attivo si aggiunge al messaggio con un clic.",
