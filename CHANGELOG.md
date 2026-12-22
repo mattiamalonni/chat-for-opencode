@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.6.6 — 2026-12-22
 
 - **User — OpenCode 2.6.7:** the bundled OpenCode is now 2.6.7 (was 2.4.4). Claude models are capped
   at 432k tokens of context, subagents can nest two levels deep by default, and with a restrictive
