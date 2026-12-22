@@ -1,6 +1,6 @@
 import type { AgentInfo, ModelInfo, ModelRef } from "../../shared/api";
 import { useT } from "../i18n";
-import { IconSend, IconStop } from "../icons";
+import { IconAttach, IconSend, IconStop } from "../icons";
 import { useMemo } from "preact/hooks";
 import { Picker, type PickerItem, type PickerSubmenu } from "../picker";
 import { formatTokens } from "../../shared/format";
@@ -90,6 +90,16 @@ export function Toolbar(props: {
   const details = [context, effort].filter(Boolean).join(" · ");
   return (
     <div class="toolbar">
+      <button
+        type="button"
+        class="icon-button attach tooltip-host tooltip-above"
+        data-tooltip={t("pickFiles")}
+        aria-label={t("pickFiles")}
+        disabled={props.disabled}
+        onClick={() => post({ type: "pickFiles" })}
+      >
+        <IconAttach />
+      </button>
       {/* Both pickers set the agent: with custom agents the full list already has Build and Plan,
           so showing the Build/Plan toggle too printed "Build ▾ Build ▾" side by side. */}
       {!hasExtraAgents && <ModePicker selectedAgent={props.selectedAgent} onSelect={(agent) => post({ type: "setAgent", agent })} />}

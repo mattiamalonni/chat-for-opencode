@@ -4,7 +4,7 @@ import { useState } from "preact/hooks";
 import { ContextMeter } from "../contextMeter";
 import { UsagePanel, type UsageData } from "../usagePanel";
 import { useT } from "../i18n";
-import { IconFolder, IconFork, IconShield } from "../icons";
+import { IconFork, IconShield } from "../icons";
 import { post } from "../vscode";
 
 export function StatusBar(props: {
@@ -29,16 +29,6 @@ export function StatusBar(props: {
   const toggleUsage = props.usage ? () => setUsageOpen((open) => !open) : undefined;
   return (
     <div class="drop-hint">
-      <button
-        type="button"
-        class="icon-button tooltip-host tooltip-above"
-        data-tooltip={t("pickFiles")}
-        aria-label={t("pickFiles")}
-        disabled={props.disabled}
-        onClick={() => post({ type: "pickFiles" })}
-      >
-        <IconFolder />
-      </button>
       <span class={props.waitingShell ? "drop-hint-waiting" : undefined} role={props.waitingShell ? "status" : undefined}>
         {props.waitingShell ? t("waitingForShellHint") : props.busy && text.trim() ? t("queueHint") : t("dropFilesHint")}
       </span>

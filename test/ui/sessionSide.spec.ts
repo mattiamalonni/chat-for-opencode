@@ -202,7 +202,6 @@ test.describe("session column in a wide view", () => {
     await boot(page, "menu");
     await expect(column(page)).toHaveCount(0);
     await trigger(page).click();
-    await expect(drawer(page).locator(".session-group-title")).toHaveCount(0);
     await page.screenshot({ path: join(SHOTS, "session-menu-dark.png") });
     await drawer(page).getByRole("button", { name: STRINGS.sessionsToSide }).click();
     await expect(column(page).locator(".session-filter")).toBeFocused();
@@ -268,4 +267,49 @@ test.describe("session drawer in a narrow view", () => {
     const scroll = drawer(page).locator(".session-scroll");
     expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
+});
+
+test.describe("session menu", () => {
+  test.use({ viewport: NARROW });
+
+  test("a long title shrinks instead of pushing the header's buttons to a second row", async ({ page }) => {
+    await boot(page, "menu");
+    const title = "Why does the reducer drop events after a reconnect to the server?";
+    await host(page, { type: "session", session: { id: "s1", title, busy: true, messages: [], permissions: [], forms: [] } });
+    await expect(page.locator(".session-title")).toHaveText(title);
+    const button = (await trigger(page).boundingBox())!;
+    const plus = (await page.locator(".new-session").boundingBox())!;
+    expect(Math.abs(button.y + button.height / 2 - (plus.y + plus.height / 2))).toBeLessThanOrEqual(2);
+    expect(plus.x + plus.width).toBeLessThanOrEqual(NARROW.width);
+  });
+
+  for (const theme of ["dark", "light"] as const) {
+    test(`keeps rows to a title and a time, with actions on demand (${theme})`, async ({ page }) => {
+      await boot(page, "menu", theme);
+      await trigger(page).click();
+      const menu = drawer(page);
+      await expect(menu.locator(".session-filter")).toBeFocused();
+      await expect(menu.locator(".session-group-title").first()).toHaveText(STRINGS.sessionsActive);
+      // The header right above already has this button.
+      await expect(menu.getByRole("button", { name: STRINGS.newSession })).toHaveCount(0);
+
+      const item = menu.locator("li", { hasText: "Release notes draft" });
+      await expect(item.locator(".session-actions")).toHaveCSS("opacity", "0");
+      await expect(item.locator(".session-time")).toBeVisible();
+      await item.hover();
+      await expect(item.locator(".session-actions")).toHaveCSS("opacity", "1");
+      await expect(item.locator(".session-time")).toBeHidden();
+      const name = (await item.locator(".session-name").boundingBox())!;
+      const actions = (await item.locator(".session-actions").boundingBox())!;
+      expect(name.x + name.width).toBeLessThanOrEqual(actions.x + 1);
+      await page.screenshot({ path: join(SHOTS, `session-menu-narrow-${theme}.png`) });
+
+      // A long list scrolls between the filter and the footer, which stay in place.
+      await host(page, { type: "sessions", items: Array.from({ length: 40 }, (_, i) => row(`x${i}`, `Chat ${i}`, Date.now() - i)) });
+      const box = (await menu.boundingBox())!;
+      const footer = (await menu.locator(".session-footer").boundingBox())!;
+      expect(footer.y + footer.height).toBeLessThanOrEqual(box.y + box.height);
+      expect(await menu.locator(".session-scroll").evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    });
+  }
 });

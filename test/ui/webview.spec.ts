@@ -2800,9 +2800,8 @@ test("session list: delete-all is a quiet icon that posts the host message", asy
   await boot(page);
   await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
   const dialog = page.getByRole("dialog", { name: STRINGS.sessions });
-  const deleteAll = dialog.locator(".session-header button.session-delete-all");
-  const sameRow = await deleteAll.evaluate((el: HTMLElement) => el.parentElement?.querySelector(".session-new") !== null);
-  expect(sameRow).toBe(true);
+  // Out of the way at the bottom, far from the filter and the rows.
+  const deleteAll = dialog.locator(".session-footer button.session-delete-all");
   await expect(deleteAll).toBeVisible();
   // Icon only: the label lives in the tooltip/aria-label, not in a wide destructive button,
   // and there is no in-webview confirmation card (VS Code shows the native dialog instead).
@@ -2831,7 +2830,7 @@ test("header sync icon posts a manual sync and clears its busy state on completi
 test("the header holds session actions only, with new session set apart at the end", async ({ page }) => {
   await boot(page);
   const labels = await page
-    .locator(".header > button.icon-button")
+    .locator(".header button.icon-button")
     .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
   expect(labels).toEqual([
     STRINGS.searchMessages,
@@ -2843,7 +2842,7 @@ test("the header holds session actions only, with new session set apart at the e
   // Extension-wide actions live in the view's title bar, not in the chat.
   await expect(page.locator(".header").getByRole("button", { name: STRINGS.toolsPanel })).toHaveCount(0);
   const newSession = page.locator(".header .new-session");
-  expect(await newSession.evaluate((el) => el.previousElementSibling?.classList.contains("header-separator"))).toBe(true);
+  expect(await newSession.evaluate((el) => el.previousElementSibling?.classList.contains("header-actions"))).toBe(true);
   await newSession.click();
   expect(await lastPosted(page, "newSession")).toEqual({ type: "newSession" });
   await page.locator(".header").screenshot({ path: join(SHOTS, "header-dark.png") });
@@ -2997,12 +2996,12 @@ test("session list: outside clicks close it, inside clicks and the trigger do no
   await expect(dialog).toHaveCount(0);
 });
 
-test("header marks the sessions trigger separately from the current chat", async ({ page }) => {
+test("the header trigger names the current chat", async ({ page }) => {
   await boot(page);
   const trigger = page.getByRole("button", { name: `${STRINGS.sessions}: ${STRINGS.untitled}` });
-  await expect(trigger.locator(".session-button-label")).toHaveText(STRINGS.sessions);
-  await expect(trigger.locator(".session-current-dot")).toHaveCount(1);
   await expect(trigger.locator(".session-title")).toHaveText(STRINGS.untitled);
+  // The dot says a reply is running; an idle chat shows its title only.
+  await expect(trigger.locator(".session-current-dot")).toHaveCount(0);
 });
 
 test("session list: load-more button follows the host's hasMore flag", async ({ page }) => {

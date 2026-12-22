@@ -6,7 +6,18 @@ import type { Strings } from "../shared/strings";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconArchive, IconChevron, IconEdit, IconMenu, IconPlus, IconRestore, IconSidebar, IconTrash, IconWarning } from "./icons";
+import {
+  IconArchive,
+  IconChevron,
+  IconEdit,
+  IconMenu,
+  IconPlus,
+  IconRestore,
+  IconSearch,
+  IconSidebar,
+  IconTrash,
+  IconWarning,
+} from "./icons";
 
 import { post } from "./vscode";
 import { jobKey } from "./jobs";
@@ -36,8 +47,8 @@ const TIME_FORMATS: Partial<Record<SessionGroupId, Intl.DateTimeFormatOptions>> 
 };
 const timeFormatters = new Map<string, Intl.DateTimeFormat>();
 /** The heading already says "Yesterday": a row under it adds the detail, not the same word again. */
-function groupTime(ts: number, group: SessionGroupId | undefined): string {
-  const options = group && TIME_FORMATS[group];
+function groupTime(ts: number, group: SessionGroupId): string {
+  const options = TIME_FORMATS[group];
   if (!options) return relativeTime(ts);
   const lang = document.documentElement.lang || undefined;
   const key = `${lang}:${group}`;
@@ -55,8 +66,8 @@ const GROUP_LABELS: Record<SessionGroupId, keyof Strings> = {
 };
 
 /**
- * `menu` is the drop-down under the header. `side` (a column) and `drawer` (its narrow-view form)
- * share the vertical look: two-line rows grouped by date.
+ * `menu` is the drop-down under the header: one-line rows, commands in a footer. `side` (a column)
+ * and `drawer` (its narrow-view form) share the vertical look with two-line rows. All group by date.
  */
 export type SessionListVariant = "menu" | "side" | "drawer";
 
@@ -99,14 +110,14 @@ export function SessionList(props: {
     const timer = setInterval(() => setMinute((n) => n + 1), 60_000);
     return () => clearInterval(timer);
   }, [vertical]);
-  const groups = useMemo((): Array<{ id?: SessionGroupId; items: Array<SessionSummary | ArchivedSession> }> => {
+  const groups = useMemo((): Array<{ id: SessionGroupId; items: Array<SessionSummary | ArchivedSession> }> => {
     const needle = filter.trim().toLowerCase();
     const rows: Array<SessionSummary | ArchivedSession> = archiveView ? archivedRows : props.sessions;
     const matches = rows.filter((s) =>
       `${s.title || t("untitled")} ${"folder" in s ? (s.folder ?? "") : ""}`.toLowerCase().includes(needle),
     );
-    return vertical ? groupSessions(matches) : [{ items: matches }];
-  }, [archiveView, archivedRows, props.sessions, filter, t, vertical, minute]);
+    return groupSessions(matches);
+  }, [archiveView, archivedRows, props.sessions, filter, t, minute]);
   // Rows in display order, so the arrow keys follow what is on screen.
   const visible = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   const toggleArchiveView = () => {
@@ -152,10 +163,9 @@ export function SessionList(props: {
     closeInline();
   };
   const layoutLabel = t(vertical ? "sessionsToMenu" : "sessionsToSide");
-  // The vertical list scrolls: a CSS tooltip inside it would be cut off, so rows use the native one.
-  const rowAction = (label: string) =>
-    vertical ? { class: "icon-button", title: label } : { class: "icon-button tooltip-host tooltip-above", "data-tooltip": label };
-  const renderRow = (s: SessionSummary | ArchivedSession, i: number, group?: SessionGroupId) => (
+  // The rows scroll: a CSS tooltip inside them would be cut off, so they use the native one.
+  const rowAction = (label: string) => ({ class: "icon-button", title: label });
+  const renderRow = (s: SessionSummary | ArchivedSession, i: number, group: SessionGroupId) => (
     <li key={s.id} class={s.id === props.currentId ? "current" : ""}>
       {renaming === s.id ? (
         <div class="rename" role="group" aria-label={t("renameSession")}>
@@ -227,7 +237,7 @@ export function SessionList(props: {
               else itemRefs.current.delete(s.id);
             }}
             class="session-item"
-            title={vertical ? `${s.title || t("untitled")}\n${new Date(s.updated).toLocaleString()}` : undefined}
+            title={`${s.title || t("untitled")}\n${new Date(s.updated).toLocaleString()}`}
             aria-current={s.id === props.currentId}
             onFocus={() => {
               rowFocused.current = true;
@@ -312,6 +322,62 @@ export function SessionList(props: {
       )}
     </li>
   );
+  // The menu keeps its rarely used commands in a footer at the bottom, so their tooltips open upwards.
+  const command = `icon-button tooltip-host${vertical ? "" : " tooltip-above"}`;
+  const layoutButton = (
+    <button
+      type="button"
+      class={`${command} session-layout-toggle`}
+      data-tooltip={layoutLabel}
+      aria-label={layoutLabel}
+      onClick={() => props.onLayoutChange(vertical ? "menu" : "side")}
+    >
+      {vertical ? <IconMenu /> : <IconSidebar />}
+    </button>
+  );
+  const deleteAllButton = props.sessions.length > 0 && (
+    <button
+      type="button"
+      class={`${command} session-delete-all`}
+      data-tooltip={t("deleteAllSessions")}
+      aria-label={t("deleteAllSessions")}
+      onClick={() => post({ type: "deleteAllSessions" })}
+    >
+      <IconTrash />
+    </button>
+  );
+  const filterInput = (
+    <input
+      ref={filterRef}
+      type="search"
+      class="session-filter"
+      aria-label={t("filterSessions")}
+      placeholder={t("filterSessions")}
+      value={filter}
+      onInput={(e) => {
+        const value = (e.currentTarget as HTMLInputElement).value;
+        setFilter(value);
+        setActiveIndex(0);
+        if (filterTimer.current) clearTimeout(filterTimer.current);
+        // Keep paging until a match appears; the loaded titles are filtered locally.
+        if (value.trim()) filterTimer.current = setTimeout(() => props.onLoadMore(), 250);
+      }}
+      onFocus={() => {
+        rowFocused.current = false;
+        setActiveIndex(0);
+      }}
+      onKeyDown={(e) => {
+        // `isolateKeys` would swallow ↑/↓ here and the dialog handler would never see them.
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          e.stopPropagation();
+          focusRow(rowFocused.current ? activeIndex + (e.key === "ArrowDown" ? 1 : -1) : activeIndex);
+          return;
+        }
+        isolateKeys(e);
+      }}
+    />
+  );
   let index = 0;
   return (
     <div
@@ -342,84 +408,45 @@ export function SessionList(props: {
             <IconChevron class="flip" /> {t("archivedSessions")}
           </button>
         ) : (
-          <button type="button" class="session-new" onClick={() => post({ type: "newSession" })}>
-            <IconPlus /> {t("newSession")}
-          </button>
+          // The menu opens right under the header, which already has this button.
+          vertical && (
+            <button type="button" class="session-new" onClick={() => post({ type: "newSession" })}>
+              <IconPlus /> {t("newSession")}
+            </button>
+          )
         )}
-        {!archiveView && (
-          <button
-            type="button"
-            class="icon-button tooltip-host session-archive-toggle"
-            data-tooltip={t("showArchivedSessions")}
-            aria-label={t("showArchivedSessions")}
-            onClick={toggleArchiveView}
-          >
-            <IconArchive />
-          </button>
+        {vertical && !archiveView && (
+          <>
+            <button
+              type="button"
+              class={`${command} session-archive-toggle`}
+              data-tooltip={t("showArchivedSessions")}
+              aria-label={t("showArchivedSessions")}
+              onClick={toggleArchiveView}
+            >
+              <IconArchive />
+            </button>
+            {layoutButton}
+            {deleteAllButton}
+          </>
         )}
-        {!archiveView && (
-          <button
-            type="button"
-            class="icon-button tooltip-host session-layout-toggle"
-            data-tooltip={layoutLabel}
-            aria-label={layoutLabel}
-            onClick={() => props.onLayoutChange(vertical ? "menu" : "side")}
-          >
-            {vertical ? <IconMenu /> : <IconSidebar />}
-          </button>
+        {vertical ? (
+          filterInput
+        ) : (
+          <label class="session-search">
+            <IconSearch />
+            {filterInput}
+          </label>
         )}
-        {!archiveView && props.sessions.length > 0 && (
-          <button
-            type="button"
-            class="icon-button tooltip-host session-delete-all"
-            data-tooltip={t("deleteAllSessions")}
-            aria-label={t("deleteAllSessions")}
-            onClick={() => post({ type: "deleteAllSessions" })}
-          >
-            <IconTrash />
-          </button>
-        )}
-        <input
-          ref={filterRef}
-          type="search"
-          class="session-filter"
-          aria-label={t("filterSessions")}
-          placeholder={t("filterSessions")}
-          value={filter}
-          onInput={(e) => {
-            const value = (e.currentTarget as HTMLInputElement).value;
-            setFilter(value);
-            setActiveIndex(0);
-            if (filterTimer.current) clearTimeout(filterTimer.current);
-            // Keep paging until a match appears; the loaded titles are filtered locally.
-            if (value.trim()) filterTimer.current = setTimeout(() => props.onLoadMore(), 250);
-          }}
-          onFocus={() => {
-            rowFocused.current = false;
-            setActiveIndex(0);
-          }}
-          onKeyDown={(e) => {
-            // `isolateKeys` would swallow ↑/↓ here and the dialog handler would never see them.
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              e.stopPropagation();
-              focusRow(rowFocused.current ? activeIndex + (e.key === "ArrowDown" ? 1 : -1) : activeIndex);
-              return;
-            }
-            isolateKeys(e);
-          }}
-        />
       </div>
       <div class="session-scroll">
         {visible.length === 0 && <div class="empty">{t(archiveView ? "noArchivedSessions" : "noSessions")}</div>}
         {groups.map((group) => (
-          <section key={group.id ?? "all"} class="session-group">
-            {group.id && (
-              <h3 class="session-group-title" id={`session-group-${group.id}`}>
-                {t(GROUP_LABELS[group.id])}
-              </h3>
-            )}
-            <ul aria-labelledby={group.id && `session-group-${group.id}`}>{group.items.map((s) => renderRow(s, index++, group.id))}</ul>
+          <section key={group.id} class="session-group">
+            <h3 class="session-group-title" id={`session-group-${group.id}`}>
+              {t(GROUP_LABELS[group.id])}
+            </h3>
+            <ul aria-labelledby={`session-group-${group.id}`}>{group.items.map((s) => renderRow(s, index++, group.id))}</ul>
           </section>
         ))}
         {!archiveView && props.hasMore && (
@@ -428,6 +455,15 @@ export function SessionList(props: {
           </button>
         )}
       </div>
+      {!vertical && !archiveView && (
+        <div class="session-footer">
+          <button type="button" class="session-archive-open" aria-label={t("showArchivedSessions")} onClick={toggleArchiveView}>
+            <IconArchive /> {t("archivedSessions")}
+          </button>
+          {layoutButton}
+          {deleteAllButton}
+        </div>
+      )}
     </div>
   );
 }

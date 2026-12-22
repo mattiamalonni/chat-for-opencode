@@ -22,15 +22,15 @@ const fileSvg = (glyph?: string): FunctionComponent<P> =>
     );
   };
 
-export const IconSend = svg("M1.7 1.3 15 8 1.7 14.7l1.6-5.9L10 8 3.3 7.2z");
-export const IconStop = svg("M3 3h10v10H3z");
+/** Arrow up: "send this", on the round button of the composer. */
+export const IconSend = svg("M8 2.2 13 7.2l-1.15 1.15L8.8 5.3V13.6H7.2V5.3L4.15 8.35 3 7.2z");
+export const IconStop = svg("M5 3.5h6A1.5 1.5 0 0 1 12.5 5v6a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 11V5A1.5 1.5 0 0 1 5 3.5z");
 export const IconPlus = svg("M7.25 2h1.5v5.25H14v1.5H8.75V14h-1.5V8.75H2v-1.5h5.25z");
 export const IconClose = svg("m8 7 4-4 1 1-4 4 4 4-1 1-4-4-4 4-1-1 4-4-4-4 1-1z");
 export const IconChevron = svg("M5.7 3.3 10.4 8l-4.7 4.7-1-1L8.4 8 4.7 4.3z");
 export const IconArchive = svg("M1 2h14v4h-1v8H2V6H1zm2 5v6h10V7zm3 1h4v1H6z");
 export const IconRestore = svg("M5 3 1 6.5 5 10V7.5h5a3 3 0 0 1 0 6H7V15h3a4.5 4.5 0 0 0 0-9H5z");
 export const IconFile = svg("M3 1h6.4L13 4.6V15H3zm1 1v12h8V5H9V2zm6 .4V4h1.6z");
-export const IconFolder = svg("M1.5 2.5h4.2l1.6 1.8h7.2V14H1.5zm1 1.3v8.9h10.5V5.6H6.5z");
 export const IconFileCode = fileSvg("M6.3 8 4.8 9.5 6.3 11M9.7 8l1.5 1.5-1.5 1.5M8.6 7.4 7.4 12.6");
 export const IconFileMarkdown = fileSvg("M4.9 12V8.6l1.3 1.8 1.3-1.8V12M9.5 12V8.6M9.5 10.2l2-1.6M9.5 10.2l2 1.8");
 export const IconFileJson = fileSvg(
@@ -73,6 +73,45 @@ export const IconWarning = svg("M8 1 15 14H1zm-.7 4v4.5h1.4V5zm0 5.8v1.4h1.4v-1.
 export const IconInfo = svg("M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1zm-.7 6v5h1.4V7zm0-2.7v1.4h1.4V4.3z");
 export const IconTrash = svg("M6 1h4v1h4v1H2V2h4zM3 4h10l-1 11H4zm2 1 .6 9h1L6 5zm4.4 0L9 14h1l.6-9z");
 export const IconEdit = svg("M11.9 1.6a1.5 1.5 0 0 1 2.1 0l.4.4a1.5 1.5 0 0 1 0 2.1L5.7 12.8 2 14l1.2-3.7z");
+/** Magnifier: search the conversation, filter the sessions. */
+export const IconSearch = function IconSearch(props: P) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <circle cx="6.8" cy="6.8" r="4.6" />
+      <path d="m10.2 10.2 3.5 3.5" stroke-linecap="round" />
+    </svg>
+  );
+};
+/** Paperclip: attach files to the prompt. */
+export const IconAttach = function IconAttach(props: P) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.3"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <path d="m13.4 7.4-5.6 5.6a3.3 3.3 0 0 1-4.7-4.7l5.9-5.9a2.2 2.2 0 0 1 3.1 3.1L6.3 11.3a1.1 1.1 0 0 1-1.6-1.6l5.2-5.1" />
+    </svg>
+  );
+};
 /** Two circular arrows: reads as "refresh" even at 16px. */
 export const IconRefresh = function IconRefresh(props: P) {
   return (

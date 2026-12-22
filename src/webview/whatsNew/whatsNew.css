@@ -1,14 +1,8 @@
 /*
- * What's New panel. Every colour comes from VS Code theme tokens, so it follows light, dark and
- * high-contrast themes; only spacing, type scale and shape are ours.
+ * What's New panel. Colours, layers, radii and shadows are the shared tokens in theme.css, so it
+ * follows light, dark and high-contrast themes; only spacing and type scale are its own.
  */
 :root {
-  --wn-border: var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-contrastBorder, rgba(128, 128, 128, 0.35))));
-  --wn-surface: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
-  --wn-muted: var(--vscode-descriptionForeground);
-  --wn-accent: var(--vscode-textLink-foreground, var(--vscode-focusBorder));
-  --wn-radius: 8px;
-  --wn-heart: var(--vscode-charts-pink, var(--vscode-charts-red, #db61a2));
   --wn-width: 760px;
 }
 
@@ -51,7 +45,7 @@ code {
   font-size: 0.92em;
   padding: 0.1em 0.35em;
   border-radius: 4px;
-  background: var(--vscode-textCodeBlock-background, var(--wn-surface));
+  background: var(--oc-surface-2);
 }
 
 .wn-page {
@@ -65,51 +59,56 @@ code {
   width: 100%;
   max-width: var(--wn-width);
   margin: 0 auto;
-  padding: 40px 28px 32px;
+  padding: 48px 28px 36px;
 }
 
 .wn-header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 18px;
+  margin-bottom: 28px;
 }
 
 .wn-logo {
   flex: none;
-  border-radius: 10px;
+  border-radius: 16px;
+  box-shadow: 0 10px 36px color-mix(in srgb, var(--oc-accent) 20%, transparent);
 }
 
 .wn-header h1 {
   margin: 0 0 6px;
-  font-size: 1.9em;
+  font-size: 2.1em;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .wn-subtitle,
 .wn-empty {
   margin: 0;
-  color: var(--wn-muted);
+  color: var(--oc-muted);
 }
 
 .wn-tabs {
-  display: flex;
+  display: inline-flex;
   gap: 4px;
   margin-bottom: 28px;
-  border-bottom: 1px solid var(--wn-border);
+  padding: 3px;
+  border: 1px solid var(--oc-line);
+  border-radius: var(--oc-pill);
+  background: var(--oc-surface);
 }
 
 .wn-tab {
   position: relative;
-  padding: 8px 14px;
+  padding: 5px 16px;
   border: none;
   background: none;
-  color: var(--wn-muted);
+  color: var(--oc-muted);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
+  border-radius: var(--oc-pill);
 }
 
 .wn-tab:hover {
@@ -117,31 +116,22 @@ code {
 }
 
 .wn-tab[aria-selected="true"] {
-  color: var(--vscode-foreground);
-}
-
-/* The active tab is underlined on the list's border, like VS Code's own tab bars. */
-.wn-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--vscode-panelTitle-activeBorder, var(--wn-accent));
+  color: var(--oc-accent);
+  background: var(--oc-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--oc-accent-line);
 }
 
 .wn-intro {
   margin: 0 0 28px;
-  color: var(--wn-muted);
+  color: var(--oc-muted);
 }
 
 .wn-card {
   margin-bottom: 20px;
-  border: 1px solid var(--wn-border);
-  border-radius: var(--wn-radius);
-  background: var(--wn-surface);
+  border: 1px solid var(--oc-line);
+  border-radius: var(--oc-radius-l);
+  background: var(--oc-surface);
+  overflow: hidden;
 }
 
 .wn-card-head {
@@ -149,8 +139,8 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--wn-border);
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--oc-line);
 }
 
 .wn-card-head h2 {
@@ -159,27 +149,27 @@ code {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--wn-muted);
+  color: var(--oc-muted);
 }
 
 .wn-button {
-  padding: 3px 12px;
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 4px;
-  background: var(--vscode-button-secondaryBackground, var(--vscode-button-background));
-  color: var(--vscode-button-secondaryForeground, var(--vscode-button-foreground));
+  padding: 4px 14px;
+  border: 1px solid var(--vscode-button-border, var(--oc-line));
+  border-radius: var(--oc-radius-s);
+  background: var(--oc-surface-2);
+  color: var(--oc-text);
   font: inherit;
   font-size: 0.92em;
   cursor: pointer;
 }
 
 .wn-button:hover {
-  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-hoverBackground));
+  background: color-mix(in srgb, var(--oc-text) 15%, transparent);
 }
 
 .wn-details {
   margin: 0;
-  padding: 6px 16px;
+  padding: 6px 18px;
 }
 
 .wn-detail {
@@ -190,11 +180,11 @@ code {
 }
 
 .wn-detail + .wn-detail {
-  border-top: 1px dashed var(--wn-border);
+  border-top: 1px solid var(--oc-line);
 }
 
 .wn-detail dt {
-  color: var(--wn-muted);
+  color: var(--oc-muted);
 }
 
 .wn-detail dd {
@@ -209,7 +199,7 @@ code {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 4px 16px;
   margin: 0;
-  padding: 12px 16px;
+  padding: 14px 18px;
   list-style: none;
 }
 
@@ -225,11 +215,10 @@ code {
   align-items: center;
   gap: 14px 24px;
   margin-bottom: 20px;
-  padding: 16px;
-  border: 1px solid var(--wn-border);
-  border-left: 3px solid var(--wn-heart);
-  border-radius: var(--wn-radius);
-  background: var(--wn-surface);
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--oc-heart) 34%, transparent);
+  border-radius: var(--oc-radius-l);
+  background: color-mix(in srgb, var(--oc-heart) 8%, transparent);
 }
 
 .wn-support-text {
@@ -244,11 +233,11 @@ code {
 
 .wn-support p {
   margin: 0;
-  color: var(--wn-muted);
+  color: var(--oc-muted);
 }
 
 .wn-heart {
-  color: var(--wn-heart);
+  color: var(--oc-heart);
 }
 
 .wn-support-actions {
@@ -260,9 +249,9 @@ code {
 .wn-action {
   display: inline-flex;
   align-items: center;
-  padding: 5px 14px;
-  border: 1px solid var(--wn-border);
-  border-radius: 4px;
+  padding: 6px 16px;
+  border: 1px solid var(--oc-line);
+  border-radius: var(--oc-radius);
   color: var(--vscode-foreground);
   font-weight: 500;
   white-space: nowrap;
@@ -271,7 +260,7 @@ code {
 .wn-action:hover {
   color: var(--vscode-foreground);
   text-decoration: none;
-  background: var(--vscode-toolbar-hoverBackground, var(--wn-border));
+  background: var(--oc-hover);
 }
 
 .wn-action--primary {
@@ -287,12 +276,20 @@ code {
 
 .wn-notice {
   margin: 24px 0 0;
-  color: var(--wn-muted);
+  color: var(--oc-muted);
   font-size: 0.9em;
 }
 
 .wn-release {
-  margin-bottom: 36px;
+  margin-bottom: 20px;
+  padding: 18px 20px 8px;
+  border: 1px solid var(--oc-line);
+  border-radius: var(--oc-radius-l);
+  background: var(--oc-surface);
+}
+
+.wn-release--latest {
+  border-color: var(--oc-accent-line);
 }
 
 .wn-release-head {
@@ -300,9 +297,9 @@ code {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 10px;
-  padding-bottom: 10px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--wn-border);
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--oc-line);
 }
 
 .wn-release-head h2 {
@@ -314,24 +311,24 @@ code {
 
 .wn-date {
   margin-left: auto;
-  color: var(--wn-muted);
+  color: var(--oc-muted);
   font-size: 0.92em;
 }
 
 .wn-badge {
   align-self: center;
-  padding: 1px 8px;
+  padding: 2px 10px;
   border-radius: 999px;
   font-size: 0.8em;
   font-weight: 600;
-  border: 1px solid var(--wn-border);
-  color: var(--wn-muted);
+  border: 1px solid var(--oc-line);
+  color: var(--oc-muted);
 }
 
 .wn-badge--accent {
-  border-color: transparent;
-  color: var(--vscode-badge-foreground);
-  background: var(--vscode-badge-background);
+  border-color: var(--oc-accent-line);
+  color: var(--oc-accent);
+  background: var(--oc-accent-soft);
 }
 
 .wn-entries {
@@ -346,7 +343,7 @@ code {
 }
 
 .wn-entry + .wn-entry {
-  border-top: 1px dashed var(--wn-border);
+  border-top: 1px solid var(--oc-line);
 }
 
 /* A dot marks each change; the latest release's dots take the accent colour. */
@@ -358,12 +355,12 @@ code {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--wn-muted);
+  background: var(--oc-muted);
   opacity: 0.6;
 }
 
 .wn-release--latest .wn-entry::before {
-  background: var(--wn-accent);
+  background: var(--oc-accent);
   opacity: 1;
 }
 
@@ -386,8 +383,8 @@ code {
 .wn-footer {
   position: sticky;
   bottom: 0;
-  border-top: 1px solid var(--wn-border);
-  background: var(--wn-surface);
+  border-top: 1px solid var(--oc-line);
+  background: var(--vscode-editor-background);
 }
 
 .wn-footer-inner {
@@ -417,7 +414,7 @@ code {
 }
 
 .wn-hint {
-  color: var(--wn-muted);
+  color: var(--oc-muted);
   font-size: 0.9em;
 }
 
@@ -432,4 +429,9 @@ code {
     margin-left: 0;
     flex-basis: 100%;
   }
+}
+
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .wn-support {
+  border-color: var(--oc-line);
+  background: transparent;
 }

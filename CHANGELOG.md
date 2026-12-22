@@ -10,6 +10,13 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   The new button in the list switches between menu and column (setting `opencode.sessionListLayout`).
   The column groups chats by date with the running ones and those waiting for you on top, can be
   resized, and hides from the header; in a narrow view the same list opens as a drawer.
+- **User — New look:** the chat, _Accounts & providers_ and _What's New_ are redrawn around your VS
+  Code theme: surfaces, borders and highlights are all derived from its colours, with one set of
+  shapes and spacing everywhere. The header shows the chat's title (a dot marks a running reply) with
+  its actions grouped on the right and _New session_ apart, and attaching files moved to a paperclip
+  inside the composer. The session menu groups chats by date, shows row actions only on the row in
+  use and keeps its other commands at the bottom. High contrast themes keep a border around every element.
+- **Internal — Design tokens:** the three webviews share `src/webview/theme.css`.
 
 ## 0.6.6 — 2026-12-22
 

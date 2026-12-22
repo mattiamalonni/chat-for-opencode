@@ -92,11 +92,12 @@ settings, see [REFERENCE.md](REFERENCE.md).
   turn scrolls to its prompt, highlights it and puts the focus back in the composer; `Esc` closes the
   picker. The list is built from the same turn data as the per-turn stats, so it also follows live
   turns, and only real prompts are shown (not the synthetic turns used while a reply streams).
-- **Session list as a menu or a column**: by default the list drops from the header. The button beside
-  the archive one (or `opencode.sessionListLayout`) turns it into a column beside the conversation, with
-  two-line rows under _In progress_ (running or waiting, the ones that need you first), _Today_,
-  _Yesterday_, _Previous 7 days_ and _Older_. Row actions appear on hover or keyboard focus. Drag
-  its edge to resize it (or focus the edge and use `←`/`→`; double-click resets it) and use the header's
+- **Session list as a menu or a column**: by default the list drops from the chat's title in the header,
+  with the filter on top and the archive, layout and delete-all commands at the bottom. The layout
+  button (or `opencode.sessionListLayout`) turns it into a column beside the conversation. Both group
+  the sessions under _In progress_ (running or waiting, the ones that need you first), _Today_,
+  _Yesterday_, _Previous 7 days_ and _Older_, and show row actions on hover or keyboard focus. Drag
+  the column's edge to resize it (or focus the edge and use `←`/`→`; double-click resets it) and use the header's
   session button to hide it; each chat view remembers its own width and visibility. A view narrower than
   640px has no room for a column, so the same list opens as a full-height drawer.
 - **Search and export**: `Cmd/Ctrl+Alt+Shift+F` searches titles and message bodies across every session, opens the
@@ -107,8 +108,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
   each row: green _Running_ for a turn in progress, amber _Needs your input_ for a pending approval or
   question, amber _Waiting for background command_ for an idle turn with a shell still running, and
   red _Failed_ / _Interrupted_ when the last turn ended badly. **Archive** on a row moves a session out
-  of the list without deleting it; the archive button in the list header shows archived sessions,
-  which can be opened, restored or deleted. These states come from the session
+  of the list without deleting it; _Archived sessions_ in the list shows them, to
+  open, restore or delete. These states come from the session
   history (except the pending request, which only exists in the server's live state), and the red one
   clears when you send the next prompt. Clear **error states** with the action buttons
   (OpenCode missing, no provider, connection lost, interrupted response…).
@@ -125,8 +126,9 @@ settings, see [REFERENCE.md](REFERENCE.md).
   entry), so the session's own agent does not change. `#` opens suggestions only while an agent
   matches, so `#123` or a Markdown heading stays plain text.
 - **Attach external files** by dragging them into the chat (hold **Shift**: VS Code otherwise opens
-  the file), pasting a file into the prompt, or using the folder button's native picker. Files
-  outside the workspace — and all local files when using an external endpoint — are sent inline.
+  the file), pasting a file into the prompt, or with the paperclip in the composer, which opens the
+  native picker. Files outside the workspace — and all local files when using an external endpoint —
+  are sent inline.
 - **Clickable file references**: `src/app.ts:42` in a reply, a tool's input path, a permission
   resource or a changed-file row opens the file at that line.
 - **Reusable prompt library**: `/` offers eight curated prompts (explain, tests, bugs, optimize,
@@ -206,9 +208,13 @@ project are therefore not shown here.
   _Reload configuration_, _Restart server_ and _Stop server_; _Show logs_ and _Check setup_; _Move chat
   view_; and _What's New_ and _About_. An editor tab with the chat has the same bar except the side-bar-only
   entries. The chat itself holds what concerns the session: the header has search, sync, compact and export,
-  then **New session** set apart; the composer has files, auto-approve, fork and the usage meter.
+  then **New session** set apart; the composer has files, agent, model and send inside the box, with
+  auto-approve, fork and the usage meter under it.
   The command palette offers Stop only while a response runs, Compact only when the session is idle,
   and Set Server Password only with an external endpoint.
+- **Your theme's colours**: the chat, _Accounts & providers_ and _What's New_ have no palette of their
+  own. Surfaces and borders are tints of the theme's text colour, highlights use its link colour, and
+  states its success, warning and error colours; high contrast themes get borders instead of tints.
 - **Multi-root workspaces**: `@` searches files in every open folder (qualifying ambiguous names),
   attachments and file references work across folders, and session rows show their folder. One
   folder is actively connected at a time; the folder picker in the header switches while each

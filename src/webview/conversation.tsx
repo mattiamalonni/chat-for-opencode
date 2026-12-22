@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ModelInfo } from "../shared/api";
 import { chatReducer, selectPendingShells } from "../shared/chatReducer";
@@ -488,7 +489,17 @@ export function Conversation({
                 {(status === "error" || status === "reconnecting") && <p class="welcome-hint">{t("setupHint")}</p>}
                 {onSuggestedPrompt && (
                   <>
-                    <p class="welcome-hint">{t("welcomeHint")}</p>
+                    {/* One translated sentence, "A · B · C": each part is drawn as its own small tag. */}
+                    <p class="welcome-hint welcome-keys">
+                      {t("welcomeHint")
+                        .split(" · ")
+                        .map((part, i) => (
+                          <Fragment key={part}>
+                            {i > 0 && <span class="sr-only"> · </span>}
+                            <span class="welcome-key">{part}</span>
+                          </Fragment>
+                        ))}
+                    </p>
                     <div class="welcome-starters" aria-label={t("welcomeStarters")}>
                       <span class="welcome-starters-label">{t("welcomeStarters")}</span>
                       {[
@@ -500,7 +511,9 @@ export function Conversation({
                         .filter((starter) => starter.enabled)
                         .map((starter) => (
                           <button type="button" class="welcome-starter" key={starter.text} onClick={() => onSuggestedPrompt(starter.text)}>
-                            <starter.Icon class="welcome-starter-icon" />
+                            <span class="welcome-starter-icon">
+                              <starter.Icon />
+                            </span>
                             <span class="welcome-starter-text">{starter.text}</span>
                             <IconChevron class="welcome-starter-chevron" />
                           </button>

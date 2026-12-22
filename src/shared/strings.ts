@@ -226,7 +226,7 @@ export const STRINGS = {
   selection: "Selection",
   pickFiles: "Attach files from disk",
   dropFilesOverlay: "Drop files to attach them to the message",
-  dropFilesHint: "Browse or Shift+drag",
+  dropFilesHint: "Shift+drag to attach files",
   suggestions: "Suggestions",
   noFilesOrSkillsFound: "No matching suggestions",
   permissionTitle: "Permission required",

@@ -1,0 +1,75 @@
+/*
+ * Design tokens shared by the chat, Accounts & providers and What's New. Nothing here is a fixed
+ * colour of ours: surfaces and lines are the theme's text colour at a low opacity, highlights are its
+ * link colour, states are its own success / warning / error colours. Any theme, light or dark, gets
+ * the same hierarchy in its own palette; high contrast replaces tints with borders at the end.
+ */
+:root {
+  --oc-text: var(--vscode-foreground, #cccccc);
+  --oc-muted: var(--vscode-descriptionForeground, var(--oc-text));
+  --oc-accent: var(--vscode-textLink-foreground, var(--vscode-focusBorder, #3794ff));
+  --oc-focus: var(--vscode-focusBorder, var(--oc-accent));
+  --oc-success: var(--vscode-testing-iconPassed, var(--vscode-charts-green, #3fb950));
+  --oc-warning: var(--vscode-editorWarning-foreground, var(--vscode-charts-yellow, #cca700));
+  /* Amber is too light to read on a light theme: as text it is mixed with the theme's own. */
+  --oc-warning-text: color-mix(in srgb, var(--oc-warning) 62%, var(--oc-text));
+  --oc-danger: var(--vscode-errorForeground, var(--vscode-charts-red, #f85149));
+  --oc-heart: var(--vscode-charts-pink, var(--vscode-charts-red, #db61a2));
+
+  /* Layers. They are translucent, so they stack on the side bar, the editor and on each other. */
+  --oc-surface: color-mix(in srgb, var(--oc-text) 4%, transparent);
+  --oc-surface-2: color-mix(in srgb, var(--oc-text) 8%, transparent);
+  --oc-hover: color-mix(in srgb, var(--oc-text) 9%, transparent);
+  --oc-line: color-mix(in srgb, var(--oc-text) 13%, transparent);
+  --oc-line-strong: color-mix(in srgb, var(--oc-text) 24%, transparent);
+  /* Popups cover what is under them: this one is opaque. */
+  --oc-overlay: var(--vscode-quickInput-background, var(--vscode-editorWidget-background, var(--vscode-editor-background)));
+
+  --oc-accent-soft: color-mix(in srgb, var(--oc-accent) 13%, transparent);
+  --oc-accent-line: color-mix(in srgb, var(--oc-accent) 34%, transparent);
+  --oc-success-soft: color-mix(in srgb, var(--oc-success) 11%, transparent);
+  --oc-success-line: color-mix(in srgb, var(--oc-success) 34%, transparent);
+  --oc-warning-soft: color-mix(in srgb, var(--oc-warning) 12%, transparent);
+  --oc-warning-line: color-mix(in srgb, var(--oc-warning) 42%, transparent);
+  --oc-danger-soft: color-mix(in srgb, var(--oc-danger) 11%, transparent);
+  --oc-danger-line: color-mix(in srgb, var(--oc-danger) 38%, transparent);
+
+  --oc-radius-s: 6px;
+  --oc-radius: 8px;
+  --oc-radius-l: 12px;
+  --oc-radius-xl: 16px;
+  --oc-pill: 999px;
+
+  --oc-shadow: 0 1px 3px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2));
+  --oc-shadow-l: 0 2px 6px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.2)), 0 12px 32px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+  --oc-ring: 0 0 0 3px color-mix(in srgb, var(--oc-focus) 22%, transparent);
+  --oc-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --oc-line: var(--vscode-contrastBorder, var(--oc-text));
+    --oc-line-strong: var(--vscode-contrastBorder, var(--oc-text));
+  }
+}
+
+/* High contrast: a boundary is always a border in the theme's contrast colour, never a tint. */
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --oc-surface: transparent;
+  --oc-surface-2: transparent;
+  --oc-hover: var(--vscode-list-hoverBackground, transparent);
+  --oc-line: var(--vscode-contrastBorder, var(--vscode-foreground));
+  --oc-line-strong: var(--vscode-contrastBorder, var(--vscode-foreground));
+  --oc-accent-soft: transparent;
+  --oc-accent-line: var(--vscode-contrastBorder, var(--vscode-foreground));
+  --oc-success-soft: transparent;
+  --oc-success-line: var(--vscode-contrastBorder, var(--vscode-foreground));
+  --oc-warning-soft: transparent;
+  --oc-warning-line: var(--vscode-contrastBorder, var(--vscode-foreground));
+  --oc-danger-soft: transparent;
+  --oc-danger-line: var(--vscode-contrastBorder, var(--vscode-foreground));
+  --oc-shadow: none;
+  --oc-shadow-l: none;
+  --oc-ring: none;
+}

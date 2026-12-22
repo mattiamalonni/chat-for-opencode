@@ -4,29 +4,11 @@ import type { FolderInfo } from "../shared/protocol";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconChevron, IconClose, IconCompact, IconDownload, IconHistory, IconPlus, IconRefresh, IconSidebar } from "./icons";
+import { IconChevron, IconClose, IconCompact, IconDownload, IconHistory, IconPlus, IconRefresh, IconSearch, IconSidebar } from "./icons";
 
 import { Picker } from "./picker";
 import { post } from "./vscode";
 
-/** Magnifier drawn locally so no new icon file/dependency is needed. */
-function IconSearch() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <circle cx="6.8" cy="6.8" r="4.6" />
-      <path d="m10.2 10.2 3.5 3.5" stroke-linecap="round" />
-    </svg>
-  );
-}
 export function Header(props: {
   title: string;
   folders: { list: FolderInfo[]; active?: string };
@@ -78,12 +60,10 @@ export function Header(props: {
         onClick={props.onToggleSessions}
       >
         {props.sideSessions ? <IconSidebar /> : <IconHistory />}
-        {!props.sideSessions && <span class="session-button-label">{t("sessions")}</span>}
-        <span class="session-current">
-          <span class="session-current-dot" aria-hidden="true" />
-          <span class="session-title">{props.title}</span>
-        </span>
-        {!props.sideSessions && <IconChevron class={`chevron ${props.showSessions ? "down" : ""}`} />}
+        {/* Lit only while a reply is running: at rest the title says enough. */}
+        {props.busy && <span class="session-current-dot" aria-hidden="true" />}
+        <span class="session-title">{props.title}</span>
+        {!props.sideSessions && <IconChevron class={`session-caret${props.showSessions ? " open" : ""}`} />}
       </button>
       {props.folders.list.length > 1 && (
         <Picker
@@ -96,48 +76,50 @@ export function Header(props: {
         />
       )}
       {/* Session actions only; extension-wide ones (tools, providers, settings) are in the view's title bar.
-          Look inside the conversation, refresh it, compact it, take it out — then start a new one, set apart. */}
-      <button
-        type="button"
-        class={`icon-button tooltip-host${props.searchOpen ? " active" : ""}`}
-        data-tooltip={t("searchMessages")}
-        aria-label={t("searchMessages")}
-        aria-expanded={props.searchOpen}
-        onClick={props.onToggleSearch}
-      >
-        <IconSearch />
-      </button>
-      <button
-        type="button"
-        class={`icon-button tooltip-host${props.syncing ? " syncing" : ""}`}
-        data-tooltip={t("syncConversation")}
-        aria-label={t("syncConversation")}
-        aria-busy={props.syncing}
-        disabled={props.syncing}
-        onClick={props.onSync}
-      >
-        <IconRefresh />
-      </button>
-      <button
-        type="button"
-        class="icon-button tooltip-host"
-        data-tooltip={props.busy ? t("compactBusy") : t("compactTooltip")}
-        aria-label={t("compactConversation")}
-        disabled={!props.canCompact}
-        onClick={props.onCompact}
-      >
-        <IconCompact />
-      </button>
-      <button
-        type="button"
-        class="icon-button tooltip-host"
-        data-tooltip={t("exportConversation")}
-        aria-label={t("exportConversation")}
-        onClick={props.onExport}
-      >
-        <IconDownload />
-      </button>
-      <span class="header-separator" aria-hidden="true" />
+          Look inside the conversation, refresh it, compact it, take it out: one group. Starting a new one is
+          the main action, so it stands apart at the end. */}
+      <div class="header-actions">
+        <button
+          type="button"
+          class={`icon-button tooltip-host${props.searchOpen ? " active" : ""}`}
+          data-tooltip={t("searchMessages")}
+          aria-label={t("searchMessages")}
+          aria-expanded={props.searchOpen}
+          onClick={props.onToggleSearch}
+        >
+          <IconSearch />
+        </button>
+        <button
+          type="button"
+          class={`icon-button tooltip-host${props.syncing ? " syncing" : ""}`}
+          data-tooltip={t("syncConversation")}
+          aria-label={t("syncConversation")}
+          aria-busy={props.syncing}
+          disabled={props.syncing}
+          onClick={props.onSync}
+        >
+          <IconRefresh />
+        </button>
+        <button
+          type="button"
+          class="icon-button tooltip-host"
+          data-tooltip={props.busy ? t("compactBusy") : t("compactTooltip")}
+          aria-label={t("compactConversation")}
+          disabled={!props.canCompact}
+          onClick={props.onCompact}
+        >
+          <IconCompact />
+        </button>
+        <button
+          type="button"
+          class="icon-button tooltip-host"
+          data-tooltip={t("exportConversation")}
+          aria-label={t("exportConversation")}
+          onClick={props.onExport}
+        >
+          <IconDownload />
+        </button>
+      </div>
       <button
         type="button"
         class="icon-button tooltip-host new-session"
