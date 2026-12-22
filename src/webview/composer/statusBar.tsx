@@ -30,7 +30,15 @@ export function StatusBar(props: {
   return (
     <div class="drop-hint">
       <span class={props.waitingShell ? "drop-hint-waiting" : undefined} role={props.waitingShell ? "status" : undefined}>
-        {props.waitingShell ? t("waitingForShellHint") : props.busy && text.trim() ? t("queueHint") : t("dropFilesHint")}
+        {props.waitingShell
+          ? t("waitingForShellHint")
+          : props.disabled && text.trim()
+            ? t("notReadyHint")
+            : /^!\s*\S/.test(text)
+              ? t("shellHint")
+              : props.busy && text.trim()
+                ? t("queueHint")
+                : t("dropFilesHint")}
       </span>
       <div class="drop-hint-tools">
         <button

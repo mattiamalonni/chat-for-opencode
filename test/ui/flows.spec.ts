@@ -1,0 +1,259 @@
+import { join } from "node:path";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import type { SessionMessage } from "../../src/shared/api";
+import type { HostMessage, WebviewMessage } from "../../src/shared/protocol";
+import { STRINGS } from "../../src/shared/strings";
+
+/** What must not happen to the user along the way: lost text, stolen focus, misleading states. */
+
+const HARNESS = "file://" + join(__dirname, "harness.html");
+const A = "ses_a";
+const B = "ses_b";
+const FILE = { id: "file", kind: "file" as const, label: "app.ts", uri: "file:///work/app.ts" };
+
+const host = (page: Page, msg: HostMessage) => page.evaluate((m) => window.postMessage(m, "*"), msg as unknown as Record<string, unknown>);
+const posted = async <T extends WebviewMessage["type"]>(page: Page, type: T) =>
+  (await page.evaluate(() => (window as unknown as { __posted: WebviewMessage[] }).__posted)).filter(
+    (m): m is Extract<WebviewMessage, { type: T }> => m.type === type,
+  );
+const input = (page: Page) => page.getByRole("textbox", { name: STRINGS.inputLabel });
+const user = (id: string, text: string, created: number): SessionMessage => ({ id, type: "user", text, time: { created } });
+const load = (page: Page, id: string, messages: SessionMessage[] = [], extra: Partial<{ busy: boolean }> = {}) =>
+  host(page, { type: "session", session: { id, busy: false, messages, permissions: [], forms: [], ...extra } });
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(HARNESS);
+  await expect.poll(async () => (await posted(page, "ready")).length).toBeGreaterThan(0);
+  await host(page, { type: "init", strings: { ...STRINGS }, platform: "windows", folders: [] });
+  await host(page, { type: "connection", status: "connected" });
+  await host(page, { type: "context", items: [FILE] });
+  await load(page, A);
+  await expect(page.getByRole("button", { name: STRINGS.pickFiles })).toBeEnabled();
+});
+
+test("a permission that arrives while typing leaves the focus and the text alone", async ({ page }) => {
+  await input(page).click();
+  await page.keyboard.type("update the first ");
+  await host(page, {
+    type: "session",
+    session: {
+      id: A,
+      busy: true,
+      messages: [],
+      permissions: [{ id: "per_1", sessionID: A, action: "shell", resources: ["rm -rf build"], save: ["*"] }],
+      forms: [],
+    },
+  });
+  await expect(page.locator(".card.permission")).toBeVisible();
+  await page.waitForTimeout(450);
+  await page.keyboard.type("1 of 3 files");
+  await expect(input(page)).toHaveValue("update the first 1 of 3 files");
+  expect(await posted(page, "permissionReply")).toEqual([]);
+
+  // Answered from the card, the focus comes back to the composer.
+  await page.getByRole("button", { name: STRINGS.permissionAllowOnce }).click();
+  await host(page, { type: "event", event: { type: "permission.replied", data: { sessionID: A, requestID: "per_1" } } });
+  await expect(input(page)).toBeFocused();
+});
+
+test("closing the search from its button also clears it", async ({ page }) => {
+  await load(page, A, [user("u1", "first", 1), user("u2", "second", 2)]);
+  await expect(page.locator(".msg.user")).toHaveCount(2);
+  const toggle = page.getByRole("button", { name: STRINGS.searchMessages });
+  await toggle.click();
+  await expect(page.getByRole("searchbox", { name: STRINGS.searchMessages })).toBeFocused();
+  const count = page.locator(".search-count");
+  await expect(count).toHaveText("");
+  await expect(page.getByRole("button", { name: STRINGS.nextMatch })).toBeDisabled();
+  await page.keyboard.type("nowhere");
+  await expect(count).toHaveText(STRINGS.searchNoResults);
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("second");
+  await expect(count).toHaveText("1 of 1");
+  await expect(page.locator(".filtered-out")).toHaveCount(1);
+  await toggle.click();
+  await expect(page.locator(".filtered-out")).toHaveCount(0);
+});
+
+test("a prompt, a starter or a queued message is added to what is already written", async ({ page }) => {
+  await input(page).fill("my note");
+  await page.getByRole("button", { name: STRINGS.starterExplain }).click();
+  await expect(input(page)).toHaveValue(`my note\n\n${STRINGS.starterExplain}`);
+
+  await input(page).fill("hello");
+  await host(page, { type: "prefillDraft", sessionId: A, text: "Review $diff", attachments: [], template: true });
+  await expect(input(page)).toHaveValue("hello\n\nReview $diff");
+
+  await input(page).fill("my draft");
+  await host(page, {
+    type: "inbox",
+    items: [{ id: "q1", sessionID: A, time: { created: 1 }, type: "user", delivery: "queue", payload: { text: "queued" } }],
+  });
+  await page.getByRole("button", { name: STRINGS.inboxEdit }).click();
+  await expect(input(page)).toHaveValue("queued\n\nmy draft");
+});
+
+test("a starter about the active file sends that file along", async ({ page }) => {
+  await page.getByRole("button", { name: STRINGS.starterExplain }).click();
+  await expect(input(page)).toBeFocused();
+  await input(page).press("Enter");
+  expect((await posted(page, "send")).at(-1)).toMatchObject({ text: STRINGS.starterExplain, context: [FILE] });
+});
+
+test("the whole current-file chip adds it, its cross removes it", async ({ page }) => {
+  const chip = page.locator(".composer .chip", { hasText: "app.ts" });
+  await chip.locator("span").first().click();
+  await expect(chip).not.toHaveClass(/off/);
+  await chip.getByRole("button").click();
+  await expect(chip).toHaveClass(/off/);
+});
+
+test("files attached to a message wait in their chat, and come back when it could not be sent", async ({ page }) => {
+  const notes = { uri: "file:///work/notes.md", name: "notes.md", kind: "file" as const };
+  const chip = page.locator(".composer .chip", { hasText: "notes.md" });
+  await host(page, { type: "addAttachment", item: notes });
+  await expect(chip).toBeVisible();
+  await load(page, B);
+  await expect(chip).toHaveCount(0);
+  await load(page, A);
+  await expect(chip).toBeVisible();
+
+  await input(page).fill("read the notes");
+  await input(page).press("Enter");
+  await expect(chip).toHaveCount(0);
+  await host(page, { type: "draftRestored", sessionId: A, text: "read the notes", attachments: [notes] });
+  await expect(chip).toBeVisible();
+  await expect(input(page)).toHaveValue("read the notes");
+
+  // The retry went through, but something else was written meanwhile: only the sent files go away.
+  await input(page).fill("another thing");
+  await expect.poll(async () => (await posted(page, "saveDraft")).at(-1)?.text).toBe("another thing");
+  await host(page, { type: "draftRestored", sessionId: A, text: "", force: true, attachments: [notes], sent: "read the notes" });
+  await expect(chip).toHaveCount(0);
+  await expect(input(page)).toHaveValue("another thing");
+});
+
+test("a message can be written while OpenCode is starting, and is sent only once it is ready", async ({ page }) => {
+  await host(page, { type: "connection", status: "starting" });
+  await input(page).fill("early bird");
+  await input(page).press("Enter");
+  expect(await posted(page, "send")).toEqual([]);
+  await expect(input(page)).toHaveValue("early bird");
+  await expect(page.locator(".drop-hint")).toContainText(STRINGS.notReadyHint);
+  await host(page, { type: "connection", status: "connected" });
+  await expect(page.getByRole("button", { name: STRINGS.send, exact: true })).toBeEnabled();
+  await input(page).press("Enter");
+  expect(await posted(page, "send")).toHaveLength(1);
+});
+
+test("what is written before the last chat opens goes into that chat", async ({ page }) => {
+  await page.reload();
+  await expect.poll(async () => (await posted(page, "ready")).length).toBeGreaterThan(0);
+  await host(page, { type: "connection", status: "starting" });
+  await input(page).fill("early bird");
+  await load(page, B, [user("u1", "hello", 1)]);
+  await expect(page.locator(".msg.user")).toHaveCount(1);
+  await expect(input(page)).toHaveValue("early bird");
+  // From then on each chat keeps its own text.
+  await load(page, A);
+  await expect(page.locator(".msg.user")).toHaveCount(0);
+  await expect(input(page)).toHaveValue("");
+  await load(page, B);
+  await expect(input(page)).toHaveValue("early bird");
+});
+
+test("suggestions put the matching name first and say when files are still being searched", async ({ page }) => {
+  await host(page, {
+    type: "catalog",
+    models: [],
+    agents: [],
+    skills: [],
+    commands: [{ name: "new", description: "Start a session" }],
+  });
+  await host(page, {
+    type: "promptCatalog",
+    items: [{ id: "tests", title: "Write tests", description: "Add new tests", text: "x" }],
+  });
+  await input(page).click();
+  await page.keyboard.type("/new");
+  await expect(page.locator(".mention-popup li .mention-name")).toHaveText(["new", "Write tests"]);
+  await input(page).fill("");
+  await page.keyboard.type("@app");
+  await expect(page.locator(".mention-popup")).toHaveText(STRINGS.searchingFiles);
+  await host(page, { type: "fileResults", query: "app", items: [] });
+  await expect(page.locator(".mention-popup")).toHaveText(STRINGS.noFilesOrSkillsFound);
+});
+
+test("a shell command says what Enter will do", async ({ page }) => {
+  await input(page).fill("!npm test");
+  await expect(page.locator(".drop-hint")).toContainText(STRINGS.shellHint);
+});
+
+test("the session menu says when nothing matches and stays open through a resync", async ({ page }) => {
+  await host(page, { type: "sessions", items: [{ id: A, title: "Cart", updated: Date.now(), busy: false, needsInput: false }] });
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
+  const menu = page.getByRole("dialog", { name: STRINGS.sessions });
+  await page.keyboard.type("zzz");
+  await expect(menu.locator(".empty")).toHaveText(STRINGS.noSessionMatch.replace("{0}", "zzz"));
+  await load(page, A);
+  await expect(menu).toBeVisible();
+});
+
+test("a failed reply can be retried from its notice, but only while it is the last one", async ({ page }) => {
+  const failed = (created: number) => ({
+    type: "session.execution.failed",
+    created,
+    data: { sessionID: A, error: { message: "Overloaded" } },
+  });
+  await load(page, A, [user("u1", "explain this", 1000)], { busy: true });
+  await host(page, { type: "event", event: failed(2000) });
+  const retry = page.locator(".notice").getByRole("button", { name: STRINGS["action.retry"] });
+  await retry.click();
+  expect(await posted(page, "regenerate")).toEqual([
+    { type: "regenerate", sessionId: A, messageID: "u1", text: "explain this", attachments: [] },
+  ]);
+  await host(page, {
+    type: "event",
+    event: {
+      type: "session.inbox.enqueued",
+      created: 3000,
+      data: { sessionID: A, inboxID: "u2", item: { type: "user", payload: { text: "never mind" } } },
+    },
+  });
+  await host(page, { type: "event", event: { type: "session.execution.started", created: 3001, data: { sessionID: A } } });
+  await expect(page.locator(".msg.user")).toHaveCount(2);
+  await expect(retry).toHaveCount(0);
+});
+
+test("a picked chat shows it is loading and nothing is sent to the previous one meanwhile", async ({ page }) => {
+  const row = (id: string, title: string) => ({ id, title, updated: Date.now(), busy: false, needsInput: false });
+  await host(page, { type: "sessions", items: [row(A, "Cart"), row(B, "Login")] });
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
+  await page.getByRole("button", { name: /^Login/ }).click();
+  const log = page.getByRole("log");
+  await expect(log).toHaveAttribute("aria-busy", "true");
+  await input(page).fill("for the other chat");
+  await input(page).press("Enter");
+  expect(await posted(page, "send")).toEqual([]);
+  await load(page, B);
+  await expect(log).toHaveAttribute("aria-busy", "false");
+});
+
+test("a sent prompt can be copied", async ({ page }) => {
+  await load(page, A, [user("u1", "first\nsecond", 1)]);
+  await page.getByRole("button", { name: STRINGS.copyPrompt }).click();
+  expect(await posted(page, "copy")).toEqual([{ type: "copy", text: "first\nsecond" }]);
+});
+
+test("in a narrow view the search bar keeps its arrows and its close button", async ({ page }) => {
+  await page.setViewportSize({ width: 240, height: 640 });
+  await load(page, A, [user("u1", "first", 1)]);
+  await page.getByRole("button", { name: STRINGS.searchMessages }).click();
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("first");
+  const bar = await page.locator(".header-search").boundingBox();
+  expect(bar!.x + bar!.width).toBeLessThanOrEqual(240);
+  for (const name of [STRINGS.nextMatch, STRINGS.dismiss]) {
+    const box = await page.locator(".header-search").getByRole("button", { name }).boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(240);
+  }
+});

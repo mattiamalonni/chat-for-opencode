@@ -3,8 +3,6 @@ import type { FormField, FormRequest, FormValue, PermissionRequest } from "../..
 import { fileRefToOpenPath, fileRefToPath, isFileRef } from "../../shared/fileRef";
 import { fieldApplies } from "../../shared/formWhen";
 
-import { isImeKey } from "../../shared/keys";
-
 import { isolateKeys } from "../env";
 
 import { useT } from "../i18n";
@@ -32,24 +30,8 @@ export function PermissionCard({ request }: { request: PermissionRequest }) {
   const disabled = busy && !failed;
   const labelId = `perm-${request.id}`;
   const hasAlways = (request.save?.length ?? 0) > 0;
-  // Focusing the card (Tab) turns 1/2/3 into Allow once / Always / Reject. Ignore IME and chords so
-  // typing in the workbench or composing text never triggers a permission decision by accident.
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing || isImeKey(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || disabled || e.repeat) return;
-    // A focused button or link inside the card must keep its own key handling (and long-press of
-    // the shortcut must not fire several permission replies before the state update lands).
-    if ((e.target as HTMLElement)?.closest("button, input, a, textarea, select")) return;
-    let decision: "once" | "always" | "reject" | undefined;
-    if (e.key === "1") decision = "once";
-    else if (e.key === "2" && hasAlways) decision = "always";
-    else if (e.key === "3") decision = "reject";
-    if (!decision) return;
-    e.preventDefault();
-    e.stopPropagation();
-    reply(decision);
-  };
   return (
-    <div class="card permission" role="group" aria-labelledby={labelId} tabIndex={0} onKeyDown={onKeyDown}>
+    <div class="card permission" role="group" aria-labelledby={labelId} tabIndex={0}>
       <div class="card-title" id={labelId}>
         <IconWarning /> {t("permissionTitle")}: <code>{request.action}</code>
       </div>
@@ -77,22 +59,31 @@ export function PermissionCard({ request }: { request: PermissionRequest }) {
       )}
       {files.length > 0 && <FileList files={files} applied={false} preview />}
       <div class="card-actions">
-        <button type="button" class="primary" disabled={disabled} onClick={() => reply("once")}>
+        <button type="button" class="primary" data-shortcut="1" disabled={disabled} onClick={() => reply("once")}>
           {t("permissionAllowOnce")}
+          <Shortcut>1</Shortcut>
         </button>
         {hasAlways && (
-          <button type="button" class="secondary" disabled={disabled} onClick={() => reply("always")}>
+          <button type="button" class="secondary" data-shortcut="2" disabled={disabled} onClick={() => reply("always")}>
             {t("permissionAllowAlways")}
+            <Shortcut>2</Shortcut>
           </button>
         )}
-        <button type="button" class="secondary danger" disabled={disabled} onClick={() => reply("reject")}>
+        <button type="button" class="secondary danger" data-shortcut="3" disabled={disabled} onClick={() => reply("reject")}>
           {t("permissionReject")}
+          <Shortcut>3</Shortcut>
         </button>
-        <span class="shortcut-hint" aria-hidden="true">
-          {hasAlways ? t("permissionShortcutHint") : t("permissionShortcutHintNoAlways")}
-        </span>
       </div>
     </div>
+  );
+}
+
+/** The key that presses a button; dimmed while the focus is elsewhere and the key would be typed. */
+function Shortcut({ children }: { children: string }) {
+  return (
+    <kbd class="shortcut-key" aria-hidden="true">
+      {children}
+    </kbd>
   );
 }
 

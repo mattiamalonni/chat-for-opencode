@@ -202,7 +202,7 @@ export function SubagentModal({
                 <IconSend />
               </button>
             </div>
-            <div class="subagent-composer-hint">{t("queueHint")}</div>
+            {busy && <div class="subagent-composer-hint">{t("queueHint")}</div>}
           </form>
         )}
       </div>

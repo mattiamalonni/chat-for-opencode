@@ -69,6 +69,8 @@ test.describe("accessibility tree", () => {
     await page.evaluate(() => {
       document.documentElement.style.setProperty("--vscode-contrastBorder", "rgb(255, 0, 0)");
       document.body.classList.add("vscode-high-contrast");
+      // The focused composer draws the focus colour instead: look at it at rest.
+      (document.activeElement as HTMLElement | null)?.blur();
     });
     for (const selector of [".composer-box", ".banner", ".welcome-starter", ".welcome-mark"]) {
       if ((await page.locator(selector).count()) === 0) continue;

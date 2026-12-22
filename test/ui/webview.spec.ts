@@ -1614,7 +1614,14 @@ test("a new permission takes focus and 1/2/3 answer it without tabbing through t
   const overlay = page.locator(".attention-overlay");
   await expect(overlay).toBeVisible();
   await expect(overlay).toBeFocused();
+  // A key pressed as the card appears was meant for something else: it answers nothing.
+  await page.keyboard.press("3");
+  expect(await lastPosted(page, "permissionReply")).toBeUndefined();
+  await page.waitForTimeout(450);
   await page.keyboard.press("1");
+  // The request is answered once: another key while the server replies does not change the decision.
+  await page.keyboard.press("3");
+  expect((await posted(page)).filter((m) => m.type === "permissionReply")).toHaveLength(1);
   expect(await lastPosted(page, "permissionReply")).toMatchObject({ sessionId: S2, requestId: "per_k", decision: "once" });
 
   // A second request re-focuses the overlay; "2" maps to "always" only when a rule can be saved.
@@ -1630,6 +1637,7 @@ test("a new permission takes focus and 1/2/3 answer it without tabbing through t
   });
   await expect(overlay.locator(".card.permission .card-title code")).toHaveText("shell");
   await expect(overlay).toBeFocused();
+  await page.waitForTimeout(450);
   await page.keyboard.press("2");
   expect(await lastPosted(page, "permissionReply")).toMatchObject({ sessionId: S2, requestId: "per_k2", decision: "always" });
 });
@@ -1656,14 +1664,16 @@ test("pending requests are shown one at a time with a counter and navigation", a
   await expect(overlay.locator(".attention-count")).toHaveText("1 of 3");
   await expect(overlay.locator(".card.permission")).toHaveCount(0);
 
-  await overlay.getByRole("button", { name: STRINGS.attentionPrevious }).click();
+  // The arrows follow the counter: the right one goes from 1 to 2.
+  await expect(overlay.getByRole("button", { name: STRINGS.attentionPrevious })).toBeDisabled();
+  await overlay.getByRole("button", { name: STRINGS.attentionNext }).click();
   await expect(overlay.locator(".card.permission .card-title code")).toHaveText("shell");
   await expect(overlay.locator(".attention-count")).toHaveText("2 of 3");
 
-  await overlay.getByRole("button", { name: STRINGS.attentionPrevious }).click();
+  await overlay.getByRole("button", { name: STRINGS.attentionNext }).click();
   await expect(overlay.locator(".card.permission .card-title code")).toHaveText("edit");
   await expect(overlay.locator(".attention-count")).toHaveText("3 of 3");
-  await expect(overlay.getByRole("button", { name: STRINGS.attentionPrevious })).toBeDisabled();
+  await expect(overlay.getByRole("button", { name: STRINGS.attentionNext })).toBeDisabled();
 
   // Answering the visible request removes it and moves on to the next one.
   await overlay.getByRole("button", { name: STRINGS.permissionAllowOnce }).click();
@@ -1866,8 +1876,8 @@ test("multi-question forms are asked one at a time and answered with a single re
   await overlay.getByRole("button", { name: STRINGS.nextQuestion }).click();
   await expect(overlay.locator(".attention-count")).toHaveText("2 of 2");
   await expect(overlay.getByText("Second")).toBeVisible();
-  // Going back to the newer question keeps the first answer instead of resetting it.
-  await overlay.getByRole("button", { name: STRINGS.attentionNext }).click();
+  // Going back to the first question keeps its answer instead of resetting it.
+  await overlay.getByRole("button", { name: STRINGS.attentionPrevious }).click();
   await expect(overlay.getByLabel("A")).toBeChecked();
   await overlay.getByRole("button", { name: STRINGS.nextQuestion }).click();
 
@@ -1909,7 +1919,7 @@ test("a question with a when rule appears only when an earlier answer calls for 
   const overlay = page.locator(".attention-overlay");
 
   // Nothing answered yet: the conditional question is not part of the flow, so this one submits.
-  await expect(overlay.locator(".attention-count")).toHaveText("1 of 1");
+  await expect(overlay.locator(".attention-count")).toHaveText("");
   await overlay.getByLabel("No").check();
   await expect(overlay.getByRole("button", { name: STRINGS.submit })).toBeVisible();
 
@@ -2709,6 +2719,10 @@ test("session list: switch and delete with confirmation", async ({ page }) => {
   await page.screenshot({ path: join(SHOTS, "06-sessions-dark.png") });
   await dialog.getByRole("button", { name: /^Hello world reply/ }).click();
   expect(await lastPosted(page, "selectSession")).toEqual({ type: "selectSession", id: S1 });
+  // Picking a chat closes the menu at once and hands the focus to the composer.
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toBeFocused();
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
   await dialog.getByRole("button", { name: `${STRINGS.deleteSession}: Hello world reply` }).click();
   expect(await lastPosted(page, "deleteSession")).toBeUndefined();
   // The confirmation names the session it is about to remove and defaults focus to Cancel.
@@ -2805,6 +2819,8 @@ test("session list: archive a session, browse the archive and restore it", async
 
   await dialog.getByRole("button", { name: STRINGS.showArchivedSessions }).click();
   expect(await lastPosted(page, "listArchivedSessions")).toEqual({ type: "listArchivedSessions" });
+  await expect(dialog.locator(".empty")).toHaveText(STRINGS.toolsLoading);
+  await host(page, { type: "archivedSessions", items: [] });
   await expect(dialog.locator(".empty")).toHaveText(STRINGS.noArchivedSessions);
   await host(page, { type: "archivedSessions", items: [{ id: S2, title: "Old chat", updated: Date.now() - 86_400_000 }] });
   await expect(dialog.getByRole("button", { name: /^Old chat/ })).toBeVisible();
@@ -2918,12 +2934,16 @@ test("the header holds session actions only, with new session set apart at the e
 
 test("the header menu works from the keyboard and Escape closes it without stopping the reply", async ({ page }) => {
   await boot(page);
-  await host(page, { type: "session", session: { id: S1, busy: true, messages: [], permissions: [], forms: [] } });
+  const messages: SessionMessage[] = [{ id: "u1", type: "user", text: "hello", time: { created: 1000 } }];
+  await host(page, { type: "session", session: { id: S1, busy: true, messages, permissions: [], forms: [] } });
   const more = page.getByRole("button", { name: STRINGS.moreActions });
   const menu = page.getByRole("menu", { name: STRINGS.moreActions });
   const item = (name: string) => menu.getByRole("menuitem", { name });
   await more.focus();
   await page.keyboard.press("Enter");
+  await expect(item(STRINGS.sessionTimeline)).toBeFocused();
+  await expect(item(STRINGS.sessionTimeline)).toContainText("Ctrl+G");
+  await page.keyboard.press("ArrowDown");
   await expect(item(STRINGS.syncConversation)).toBeFocused();
   // Compacting waits for the reply: the entry says so and the arrows skip it.
   await expect(item(STRINGS.compactConversation)).toBeDisabled();
@@ -2931,7 +2951,7 @@ test("the header menu works from the keyboard and Escape closes it without stopp
   await page.keyboard.press("ArrowDown");
   await expect(item(STRINGS.exportConversation)).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(item(STRINGS.syncConversation)).toBeFocused();
+  await expect(item(STRINGS.sessionTimeline)).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(item(STRINGS.exportConversation)).toBeFocused();
   await page.keyboard.press("Escape");
@@ -4405,13 +4425,15 @@ test("every turn has a rollback button that targets its own prompt and restores 
   await expect(buttons.first()).toBeDisabled();
   await expect(buttons.first()).toHaveAttribute("data-tooltip", STRINGS.revertTurnBusy);
 
-  // The returned prompt replaces even text the user has already typed.
+  // The returned prompt goes above text the user has already typed, which is kept.
   await host(page, { type: "event", event: { type: "session.status", created: 4000, data: { sessionID: S1, status: { type: "idle" } } } });
   const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
   await input.fill("half-typed draft");
   await host(page, { type: "reverted", sessionId: S1, text: "first prompt" });
-  await expect(input).toHaveValue("first prompt");
-  expect(await lastPosted(page, "saveDraft")).toEqual({ type: "saveDraft", sessionId: S1, text: "first prompt" });
+  await expect(input).toHaveValue("first prompt\n\nhalf-typed draft");
+  await expect
+    .poll(() => lastPosted(page, "saveDraft"))
+    .toEqual({ type: "saveDraft", sessionId: S1, text: "first prompt\n\nhalf-typed draft" });
 });
 
 test("a flood of live events is bounded and requests a single resync", async ({ page }) => {
@@ -4650,7 +4672,7 @@ test("the welcome screen offers suggested prompts that fill the composer", async
   await expect(starter).toBeVisible();
   await starter.click();
   await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toHaveValue(STRINGS.starterBugs);
-  expect(await lastPosted(page, "saveDraft")).toEqual({ type: "saveDraft", text: STRINGS.starterBugs });
+  await expect.poll(() => lastPosted(page, "saveDraft")).toEqual({ type: "saveDraft", text: STRINGS.starterBugs });
 });
 
 test("an editor context action prefills the prompt and attaches the selection", async ({ page }) => {

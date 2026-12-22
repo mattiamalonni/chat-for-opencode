@@ -82,8 +82,8 @@ export function SessionList(props: {
   hasMore: boolean;
   onLoadMore: () => void;
   onClose: () => void;
-  /** Selecting a row hands focus back to the composer; the host closes the overlay with the new session. */
-  onSelect?: () => void;
+  /** A chat was picked or started: the menu or drawer closes and the composer gets the focus. */
+  onSelect?: (id?: string) => void;
 }) {
   const t = useT();
   const vertical = props.variant !== "menu";
@@ -246,7 +246,7 @@ export function SessionList(props: {
             }}
             onClick={() => {
               post({ type: "selectSession", id: s.id });
-              props.onSelect?.();
+              props.onSelect?.(s.id);
             }}
           >
             {"busy" in s && (s.busy || s.waiting || s.needsInput || s.error) && (
@@ -411,7 +411,14 @@ export function SessionList(props: {
         ) : (
           // The menu opens right under the header, which already has this button.
           vertical && (
-            <button type="button" class="session-new" onClick={() => post({ type: "newSession" })}>
+            <button
+              type="button"
+              class="session-new"
+              onClick={() => {
+                post({ type: "newSession" });
+                props.onSelect?.();
+              }}
+            >
               <IconPlus /> {t("newSession")}
             </button>
           )
@@ -422,7 +429,15 @@ export function SessionList(props: {
         </label>
       </div>
       <div class="session-scroll">
-        {visible.length === 0 && <div class="empty">{t(archiveView ? "noArchivedSessions" : "noSessions")}</div>}
+        {visible.length === 0 && (
+          <div class="empty">
+            {archiveView && !props.archived
+              ? t("toolsLoading")
+              : filter.trim()
+                ? t("noSessionMatch", filter.trim())
+                : t(archiveView ? "noArchivedSessions" : "noSessions")}
+          </div>
+        )}
         {groups.map((group) => (
           <section key={group.id} class="session-group">
             <h3 class="session-group-title" id={`session-group-${group.id}`}>

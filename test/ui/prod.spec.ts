@@ -56,6 +56,8 @@ test("the production bundle boots and posts a prompt", async ({ page }) => {
 
   const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
   await expect(input).toBeVisible();
+  // A message can be written before the connection is ready, but not sent.
+  await expect(page.getByRole("button", { name: STRINGS.pickFiles })).toBeEnabled();
   await input.fill("production smoke");
   await input.press("Enter");
   await expect

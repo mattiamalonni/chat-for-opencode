@@ -2,7 +2,7 @@ import { useEffect, useRef } from "preact/hooks";
 
 import type { FolderInfo } from "../shared/protocol";
 
-import { isolateKeys } from "./env";
+import { chord, isolateKeys } from "./env";
 import { useT } from "./i18n";
 import { IconChevron, IconClose, IconCompact, IconDownload, IconHistory, IconPlus, IconRefresh, IconSearch, IconSidebar } from "./icons";
 
@@ -18,6 +18,9 @@ export function Header(props: {
   sideSessions: boolean;
   onToggleSessions: () => void;
   onExport: () => void;
+  onTimeline: () => void;
+  /** Nothing has been said yet: there is no timeline to open and nothing to export. */
+  empty: boolean;
   onSync: () => void;
   /** Ask the server to compact the open session. */
   onCompact: () => void;
@@ -39,7 +42,17 @@ export function Header(props: {
   onNavigateMatch: (direction: number) => void;
 }) {
   const t = useT();
-  const results = props.searchCount === 1 ? t("searchResultsOne") : t("searchResults", props.searchCount);
+  const searching = props.searchQuery.trim() !== "";
+  // A hit inside a collapsed tool card has no mark to walk to: say how many messages hold the text.
+  const results = !searching
+    ? ""
+    : props.matchCount > 0
+      ? t("searchMatchPosition", props.activeMatch + 1, props.matchCount)
+      : props.searchCount === 0
+        ? t("searchNoResults")
+        : props.searchCount === 1
+          ? t("searchResultsOne")
+          : t("searchResults", props.searchCount);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (props.searchOpen) searchRef.current?.focus();
@@ -59,6 +72,7 @@ export function Header(props: {
         aria-haspopup={props.sideSessions ? undefined : "true"}
         aria-expanded={props.showSessions}
         aria-label={`${t("sessions")}: ${props.title}`}
+        title={`${t("sessions")} (${chord("L")})`}
         onClick={props.onToggleSessions}
       >
         {props.sideSessions ? <IconSidebar /> : <IconHistory />}
@@ -84,7 +98,7 @@ export function Header(props: {
         <button
           type="button"
           class={`icon-button tooltip-host${props.searchOpen ? " active" : ""}`}
-          data-tooltip={t("searchMessages")}
+          data-tooltip={`${t("searchMessages")} (${chord("F")})`}
           aria-label={t("searchMessages")}
           aria-expanded={props.searchOpen}
           onClick={props.onToggleSearch}
@@ -94,7 +108,8 @@ export function Header(props: {
         <MoreMenu
           syncing={props.syncing}
           items={[
-            { label: t("syncConversation"), Icon: IconRefresh, disabled: props.syncing, run: props.onSync },
+            { label: t("sessionTimeline"), Icon: IconHistory, shortcut: chord("G"), disabled: props.empty, run: props.onTimeline },
+            { label: t("syncConversation"), Icon: IconRefresh, shortcut: chord("R"), disabled: props.syncing, run: props.onSync },
             {
               label: t("compactConversation"),
               detail: props.busy ? t("compactBusy") : t("compactTooltip"),
@@ -102,14 +117,14 @@ export function Header(props: {
               disabled: !props.canCompact,
               run: props.onCompact,
             },
-            { label: t("exportConversation"), Icon: IconDownload, run: props.onExport },
+            { label: t("exportConversation"), Icon: IconDownload, disabled: props.empty, run: props.onExport },
           ]}
         />
       </div>
       <button
         type="button"
         class="icon-button tooltip-host new-session"
-        data-tooltip={t("newSession")}
+        data-tooltip={`${t("newSession")} (${chord("N")})`}
         aria-label={t("newSession")}
         onClick={props.onNewSession}
       >
@@ -142,28 +157,28 @@ export function Header(props: {
               isolateKeys(e);
             }}
           />
-          <span class="search-count">
-            {props.searchQuery.trim() && props.matchCount > 0
-              ? `${t("searchMatchPosition", props.activeMatch + 1, props.matchCount)} · ${results}`
-              : results}
+          <span class="search-count" role="status">
+            {results}
           </span>
           <button
             type="button"
-            class="icon-button"
+            class="icon-button tooltip-host search-previous"
             aria-label={t("previousMatch")}
-            data-tooltip={t("previousMatch")}
+            data-tooltip={`${t("previousMatch")} (Shift+F3)`}
+            disabled={props.matchCount === 0}
             onClick={() => props.onNavigateMatch(-1)}
           >
-            ↑
+            <IconChevron />
           </button>
           <button
             type="button"
-            class="icon-button"
+            class="icon-button tooltip-host search-next"
             aria-label={t("nextMatch")}
-            data-tooltip={t("nextMatch")}
+            data-tooltip={`${t("nextMatch")} (F3)`}
+            disabled={props.matchCount === 0}
             onClick={() => props.onNavigateMatch(1)}
           >
-            ↓
+            <IconChevron />
           </button>
           <button type="button" class="icon-button" aria-label={t("dismiss")} onClick={props.onCloseSearch}>
             <IconClose />

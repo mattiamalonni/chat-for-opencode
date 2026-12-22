@@ -103,7 +103,14 @@ export class ChatServerActions {
         if (await d.send(failed.text, failed.attachments, failed.context, failed.delivery)) {
           // Clear the restored text from both the composer and storage.
           if (failed.sessionId) await d.saveDraft(failed.sessionId, "").catch(() => undefined);
-          d.post({ type: "draftRestored", sessionId: failed.sessionId, text: "", force: true });
+          d.post({
+            type: "draftRestored",
+            sessionId: failed.sessionId,
+            text: "",
+            force: true,
+            attachments: failed.attachments,
+            sent: failed.text,
+          });
         }
         return;
       }

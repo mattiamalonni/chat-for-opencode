@@ -31,8 +31,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
   output, errors). A **Todo list** appears when the agent uses OpenCode's `todowrite` tool; turn on `opencode.todoList`
   to enable that tool in the embedded host.
 - **Rollback to any turn**: OpenCode restores the files changed after it and removes that prompt,
-  its reply and all later turns, while the prompt returns to the composer so you can edit and resend
-  it. A native confirmation lets you keep the current files (_Messages only_). **Fork conversation**
+  its reply and all later turns, while the prompt returns to the composer, above anything already
+  written there, so you can edit and resend it. A native confirmation lets you keep the current files (_Messages only_). **Fork conversation**
   in the composer copies the full history into a new sibling session and opens it, leaving the current
   conversation untouched. It is available once the session is idle. `/fork [prompt]` does the same and
   sends the optional prompt in the new branch right away.
@@ -40,8 +40,10 @@ settings, see [REFERENCE.md](REFERENCE.md).
   `Ctrl/Cmd+Enter` interrupts and sends now (`delivery: steer`). The **Queued messages** panel can
   promote a prompt to _send now_, return it to the composer or remove it. A queued prompt joins the
   conversation only when the agent starts working on it. OpenCode's built-in fork notice is filtered
-  out of this panel (it stays in the model's context). Composer drafts are per session and survive a
-  window reload.
+  out of this panel (it stays in the model's context). Composer drafts and attached files are per session;
+  drafts also survive a window reload. A message that could not be sent comes back with its files.
+- **Retry**: the last reply, when it failed or was interrupted, has a **Retry** link that sends its prompt
+  again, with the same confirmation as **Try again**.
 - **Subagents**: live progress stays inline. **Open subagent conversation** shows the child session
   in a modal with the same chat view; breadcrumbs navigate nested subagents and `Esc` or a backdrop
   click closes it. Its compact composer replies to the child (`Enter` queues while it works,
@@ -158,7 +160,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Permissions and questions** live in a panel docked above the message box and are never
   auto-approved by default. The newest request is shown first and **Previous / Next** cycle through
   the queue; `1`/`2`/`3` mean Allow once / Always allow / Reject (`2` only when the rule can be
-  saved). Reject or Cancel stops the reply; the two allow options continue it. Several questions
+  saved; the buttons show the keys). A request never takes the keyboard from a message you are writing,
+  and the keys are ignored in the first instants after the card appears. Reject or Cancel stops the reply; the two allow options continue it. Several questions
   appear one at a time with **Next question** and a single reply collects all answers. Once answered,
   a question stays in the conversation as a read-only card with its answer, outside the step folds —
   also after a reload or when the session is opened from another workspace.
@@ -212,7 +215,7 @@ project are therefore not shown here.
   _Reload configuration_, _Restart server_ and _Stop server_; _Show logs_ and _Check setup_; _Move chat
   view_; and _What's New_ and _About_. An editor tab with the chat has the same bar except the side-bar-only
   entries. The chat itself holds what concerns the session: the header has search, a
-  **…** menu with sync, compact and export, then **New session** set apart; the composer has files, agent, model and send inside the box, with
+  **…** menu with the timeline, sync, compact and export, then **New session** set apart; the composer has files, agent, model and send inside the box, with
   auto-approve, fork and the usage meter under it.
   The command palette offers Stop only while a response runs, Compact only when the session is idle,
   and Set Server Password only with an external endpoint.
@@ -234,7 +237,7 @@ project are therefore not shown here.
   `Cmd/Ctrl+M` opens the model picker while the chat has focus and returns focus to the composer after
   a selection.
 - **Onboarding**: the welcome screen offers starter prompts that the current editor context can
-  satisfy, or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
+  satisfy (one about the active file or the selection attaches it), or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
   with the missing action one click away.
 - **What's New**: after an update, the user-facing changes of the latest three releases (the
   `User` entries of the bundled CHANGELOG) open once in the extension's own editor tab, with the releases

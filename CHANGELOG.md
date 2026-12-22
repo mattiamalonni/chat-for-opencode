@@ -28,6 +28,18 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   grows with the text and has the same Stop and Send buttons as the main one.
 - **User — No false compatibility warning:** opening a folder without a chat no longer says that
   _Conversation history_ does not match the extension's contract.
+- **User — Nothing you write gets lost:** a permission request that appears while you type no longer
+  takes the keyboard, so a "1" or a "3" of your text cannot approve or reject it. Starter prompts,
+  library prompts, a queued message you edit and a prompt that comes back after a roll back are added
+  to what is already written instead of replacing it. Attached files stay with their chat, and come back
+  with the text when a message could not be sent. You can also start writing while OpenCode is starting.
+- **User — Clearer answers from the chat:** a failed or interrupted reply has a **Retry** link, your own
+  messages can be copied, a chat that is loading fades until it is ready, and search says _No
+  results_, or which match you are on. The session filter and `@` tell "nothing found" from "still
+  searching", `/` lists the closest name first, and `!command` says what Enter will do.
+- **User — Easier to find:** the **…** menu includes the session timeline and shows the shortcuts, the
+  permission buttons show their `1` / `2` / `3` keys, and starters about the active file or the selection
+  send it along. In _Accounts & providers_ the keyboard follows each sign-in step.
 - **Internal — Design tokens:** the three webviews share `src/webview/theme.css`.
 
 ## 0.6.6 — 2026-12-22

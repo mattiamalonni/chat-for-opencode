@@ -331,7 +331,11 @@ export type HostMessage =
    * A prompt that failed to reach the server goes back into the composer. The composer only accepts
    * it while empty (`force` is used after a successful retry), so newer typing is never overwritten.
    */
-  | { type: "draftRestored"; sessionId?: string; text: string; force?: boolean }
+  /**
+   * A prompt that could not be sent returns to the composer with its files. `force` undoes that after
+   * a successful retry: `sent` is the text that went out, so anything written since is kept.
+   */
+  | { type: "draftRestored"; sessionId?: string; text: string; force?: boolean; attachments?: Attachment[]; sent?: string }
   | { type: "focusInput" }
   /** After a reply (see shared/supportPrompt.ts) or on `/sponsor`: invite to star, review or sponsor the project. */
   | { type: "supportPrompt" }

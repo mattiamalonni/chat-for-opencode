@@ -32,13 +32,21 @@ function initialAnswers(form: FormRequest): Answers {
   return Object.fromEntries(form.fields.map((f) => [f.key, initialValue(f)]));
 }
 
+/** How long a card must be on screen before 1/2/3 answer it. */
+const SHORTCUT_DELAY = 400;
+
+/** A text field with something in it: the user is in the middle of a sentence. */
+function isWriting(el: Element | null): boolean {
+  return (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) && el.value.trim() !== "";
+}
+
 /**
  * Pending approvals and questions, docked just above the composer.
  *
  * The same request can be attached to a tool hidden inside a folded step, so rendering it inline
  * makes it easy to miss. Here every request that needs the user is collected in one place and shown
- * one at a time: the newest one takes the spotlight, older ones are reachable with the
- * previous/next buttons. A question tool can bundle several questions in a single server-side
+ * one at a time: the newest one takes the spotlight, older ones follow it and are reachable with
+ * the previous/next buttons. A question tool can bundle several questions in a single server-side
  * form; each visible field becomes its own entry and the answers are collected before the one
  * `formReply` is posted. The cards themselves still own the reply protocol.
  */
@@ -46,10 +54,13 @@ export function AttentionOverlay({
   state,
   subagents,
   external,
+  onAnswered,
 }: {
   state: ChatState;
   subagents?: SubagentState;
   external?: ExternalAttentionItem[];
+  /** The last request was answered from here: the focus it held goes back to the composer. */
+  onAnswered?: () => void;
 }) {
   const t = useT();
   const openSubagent = useOpenSubagent();
@@ -198,6 +209,7 @@ export function AttentionOverlay({
   );
 
   const sectionRef = useRef<HTMLElement | null>(null);
+  const shownAt = useRef(0);
   const [index, setIndex] = useState(0);
   const shownRequests = useRef<string[]>([]);
   useEffect(() => {
@@ -210,15 +222,25 @@ export function AttentionOverlay({
 
   // Keyboard users should land on the request instead of tabbing through the whole transcript while
   // the turn is blocked. Focus moves only when a *new* card takes the spotlight (or after answering
-  // one), never on every streamed token that re-renders the same card.
+  // one), never on every streamed token that re-renders the same card. Text being typed keeps the
+  // focus: moving it would turn a "1" or a "3" of that text into an approval or a rejection.
   const activeIndex = ordered.length > 0 ? Math.min(index, ordered.length - 1) : -1;
   const active = ordered[activeIndex];
   useEffect(() => {
-    if (active?.id) sectionRef.current?.focus();
+    if (!active?.id) return;
+    shownAt.current = Date.now();
+    if (!isWriting(document.activeElement)) sectionRef.current?.focus();
   }, [active?.id]);
+  const hadRequests = useRef(false);
+  useEffect(() => {
+    const has = ordered.length > 0;
+    // The answered card takes the focus down with it; leave it alone when it is somewhere else.
+    if (hadRequests.current && !has && (!document.activeElement || document.activeElement === document.body)) onAnswered?.();
+    hadRequests.current = has;
+  }, [ordered.length]);
 
-  // 1/2/3 also work when focus is on the overlay container (not on the card itself). The card's own
-  // handler stops propagation for its shortcuts, so this listener cannot double-reply.
+  // 1/2/3 answer the visible permission from anywhere in the chat except a control or a text field.
+  // They press the card's own button, so a request that was already answered ignores them.
   const activePermission = active?.kind === "permission" ? active.permission : undefined;
   useEffect(() => {
     if (!activePermission) return;
@@ -226,16 +248,11 @@ export function AttentionOverlay({
       if (e.defaultPrevented || e.isComposing || isImeKey(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("button, input, a, textarea, select")) return;
-      const hasAlways = (activePermission.save?.length ?? 0) > 0;
-      const decision = e.key === "1" ? "once" : e.key === "2" && hasAlways ? "always" : e.key === "3" ? "reject" : undefined;
-      if (!decision) return;
+      const button = sectionRef.current?.querySelector<HTMLButtonElement>(`[data-shortcut="${e.key}"]`);
+      // A key already on its way when the card appeared was meant for something else.
+      if (!button || Date.now() - shownAt.current < SHORTCUT_DELAY) return;
       e.preventDefault();
-      post({
-        type: "permissionReply",
-        sessionId: activePermission.sessionID,
-        requestId: activePermission.id,
-        decision,
-      });
+      button.click();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -281,7 +298,7 @@ export function AttentionOverlay({
           </button>
         )}
         <span class="attention-count" aria-live="polite">
-          {t("attentionCount", currentIndex + 1, ordered.length)}
+          {ordered.length > 1 ? t("attentionCount", currentIndex + 1, ordered.length) : ""}
         </span>
         {ordered.length > 1 && (
           <span class="attention-nav">
@@ -289,8 +306,8 @@ export function AttentionOverlay({
               type="button"
               class="icon-button attention-prev"
               aria-label={t("attentionPrevious")}
-              disabled={currentIndex === ordered.length - 1}
-              onClick={() => setIndex(currentIndex + 1)}
+              disabled={currentIndex === 0}
+              onClick={() => setIndex(currentIndex - 1)}
             >
               <IconChevron />
             </button>
@@ -298,8 +315,8 @@ export function AttentionOverlay({
               type="button"
               class="icon-button attention-next"
               aria-label={t("attentionNext")}
-              disabled={currentIndex === 0}
-              onClick={() => setIndex(currentIndex - 1)}
+              disabled={currentIndex === ordered.length - 1}
+              onClick={() => setIndex(currentIndex + 1)}
             >
               <IconChevron />
             </button>

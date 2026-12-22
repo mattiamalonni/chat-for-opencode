@@ -15,16 +15,25 @@ import { getDraft, post, setDraft } from "../vscode";
 export interface ComposerProps {
   /** Id of the session the composer belongs to; drafts are stored per session. */
   sessionId?: string;
+  /** Another chat was picked and has not loaded yet. */
+  switching?: boolean;
+  /** False until the host says which chat is open, which at startup takes a few seconds. */
+  sessionKnown?: boolean;
   /** The text came from a library prompt: its `$variables` are filled on send, so mark them. */
   variablesActive?: boolean;
   /** Bumped when the host restores drafts from workspaceState, so the input reloads them. */
   draftToken?: number;
   /** Prompt returned by a rollback; unlike `draftToken` this replaces even non-empty input. */
   restoredDraft?: { text: string; token: number };
+  /** Text to add to whatever is already written: a library prompt, a starter, a queued message. */
+  insertion?: { text: string; before?: boolean; token: number };
   busy: boolean;
   /** A background shell is still running after the turn ended; the chat resumes on completion. */
   waitingShell?: boolean;
+  /** Nothing can be sent right now; a message can still be written while OpenCode starts. */
   disabled: boolean;
+  /** OpenCode cannot run until the error above is fixed. */
+  locked?: boolean;
   models: ModelInfo[];
   agents: AgentInfo[];
   /** Subagents offered after `#`. */
@@ -43,7 +52,8 @@ export interface ComposerProps {
   attachments: Attachment[];
   onRemoveAttachment: (uri: string) => void;
   onAddAttachment: (a: Attachment) => void;
-  fileResults: { query: string; items: Attachment[] };
+  /** Files found for `query`, which is undefined until the first search answers. */
+  fileResults: { query?: string; items: Attachment[] };
   onSend: (text: string, delivery?: "steer" | "queue") => void;
   /** Previously sent prompts, oldest first, recalled with Up/Down. */
   promptHistory: string[];
@@ -67,7 +77,7 @@ export interface ComposerProps {
 import { Chips } from "./chips";
 import { promptVariableRanges } from "../../shared/promptVariables";
 import { AGENT_MENTION_RE, agentTokenRanges } from "../../shared/agentMentions";
-import { commandTokenRanges, FILE_MENTION_RE, SKILL_COMMAND_RE, type Mention, type MentionItem } from "./mention";
+import { commandTokenRanges, FILE_MENTION_RE, mentionRank, SKILL_COMMAND_RE, type Mention, type MentionItem } from "./mention";
 import { MentionPopup } from "./mentionPopup";
 import { StatusBar } from "./statusBar";
 import { Toolbar } from "./toolbar";
@@ -93,6 +103,9 @@ export function Composer(props: ComposerProps) {
   const draftRef = useRef(text);
   // The session whose draft `draftRef.current` belongs to; kept in sync in the switch effect.
   const sessionIdRef = useRef(props.sessionId);
+  const sessionWasKnown = useRef(!!props.sessionKnown);
+  /** The text was written in this view, not restored from an earlier one. */
+  const writtenHere = useRef(false);
   // Mirror the fast local state to the host's durable workspaceState.
   const persistDraft = (value: string, sessionId?: string) => {
     setDraft(value, sessionId);
@@ -105,8 +118,12 @@ export function Composer(props: ComposerProps) {
     ref.current?.focus();
   }, [props.focusToken]);
 
-  useEffect(() => {
+  // The text follows the open chat, a rollback or a starter in layout effects, before the next
+  // paint: a key pressed right after it must act on the text the user sees, not on the old one.
+  useLayoutEffect(() => {
     draftRef.current = text;
+  }, [text]);
+  useEffect(() => {
     // Capture the session here so a late debounce never writes into a newly selected session.
     const sessionId = sessionIdRef.current;
     const handle = setTimeout(() => persistDraft(text, sessionId), 300);
@@ -130,21 +147,28 @@ export function Composer(props: ComposerProps) {
 
   // Stash the outgoing draft and load the incoming one. Skip the initial mount: the text is
   // already initialised from getDraft above, and a rerun here would overwrite what the user typed.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = sessionIdRef.current;
     if (previous === props.sessionId) return;
-    persistDraft(draftRef.current, previous);
-    const next = getDraft(props.sessionId);
+    const written = draftRef.current;
+    const early = !sessionWasKnown.current && writtenHere.current && written.trim() !== "";
+    persistDraft(early ? "" : written, previous);
+    const stored = getDraft(props.sessionId);
+    // Written while OpenCode was starting: it was meant for the chat that has just opened.
+    const next = early ? [stored.trim(), written].filter(Boolean).join("\n\n") : stored;
     sessionIdRef.current = props.sessionId;
     draftRef.current = next;
     setText(next);
     setMention(undefined);
     setHistoryIndex(null);
   }, [props.sessionId]);
+  useEffect(() => {
+    sessionWasKnown.current = !!props.sessionKnown;
+  }, [props.sessionKnown]);
 
   // The host restored drafts from workspaceState. Never overwrite text the user already typed.
   const hydratedToken = useRef(props.draftToken);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hydratedToken.current === props.draftToken) return;
     hydratedToken.current = props.draftToken;
     if (draftRef.current) return;
@@ -153,10 +177,10 @@ export function Composer(props: ComposerProps) {
     setText(next);
   }, [props.draftToken]);
 
-  // A rollback returns the old prompt to the composer. The token is mandatory here: the user may
-  // already have typed something, which the workspace-state hydration above must never overwrite.
+  // A retry that went through takes back the text it had restored. The token is mandatory here: the
+  // workspace-state hydration above never replaces what is already written.
   const restoredToken = useRef(props.restoredDraft?.token);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const next = props.restoredDraft;
     if (!next || restoredToken.current === next.token) return;
     restoredToken.current = next.token;
@@ -165,6 +189,21 @@ export function Composer(props: ComposerProps) {
     setMention(undefined);
     setHistoryIndex(null);
   }, [props.restoredDraft]);
+
+  const insertedToken = useRef(props.insertion?.token);
+  useLayoutEffect(() => {
+    const next = props.insertion;
+    if (!next || insertedToken.current === next.token) return;
+    insertedToken.current = next.token;
+    const written = draftRef.current.trim();
+    const value =
+      !written || written === next.text.trim() ? next.text : (next.before ? [next.text, written] : [written, next.text]).join("\n\n");
+    draftRef.current = value;
+    writtenHere.current = true;
+    setText(value);
+    setMention(undefined);
+    setHistoryIndex(null);
+  }, [props.insertion]);
 
   useEffect(() => {
     const el = ref.current;
@@ -180,7 +219,15 @@ export function Composer(props: ComposerProps) {
     return () => clearTimeout(handle);
   }, [mention?.kind, mention?.query]);
 
-  const fileResults = mention?.kind === "file" && props.fileResults.query === mention.query ? props.fileResults.items : [];
+  const searchingFiles = mention?.kind === "file" && props.fileResults.query !== mention.query;
+  // Until the new search answers, keep the files already found that still match: emptying the list on
+  // every key would make it flicker.
+  const fileResults =
+    mention?.kind !== "file"
+      ? []
+      : searchingFiles
+        ? props.fileResults.items.filter((f) => `${f.detail ?? ""} ${f.name}`.toLowerCase().includes(mention.query.toLowerCase()))
+        : props.fileResults.items;
   const mentionQuery = mention?.kind === "skill" ? mention.query.trim().toLowerCase() : "";
   const skillResults: SkillSuggestion[] = useMemo(
     () =>
@@ -216,11 +263,26 @@ export function Composer(props: ComposerProps) {
     () => (mention?.kind === "agent" ? matchAgents(mention.query).slice(0, 30) : []),
     [mention?.kind, mention?.query, agentOptions],
   );
-  const results: MentionItem[] = [
+  // `/new` must offer the command first, not a prompt whose description happens to say "new".
+  const ranked: MentionItem[] = [
     ...agentResults.map((item): MentionItem => ({ kind: "agent", item })),
     ...promptResults.map((item): MentionItem => ({ kind: "prompt", item })),
     ...commandResults.map((item): MentionItem => ({ kind: "command", item })),
     ...skillResults.map((item): MentionItem => ({ kind: "skill", item })),
+  ];
+  const rank = (r: MentionItem) =>
+    mentionRank(
+      mention?.query ?? "",
+      r.kind === "prompt"
+        ? [r.item.id, r.item.title]
+        : r.kind === "command"
+          ? [r.item.name]
+          : r.kind === "file"
+            ? []
+            : [r.item.id, r.item.name],
+    );
+  const results: MentionItem[] = [
+    ...ranked.sort((a, b) => rank(a) - rank(b)),
     ...fileResults.map((item): MentionItem => ({ kind: "file", item })),
   ];
   useEffect(() => setActive(0), [results.length, mention?.query]);
@@ -318,7 +380,8 @@ export function Composer(props: ComposerProps) {
 
   const send = (explicit?: "steer") => {
     const value = text.trim();
-    if (!value || props.disabled) return;
+    // While another chat is loading the message would still go to the previous one.
+    if (!value || props.disabled || props.switching) return;
     // While the agent is working, plain Enter queues the message; Ctrl/Cmd+Enter steers it.
     const delivery = explicit ?? (props.busy ? "queue" : undefined);
     props.onSend(value, delivery);
@@ -462,7 +525,7 @@ export function Composer(props: ComposerProps) {
           <div class="input-highlight" ref={highlightRef} aria-hidden="true">
             {highlightNodes()}
           </div>
-          {mention && <MentionPopup results={results} active={active} onPick={pick} listId={listId} />}
+          {mention && <MentionPopup results={results} searching={searchingFiles} active={active} onPick={pick} listId={listId} />}
           <textarea
             ref={ref}
             class="input"
@@ -474,7 +537,7 @@ export function Composer(props: ComposerProps) {
             aria-expanded={!!mention}
             aria-controls={mention ? listId : undefined}
             aria-activedescendant={mention && results.length > 0 ? `mention-${activeIndex}` : undefined}
-            disabled={props.disabled}
+            disabled={props.locked}
             onFocus={cancelBlurClose}
             onScroll={() => {
               const hl = highlightRef.current;
@@ -484,6 +547,7 @@ export function Composer(props: ComposerProps) {
               cancelBlurClose();
               const el = e.currentTarget as HTMLTextAreaElement;
               setText(el.value);
+              writtenHere.current = true;
               // Editing a recalled prompt starts a fresh draft; a new Up begins from the latest one.
               if (historyIndex !== null) setHistoryIndex(null);
               if (!composing.current) updateMention(el.value, el.selectionStart);

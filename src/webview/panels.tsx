@@ -94,7 +94,9 @@ export function TodoPanel({ todos }: { todos: { content: string; status: string 
             <span class="todo-box" aria-hidden="true">
               {todo.status === "completed" ? <IconCheck /> : todo.status === "in_progress" ? "◐" : ""}
             </span>
-            <span class="sr-only">{todo.status}</span>
+            <span class="sr-only">
+              {todo.status === "completed" ? t("completed") : todo.status === "in_progress" ? t("running") : t("pending")}
+            </span>
             <span>{todo.content}</span>
           </li>
         ))}

@@ -1,9 +1,9 @@
-import { type ChatState, type UiMessage, type UiNotice } from "../../shared/chatReducer";
+import { type ChatState, type UiMessage, type UiNotice, type UiUserMessage } from "../../shared/chatReducer";
 
 import type { ActionId } from "../../shared/protocol";
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
-import { IconError, IconInfo, IconRefresh, IconRevert, IconSelection, IconWarning } from "../icons";
+import { IconCopy, IconError, IconInfo, IconRefresh, IconRevert, IconSelection, IconWarning } from "../icons";
 
 import { post } from "../vscode";
 
@@ -31,22 +31,20 @@ export function MessageView({
         <div class="turn-actions">
           <button
             type="button"
+            class="icon-button copy-prompt tooltip-host"
+            data-tooltip={t("copyPrompt")}
+            aria-label={t("copyPrompt")}
+            onClick={() => post({ type: "copy", text: message.text })}
+          >
+            <IconCopy />
+          </button>
+          <button
+            type="button"
             class="icon-button regenerate-turn tooltip-host"
             data-tooltip={state.busy ? t("regenerateTurnBusy") : t("regenerateTurn")}
             aria-label={t("regenerateTurn")}
             disabled={!sessionId || state.busy}
-            onClick={() =>
-              sessionId &&
-              post({
-                type: "regenerate",
-                sessionId,
-                messageID: message.id,
-                text: message.text,
-                attachments: message.files
-                  .filter((f) => !!f.uri)
-                  .map((f) => ({ uri: f.uri, name: f.name ?? fileNameOf(f.uri), kind: "file" as const })),
-              })
-            }
+            onClick={() => regenerate(sessionId, message)}
           >
             <IconRefresh />
           </button>
@@ -105,7 +103,7 @@ export function MessageView({
       </article>
     );
   }
-  if (message.kind === "notice") return <NoticeView notice={message} filteredOut={filteredOut} />;
+  if (message.kind === "notice") return <NoticeView notice={message} state={state} filteredOut={filteredOut} />;
   return (
     <AssistantView
       message={message}
@@ -125,8 +123,30 @@ function shellEnding(notice: UiNotice, t: ReturnType<typeof useT>): string {
   return /^-?\d+$/.test(notice.text) ? t("shellExited", notice.text) : t("userShell");
 }
 
-function NoticeView({ notice, filteredOut = false }: { notice: UiNotice; filteredOut?: boolean }) {
+/** Ask the same thing again: the turn is removed from the history and its prompt sent once more. */
+function regenerate(sessionId: string | null, message: UiUserMessage): void {
+  if (!sessionId) return;
+  post({
+    type: "regenerate",
+    sessionId,
+    messageID: message.id,
+    text: message.text,
+    attachments: message.files
+      .filter((f) => !!f.uri)
+      .map((f) => ({ uri: f.uri, name: f.name ?? fileNameOf(f.uri), kind: "file" as const })),
+  });
+}
+
+/** The prompt a failed or interrupted reply belongs to, while it is still the last one. */
+function promptToRetry(state: ChatState, notice: UiNotice): UiUserMessage | undefined {
+  if (state.busy || !state.sessionId || (notice.code !== "failed" && notice.code !== "interrupted")) return undefined;
+  const last = state.messages.filter((m): m is UiUserMessage => m.kind === "user").at(-1);
+  return last && state.messages.indexOf(last) < state.messages.indexOf(notice) ? last : undefined;
+}
+
+function NoticeView({ notice, state, filteredOut = false }: { notice: UiNotice; state: ChatState; filteredOut?: boolean }) {
   const t = useT();
+  const retry = promptToRetry(state, notice);
   let text = notice.text;
   if (notice.code === "interrupted") text = t("interrupted");
   else if (notice.code === "failed") text = `${t("failedResponse")}${notice.text ? `: ${notice.text}` : "."}`;
@@ -179,10 +199,15 @@ function NoticeView({ notice, filteredOut = false }: { notice: UiNotice; filtere
           )}
         </span>
       )}
-      {notice.code === "failed" && (
+      {(notice.code === "failed" || retry) && (
         <span class="notice-actions">
-          {providerHint && <ActionButton id="login" />}
-          <ActionButton id="showLogs" />
+          {retry && (
+            <button type="button" class="link-button" title={t("regenerateTurn")} onClick={() => regenerate(state.sessionId, retry)}>
+              {t("action.retry")}
+            </button>
+          )}
+          {notice.code === "failed" && providerHint && <ActionButton id="login" />}
+          {notice.code === "failed" && <ActionButton id="showLogs" />}
         </span>
       )}
     </div>

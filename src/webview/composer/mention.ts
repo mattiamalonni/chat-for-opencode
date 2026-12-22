@@ -18,6 +18,16 @@ export function commandTokenRanges(text: string, names: Set<string>): TokenRange
   return ranges;
 }
 
+/** How well a suggestion answers the query: its name, then a word of it, then its description. */
+export function mentionRank(query: string, names: string[]): number {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return 0;
+  const lower = names.map((name) => name.toLowerCase());
+  if (lower.includes(needle)) return 0;
+  if (lower.some((name) => name.startsWith(needle))) return 1;
+  return lower.some((name) => name.includes(needle)) ? 2 : 3;
+}
+
 export type MentionItem =
   | { kind: "file"; item: Attachment }
   | { kind: "skill"; item: SkillSuggestion }

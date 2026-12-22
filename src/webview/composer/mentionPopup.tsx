@@ -3,7 +3,14 @@ import { useT } from "../i18n";
 import { IconOpenCode, IconTool } from "../icons";
 import type { MentionItem } from "./mention";
 
-export function MentionPopup(props: { results: MentionItem[]; active: number; onPick: (item: MentionItem) => void; listId: string }) {
+export function MentionPopup(props: {
+  results: MentionItem[];
+  /** The file search has not answered yet. */
+  searching?: boolean;
+  active: number;
+  onPick: (item: MentionItem) => void;
+  listId: string;
+}) {
   const { results, active, listId } = props;
   const pick = props.onPick;
   const t = useT();
@@ -11,7 +18,7 @@ export function MentionPopup(props: { results: MentionItem[]; active: number; on
     <ul class="mention-popup" role="listbox" id={listId} aria-label={t("suggestions")}>
       {results.length === 0 ? (
         <li class="mention-empty" role="option" aria-disabled="true" aria-selected="false">
-          {t("noFilesOrSkillsFound")}
+          {t(props.searching ? "searchingFiles" : "noFilesOrSkillsFound")}
         </li>
       ) : (
         results.map((r, i) => (
@@ -53,7 +60,7 @@ export function MentionPopup(props: { results: MentionItem[]; active: number; on
                     ? `/${r.item.name}${r.item.description ? ` · ${r.item.description}` : ""}`
                     : r.kind === "agent"
                       ? `#${r.item.id}${r.item.description ? ` · ${r.item.description}` : ""}`
-                      : `@${r.item.id}${r.item.description ? ` · ${r.item.description}` : ""}`}
+                      : `/${r.item.id}${r.item.description ? ` · ${r.item.description}` : ""}`}
             </span>
           </li>
         ))

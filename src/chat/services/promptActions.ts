@@ -214,7 +214,7 @@ export class ChatPromptActions {
     this.d.state.failedPrompt = { text, attachments, context, delivery, sessionId: sid };
     if (sid) await this.d.draftActions.save(sid, text).catch(() => undefined);
     this.d.execution.fail(sid, generation);
-    this.d.post({ type: "draftRestored", sessionId: sid, text });
+    this.d.post({ type: "draftRestored", sessionId: sid, text, ...(attachments.length > 0 ? { attachments } : {}) });
     const s = translatedStrings();
     this.d.post({
       type: "notice",

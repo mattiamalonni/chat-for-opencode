@@ -9,6 +9,8 @@ export interface MenuItem {
   /** One line under the label: what the action does, or why it is not available now. */
   detail?: string;
   Icon: FunctionComponent<SVGAttributes<SVGSVGElement>>;
+  /** Shown at the end of the row, so the shortcut can be learned. */
+  shortcut?: string;
   disabled?: boolean;
   run: () => void;
 }
@@ -78,7 +80,7 @@ export function MoreMenu({ items, syncing }: { items: MenuItem[]; syncing: boole
       </button>
       {open && (
         <div class="more-popup" role="menu" aria-label={t("moreActions")}>
-          {items.map(({ label, detail, Icon, disabled, run }) => (
+          {items.map(({ label, detail, Icon, shortcut, disabled, run }) => (
             <button
               type="button"
               role="menuitem"
@@ -95,6 +97,11 @@ export function MoreMenu({ items, syncing }: { items: MenuItem[]; syncing: boole
                 <span>{label}</span>
                 {detail && <span class="more-detail">{detail}</span>}
               </span>
+              {shortcut && (
+                <span class="more-shortcut" aria-hidden="true">
+                  {shortcut}
+                </span>
+              )}
             </button>
           ))}
         </div>

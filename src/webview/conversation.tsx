@@ -53,6 +53,7 @@ export function Conversation({
   onImplementPlan,
   asides = [],
   onDismissAside,
+  switching = false,
 }: {
   chat: ReturnType<typeof chatReducer>;
   /** Running jobs reported live by the host, already filtered to this session. */
@@ -67,12 +68,14 @@ export function Conversation({
   label?: string;
   revealMessageId?: string;
   onRevealed?: () => void;
-  onSuggestedPrompt?: (text: string) => void;
+  onSuggestedPrompt?: (text: string, about: "file" | "selection") => void;
   /** Only the main chat offers the plan hand-off; the subagent modal leaves it out. */
   onImplementPlan?: () => void;
   /** `/btw` side questions of this session; they are never part of the conversation itself. */
   asides?: AsideAnswer[];
   onDismissAside?: (id: string) => void;
+  /** Another chat was picked: this one fades while it waits to be replaced. */
+  switching?: boolean;
 }) {
   const t = useT();
   const openSubagent = useOpenSubagent();
@@ -459,13 +462,13 @@ export function Conversation({
   };
   return (
     <StepControlContext.Provider value={stepControl}>
-      <div class="conversation-wrap">
+      <div class={`conversation-wrap${switching ? " switching" : ""}`}>
         <div
           class="conversation"
           ref={ref}
           role="log"
           aria-label={label ?? t("appName")}
-          aria-busy={chat.busy}
+          aria-busy={chat.busy || switching}
           tabIndex={0}
           onScroll={(e) => {
             const el = e.currentTarget as HTMLDivElement;
@@ -503,14 +506,19 @@ export function Conversation({
                     <div class="welcome-starters" aria-label={t("welcomeStarters")}>
                       <span class="welcome-starters-label">{t("welcomeStarters")}</span>
                       {[
-                        { text: t("starterExplain"), enabled: !!hasActiveFile, Icon: IconFileDoc },
-                        { text: t("starterBugs"), enabled: !!hasSelection, Icon: IconWarning },
-                        { text: t("starterTests"), enabled: !!hasActiveFile, Icon: IconCheck },
-                        { text: t("starterPlan"), enabled: !!hasActiveFile, Icon: IconTool },
+                        { text: t("starterExplain"), enabled: !!hasActiveFile, about: "file" as const, Icon: IconFileDoc },
+                        { text: t("starterBugs"), enabled: !!hasSelection, about: "selection" as const, Icon: IconWarning },
+                        { text: t("starterTests"), enabled: !!hasActiveFile, about: "file" as const, Icon: IconCheck },
+                        { text: t("starterPlan"), enabled: !!hasActiveFile, about: "file" as const, Icon: IconTool },
                       ]
                         .filter((starter) => starter.enabled)
                         .map((starter) => (
-                          <button type="button" class="welcome-starter" key={starter.text} onClick={() => onSuggestedPrompt(starter.text)}>
+                          <button
+                            type="button"
+                            class="welcome-starter"
+                            key={starter.text}
+                            onClick={() => onSuggestedPrompt(starter.text, starter.about)}
+                          >
                             <span class="welcome-starter-icon">
                               <starter.Icon />
                             </span>

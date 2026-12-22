@@ -86,7 +86,8 @@ screen readers and multi-window process management.
     Repeat with `Ctrl/Cmd+Enter`: the current answer must be interrupted and the new one answered.
     12c. **Permission shortcuts**: when a permission card appears in the panel above the composer, Tab
     to it and press `1` (Allow once) or `3` (Reject); `2` (Always allow) should only exist when the
-    request offers saved rules. With several requests pending, check the counter and that
+    request offers saved rules. Then type half a message while the agent works: when the card
+    appears the text must keep the focus, and typing `1` or `3` must not answer it. With several requests pending, check the counter and that
     _Previous_ / _Next_ move through the queue without affecting the current answer. Clicking
     _Cancel_ on a question and _Reject_ on a permission card must also stop the current reply (the
     **Stop** button disappears); _Allow once_ / _Always allow_ must let it continue. If the agent

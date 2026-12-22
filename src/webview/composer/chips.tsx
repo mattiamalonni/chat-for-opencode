@@ -19,7 +19,13 @@ export function Chips(props: {
           {props.context.map((c) => {
             const selected = props.selectedContext.has(c.id);
             return (
-              <li class={`chip ${c.kind === "file" ? "implicit" : ""} ${selected ? "" : "off"}`} key={c.id} title={c.detail ?? c.uri}>
+              <li
+                class={`chip ${c.kind === "file" ? "implicit" : ""} ${selected ? "" : "off"}`}
+                key={c.id}
+                title={c.detail ?? c.uri}
+                // The whole chip adds the file, not only its small plus (whose click bubbles up here).
+                onClick={selected ? undefined : () => props.onToggleContext(c.id)}
+              >
                 {c.kind === "selection" ? <IconSelection /> : <FileTypeIcon path={c.label} />}
                 <span>{c.label}</span>
                 <span class="chip-kind">{c.kind === "file" ? t("currentFile") : t("selection")}</span>
@@ -29,7 +35,11 @@ export function Chips(props: {
                     class="chip-remove tooltip-host"
                     data-tooltip={`${t("removeContext")}: ${c.label}`}
                     aria-label={`${t("removeContext")}: ${c.label}`}
-                    onClick={() => props.onToggleContext(c.id)}
+                    onClick={(e) => {
+                      // The chip re-renders as "add" before this click reaches it.
+                      e.stopPropagation();
+                      props.onToggleContext(c.id);
+                    }}
                   >
                     <IconClose />
                   </button>
@@ -39,7 +49,6 @@ export function Chips(props: {
                     class="chip-add tooltip-host"
                     aria-label={`${t("addContext")}: ${c.label}`}
                     data-tooltip={`${t("addContext")}: ${c.label}`}
-                    onClick={() => props.onToggleContext(c.id)}
                   >
                     <IconPlus />
                   </button>

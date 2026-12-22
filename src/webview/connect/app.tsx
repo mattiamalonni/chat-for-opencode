@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { CredentialSummary, FormField, FormValue, IntegrationInfo, IntegrationMethod } from "../../shared/api";
 import type { ConnectAttemptView, ConnectHostMessage } from "../../shared/protocol";
 import { fieldApplies as matches } from "../../shared/formWhen";
@@ -110,6 +110,23 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
   useEffect(() => {
     if (renaming) document.getElementById(`connect-rename-${renaming}`)?.focus();
   }, [renaming]);
+
+  // Each step replaces the one before, and the focus with it: land on the first thing to do, and on
+  // the provider that was opened when coming back to the list.
+  const lastProvider = useRef<string | undefined>(undefined);
+  const lastView = useRef(view.kind);
+  useEffect(() => {
+    if (view.kind === "form" || view.kind === "methods") lastProvider.current = view.integration.id;
+    if (lastView.current === view.kind) return;
+    lastView.current = view.kind;
+    const target =
+      view.kind === "list"
+        ? [...document.querySelectorAll<HTMLElement>(".connect-provider")].find((el) => el.dataset.provider === lastProvider.current)
+        : document.querySelector<HTMLElement>(
+            { form: ".connect-form :is(input, select)", methods: ".connect-method", attempt: ".connect-steps .primary" }[view.kind],
+          );
+    target?.focus();
+  }, [view]);
 
   useEffect(() => {
     const off = onHostMessage((msg: ConnectHostMessage) => {
@@ -447,6 +464,7 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
           type="button"
           class={`connect-provider${envOnly ? " is-env-only" : ""}`}
           disabled={busy || envOnly}
+          data-provider={integration.id}
           aria-label={`${integration.name} — ${envOnly ? t("connectNoMethods") : t("connectAddAccount")}`}
           onClick={() => signIn(integration)}
         >

@@ -49,6 +49,7 @@ import {
   onHostMessage,
   post,
   setAsides as persistAsides,
+  getDraft,
   setDraft,
   setSessionSide,
 } from "./vscode";
@@ -105,7 +106,7 @@ export function App() {
   const [catalog, setCatalog] = useState<Catalog>({ models: [], agents: [], mentionAgents: [], skills: [], commands: [] });
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [sessionsHasMore, setSessionsHasMore] = useState(false);
-  const [archivedSessions, setArchivedSessions] = useState<ArchivedSession[]>([]);
+  const [archivedSessions, setArchivedSessions] = useState<ArchivedSession[] | undefined>();
   const [usageLimits, setUsageLimits] = useState<UsageData["limits"]>({ state: "idle", data: null });
   const [usageStats, setUsageStats] = useState<UsageData["stats"]>();
   const listedCost = useMemo(() => ({ cost: sessions.reduce((sum, s) => sum + (s.cost ?? 0), 0), count: sessions.length }), [sessions]);
@@ -115,7 +116,7 @@ export function App() {
   // Explicit user choices per context chip: the active file is opt-in, selections are opt-out.
   const [contextChoice, setContextChoice] = useState<Map<string, boolean>>(new Map());
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [fileResults, setFileResults] = useState<{ query: string; items: Attachment[] }>({ query: "", items: [] });
+  const [fileResults, setFileResults] = useState<{ query?: string; items: Attachment[] }>({ items: [] });
   const [changes, setChanges] = useState<FileDiff[]>([]);
   const [dismissedChanges, setDismissedChanges] = useState<string | null>(null);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
@@ -128,8 +129,14 @@ export function App() {
   const [draftToken, setDraftToken] = useState(0);
   /** Prompt returned by a rollback; a new token forces the composer to adopt it even if it has text. */
   const [restoredDraft, setRestoredDraft] = useState<{ text: string; token: number } | undefined>();
+  /** Text added to the composer next to what is already there; a new token adds it once. */
+  const [insertion, setInsertion] = useState<{ text: string; before?: boolean; token: number } | undefined>();
+  const insert = (text: string, before = false) => setInsertion((prev) => ({ text, before, token: (prev?.token ?? 0) + 1 }));
   const [scrollToken, setScrollToken] = useState(0);
   const [revealMessageId, setRevealMessageId] = useState<string | undefined>(undefined);
+  const [sessionKnown, setSessionKnown] = useState(false);
+  /** A chat was picked from the list and the host is still loading it. */
+  const [switching, setSwitching] = useState(false);
   const [showSessions, setShowSessions] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [showSupport, setShowSupport] = useState(false);
@@ -241,6 +248,8 @@ export function App() {
   const lastSessionId = useRef<string | null | undefined>(undefined);
   // The message filter is kept per session: switching between chats preserves it.
   const searchQueries = useRef(new Map<string, string>());
+  // So are the files attached to a message not sent yet, like its text. The new chat has the "" key.
+  const attachmentDrafts = useRef(new Map<string, Attachment[]>());
 
   useEffect(() => {
     const requestResync = () => {
@@ -319,6 +328,7 @@ export function App() {
           setUsageLimits({ state: msg.error ? "error" : "ready", data: msg.data });
           break;
         case "session": {
+          setSwitching(false);
           setErrorResetToken((n) => n + 1);
           queue.current = [];
           childQueue.current = [];
@@ -329,12 +339,18 @@ export function App() {
             const previous = lastSessionId.current;
             if (previous) searchQueries.current.set(previous, searchQueryRef.current);
             lastSessionId.current = id;
+            setSessionKnown(true);
             setSearchQuery(id ? (searchQueries.current.get(id) ?? "") : "");
             setActiveMatch(0);
             subagentDispatch({ type: "clear" });
             setSubagentStack([]);
             setSubagentLabels({});
-            setAttachments([]);
+            setAttachments((prev) => {
+              // Attached while OpenCode was starting: they belong to the chat that has just opened.
+              if (previous === undefined) return prev;
+              attachmentDrafts.current.set(previous ?? "", prev);
+              return attachmentDrafts.current.get(id ?? "") ?? [];
+            });
             setChanges([]);
             setInbox([]);
             setDismissedChanges(null);
@@ -342,6 +358,8 @@ export function App() {
             clearReplyFailures();
             // Context chips belong to the editor, not the chat: keep the user's explicit
             // opt-in/opt-out across session switches (stale ids are pruned on the next `context`).
+            // A resync of the same chat leaves the session menu as it is: the user may be using it.
+            setShowSessions(false);
           }
           dispatch({
             type: "load",
@@ -355,7 +373,6 @@ export function App() {
             forms: msg.session?.forms ?? [],
             usage: msg.session?.usage,
           });
-          setShowSessions(false);
           break;
         }
         case "sessionDelta":
@@ -459,12 +476,24 @@ export function App() {
           setDraftToken((n) => n + 1);
           break;
         case "reverted":
-          setDraft(msg.text, msg.sessionId);
-          setRestoredDraft((prev) => ({ text: msg.text, token: (prev?.token ?? 0) + 1 }));
-          post({ type: "saveDraft", sessionId: msg.sessionId, text: msg.text });
+          // The prompt comes back above anything written meanwhile, which is not lost.
+          if (msg.sessionId === lastSessionId.current) insert(msg.text, true);
+          else {
+            setDraft(msg.text, msg.sessionId);
+            post({ type: "saveDraft", sessionId: msg.sessionId, text: msg.text });
+          }
           announce(stringsRef.current.revertDone);
           break;
         case "draftRestored":
+          if (msg.attachments) {
+            const files = msg.attachments;
+            setAttachments((prev) => {
+              const others = prev.filter((a) => !files.some((f) => f.uri === a.uri));
+              return msg.force ? others : [...others, ...files];
+            });
+          }
+          // Something else was written after the failure: the retry did not send it, so it stays.
+          if (msg.force && msg.sent !== undefined && getDraft(msg.sessionId).trim() !== msg.sent.trim()) break;
           setDraft(msg.text, msg.sessionId);
           // Normal restore only fills an empty composer; a successful retry force-clears the text
           // it put back, without clobbering anything the user typed in the meantime.
@@ -482,9 +511,12 @@ export function App() {
           break;
         case "prefillDraft":
           setTemplatePending(!!msg.template);
-          setDraft(msg.text, msg.sessionId);
-          post({ type: "saveDraft", sessionId: msg.sessionId, text: msg.text });
-          setDraftToken((n) => n + 1);
+          if ((msg.sessionId ?? null) === (lastSessionId.current ?? null)) {
+            if (msg.text) insert(msg.text);
+          } else {
+            setDraft(msg.text, msg.sessionId);
+            post({ type: "saveDraft", sessionId: msg.sessionId, text: msg.text });
+          }
           setAttachments((prev) => {
             const next = [...prev];
             for (const item of msg.attachments) if (!next.some((a) => a.uri === item.uri)) next.push(item);
@@ -501,6 +533,7 @@ export function App() {
           break;
         case "notice":
           if (msg.error.target) markReplyFailed(msg.error.target);
+          setSwitching(false);
           setNotice(msg.error);
           break;
       }
@@ -857,9 +890,7 @@ export function App() {
     const sid = chat.sessionId;
     if (!sid || item.type !== "user" || typeof item.payload.text !== "string") return;
     post({ type: "cancelInbox", sessionId: sid, inboxId: item.id });
-    setDraft(item.payload.text, sid);
-    setRestoredDraft((prev) => ({ text: item.payload.text!, token: (prev?.token ?? 0) + 1 }));
-    post({ type: "saveDraft", sessionId: sid, text: item.payload.text });
+    insert(item.payload.text, true);
     setNotice(undefined);
     setFocusToken((n) => n + 1);
   };
@@ -884,7 +915,11 @@ export function App() {
       onLoadMore={() => post({ type: "loadMoreSessions" })}
       // Escape leaves the column where it is and only gives the focus back.
       onClose={variant === "side" ? focusComposer : closeSessions}
-      onSelect={focusComposer}
+      onSelect={(picked) => {
+        if (picked && picked !== chat.sessionId) setSwitching(true);
+        if (variant === "side") focusComposer();
+        else closeSessions();
+      }}
     />
   );
 
@@ -908,10 +943,16 @@ export function App() {
                   onCompact={() => post({ type: "compact" })}
                   canCompact={!!chat.sessionId && !chat.busy && connected}
                   busy={chat.busy}
-                  onNewSession={() => post({ type: "newSession" })}
+                  onNewSession={() => {
+                    setShowSessions(false);
+                    post({ type: "newSession" });
+                  }}
                   syncing={syncing}
                   searchOpen={searchOpen}
-                  onToggleSearch={() => setSearchOpen((open) => !open)}
+                  // Closing it from the button clears it too, or the chat would stay dimmed with no search in sight.
+                  onToggleSearch={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                  onTimeline={() => setTimelineToken((n) => n + 1)}
+                  empty={chat.messages.length === 0}
                   onCloseSearch={closeSearch}
                   searchFocusToken={searchFocusToken}
                   searchQuery={searchQuery}
@@ -958,6 +999,7 @@ export function App() {
                 {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}
                 <Conversation
                   chat={chat}
+                  switching={switching && connected}
                   pendingJobs={pendingJobs.filter((job) => job.sessionID === chat.sessionId)}
                   models={catalog.models}
                   status={status.status}
@@ -971,11 +1013,13 @@ export function App() {
                   onImplementPlan={() => post({ type: "implementPlan" })}
                   asides={asides.filter((a) => a.sessionId === chat.sessionId)}
                   onDismissAside={(id) => setAsides((prev) => prev.filter((a) => a.id !== id))}
-                  onSuggestedPrompt={(text) => {
-                    setDraft(text, chat.sessionId ?? undefined);
-                    setDraftToken((n) => n + 1);
-                    setFocusToken((n) => n + 1);
-                    post({ type: "saveDraft", sessionId: chat.sessionId ?? undefined, text });
+                  onSuggestedPrompt={(text, kind) => {
+                    // The prompt talks about "the active file" or "the selection": send it along.
+                    setContextChoice(
+                      (prev) => new Map([...prev, ...context.filter((c) => c.kind === kind).map((c) => [c.id, true] as const)]),
+                    );
+                    insert(text);
+                    focusComposer();
                   }}
                 />
                 <div class="sr-only" role="status" aria-live="polite">
@@ -992,18 +1036,23 @@ export function App() {
                   state={chat}
                   subagents={subagentStack.length === 0 ? subagents : undefined}
                   external={subagentStack.length === 0 ? visibleExternal : undefined}
+                  onAnswered={focusComposer}
                 />
                 {inbox.length > 0 && <InboxPanel items={inbox} onSendNow={sendQueuedNow} onEdit={editQueued} onRemove={removeQueued} />}
                 <Composer
                   sessionId={chat.sessionId ?? undefined}
+                  sessionKnown={sessionKnown}
+                  switching={switching && connected}
                   variablesActive={templatePending}
                   draftToken={draftToken}
                   restoredDraft={restoredDraft}
+                  insertion={insertion}
                   busy={chat.busy}
                   waitingShell={pendingShells.length > 0 || pendingJobs.some((job) => job.sessionID === chat.sessionId)}
                   contextTokens={chat.contextTokens === undefined ? undefined : chat.contextTokens + attachmentTokens}
                   contextEstimated={attachmentTokens > 0}
                   disabled={!connected}
+                  locked={status.status === "error"}
                   models={catalog.models}
                   agents={catalog.agents}
                   mentionAgents={catalog.mentionAgents}

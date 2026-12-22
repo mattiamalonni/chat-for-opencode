@@ -194,6 +194,13 @@ test("hides env-only methods and keeps the picker for multiple sign-in methods",
   await expect(page.getByRole("button", { name: STRINGS.connectMethodKey })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with ChatGPT" })).toBeVisible();
   await expect(page.getByRole("button", { name: STRINGS.connectMethodEnv })).toHaveCount(0);
+
+  // The focus follows each step, down to the key field, and goes back to the provider that was opened.
+  await expect(page.locator(".connect-method").first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#connect-key")).toBeFocused();
+  await page.getByRole("button", { name: STRINGS.connectBack }).click();
+  await expect(page.locator(".connect-provider").first()).toBeFocused();
 });
 
 const SHOTS = join(__dirname, "screenshots");
