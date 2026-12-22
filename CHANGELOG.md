@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.7.0 — 2026-12-22
 
 - **User — Sessions in a side column:** the session list can now stay open beside the conversation.
   The new button in the list switches between menu and column (setting `opencode.sessionListLayout`).
