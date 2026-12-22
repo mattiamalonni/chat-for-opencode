@@ -6,6 +6,7 @@ import type { AgentInfo, CommandInfo, ModelInfo, ModelRef, SkillInfo } from "../
 import type { HostMessage } from "../shared/protocol";
 import { STRINGS } from "../shared/strings";
 import { chosenVariant } from "../shared/variants";
+import { describeError } from "../log/log";
 
 /** Slash commands the extension resolves itself, advertised like server commands for discovery. */
 const LOCAL_COMMANDS: CommandInfo[] = [
@@ -116,11 +117,11 @@ export class CatalogService {
   async refresh(client: OpenCodeClient): Promise<void> {
     const [skills, commands] = await Promise.all([
       client.skills().catch((err: unknown) => {
-        this.log(`[chat] failed to load skills: ${String(err)}`);
+        this.log(`[chat] failed to load skills: ${describeError(err)}`);
         return undefined;
       }),
       client.commands().catch((err: unknown) => {
-        this.log(`[chat] failed to load commands: ${String(err)}`);
+        this.log(`[chat] failed to load commands: ${describeError(err)}`);
         return undefined;
       }),
     ]);

@@ -19,11 +19,12 @@ import type { ExecutionStateService } from "../executionState";
 import type { ChatLifecycle } from "../lifecycle";
 import type { SubagentTracker } from "../subagentTracker";
 import { SESSION_KEY } from "../storageKeys";
+import { describeError, type Log } from "../../log/log";
 
 export interface SessionServiceDeps {
   state: ControllerState;
   ctx: vscode.ExtensionContext;
-  output: vscode.LogOutputChannel;
+  output: Log;
   lifecycle: ChatLifecycle;
   execution: ExecutionStateService;
   catalog: CatalogService;
@@ -65,7 +66,7 @@ export class ChatSessionService {
       }),
       client.defaultModel(signal).catch(() => null),
       client.agents(signal).catch((err: unknown) => {
-        this.d.output.warn(`[chat] failed to load agents: ${String(err)}`);
+        this.d.output.warn(`[chat] failed to load agents: ${describeError(err)}`);
         return [] as AgentInfo[];
       }),
     ]);
@@ -238,7 +239,7 @@ export class ChatSessionService {
       if (!this.d.lifecycle.generations.connect.is(connectGeneration) || client !== this.d.getClient()) return;
       if (this.d.state.status !== "error" || this.d.state.lastError?.kind === "connectionLost") this.d.setStatus("connected");
     } catch (err) {
-      this.d.output.error(`[chat] resync failed: ${String(err)}`);
+      this.d.output.error(`[chat] resync failed: ${describeError(err)}`);
     }
   }
 
@@ -315,7 +316,7 @@ export class ChatSessionService {
       void this.d.refreshSessions().catch(() => {});
     } catch (err) {
       // A transient failure must not kill the poll: the next tick tries again.
-      this.d.output.warn(`[chat] live poll failed: ${String(err)}`);
+      this.d.output.warn(`[chat] live poll failed: ${describeError(err)}`);
     }
   }
 
@@ -358,7 +359,7 @@ export class ChatSessionService {
       }
     } catch (err) {
       // A failed reconcile is not worth surfacing: the live stream may still have delivered everything.
-      this.d.output.warn(`[chat] session reconcile failed: ${String(err)}`);
+      this.d.output.warn(`[chat] session reconcile failed: ${describeError(err)}`);
     }
   }
 
@@ -376,7 +377,7 @@ export class ChatSessionService {
       // The other fetches degrade to empty lists; history must too. `send()` awaits loadSession
       // before posting, so a transient history error must not silently swallow the user's prompt.
       client.messages(rawInfo.id, 2000, signal).catch((err) => {
-        this.d.output.warn(`[chat] could not load session history: ${String(err)}`);
+        this.d.output.warn(`[chat] could not load session history: ${describeError(err)}`);
         historyFailed = true;
         return [];
       }),
@@ -402,6 +403,7 @@ export class ChatSessionService {
     // afterwards made every subagent of a freshly selected session fail its own staleness guard.
     this.d.state.sessionId = info.id;
     if (changed) {
+      this.d.output.info(`[chat] session ${info.id} ${fast ? "created" : `open (${messages.length} messages)`}`);
       this.d.subagents.reset();
       // Terminal events of the previous session cannot close its turn any more.
       this.d.execution.ensureSession(info.id);

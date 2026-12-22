@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import type { CredentialSummary } from "../shared/api";
 import { STATUS_COMMANDS, statusTooltip, type StatusTooltipData } from "./tooltip";
+import { describeError } from "../log/log";
 
 /** The one OpenCode status bar item: a fixed label and a hover listing the connected accounts and quick actions. */
 export interface OpenCodeStatusBar {
@@ -76,7 +77,7 @@ export function createStatusBar(logError: (line: string) => void, readCredential
         next = await readCredentials();
       } catch (err) {
         failed = true;
-        logError(`[auth] failed to read OpenCode credentials: ${String(err)}`);
+        logError(`[auth] failed to read OpenCode credentials: ${describeError(err)}`);
       }
       // A newer read, an explicit update or a reset happened meanwhile: it owns the state now.
       if (token !== request) return;

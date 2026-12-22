@@ -1,5 +1,6 @@
 import { Component, type ComponentChildren } from "preact";
 
+import { reportClientError } from "./clientErrors";
 import { useT } from "./i18n";
 import { IconError } from "./icons";
 
@@ -24,6 +25,7 @@ export class WebviewErrorBoundary extends Component<
 
   componentDidCatch(error: unknown): void {
     console.error("[chat] webview render failed", error);
+    reportClientError("the chat could not be drawn", error);
   }
 
   render() {

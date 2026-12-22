@@ -26,6 +26,7 @@ import type { FileIconsResponse } from "./fileIconTheme";
 import { compatibilityKey } from "../shared/compatibility";
 import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./storageKeys";
 import { deleteDrafts } from "./services/draftActions";
+import { describeError } from "../log/log";
 
 /** OpenCode's built-in agent that edits files; `plan` hands its work over to it. */
 const BUILD_AGENT = "build";
@@ -262,7 +263,7 @@ export class ChatCommandHandler {
           const data = await h.getClient()!.sessionStats(to - msg.days * 86_400_000, to, timezone);
           h.post({ type: "usageStats", days: msg.days, data });
         } catch (err) {
-          h.log(`[usage] stats unavailable: ${String(err)}`);
+          h.log(`[usage] stats unavailable: ${describeError(err)}`);
           h.post({ type: "usageStats", days: msg.days, data: null });
         }
         return;
@@ -298,7 +299,7 @@ export class ChatCommandHandler {
         }
         await client.reloadConfig();
         h.post({ type: "configChanged", changed: false });
-        await h.refreshCatalog().catch((err) => h.log(`[config] catalog refresh after reload failed: ${String(err)}`));
+        await h.refreshCatalog().catch((err) => h.log(`[config] catalog refresh after reload failed: ${describeError(err)}`));
         return this.postToolsPanel();
       }
       case "checkPlugins":
@@ -323,7 +324,7 @@ export class ChatCommandHandler {
         try {
           h.post({ type: "usageLimits", data: await h.getClient()!.usageLimits() });
         } catch (err) {
-          h.log(`[usage] limits unavailable: ${String(err)}`);
+          h.log(`[usage] limits unavailable: ${describeError(err)}`);
           h.post({ type: "usageLimits", data: null, error: true });
         }
         return;
@@ -343,7 +344,7 @@ export class ChatCommandHandler {
             try {
               await h.getClient()!.interrupt(sid);
             } catch (err) {
-              h.log(`[chat] interrupt after permission reject failed: ${String(err)}`);
+              h.log(`[chat] interrupt after permission reject failed: ${describeError(err)}`);
             }
           }
         } finally {
@@ -363,7 +364,7 @@ export class ChatCommandHandler {
             try {
               await h.getClient()!.interrupt(sid);
             } catch (err) {
-              h.log(`[chat] interrupt after form cancel failed: ${String(err)}`);
+              h.log(`[chat] interrupt after form cancel failed: ${describeError(err)}`);
             }
           }
         } finally {
@@ -389,7 +390,7 @@ export class ChatCommandHandler {
         try {
           h.post({ type: "fileIcons", ...(await h.fileIcons.resolve(msg.paths)) });
         } catch (err) {
-          h.log(`[chat] file icon theme: ${String(err)}`);
+          h.log(`[chat] file icon theme: ${describeError(err)}`);
           // A broken theme must not make the webview retry forever: answer with explicit misses and
           // reset so fonts registered by the previous theme are not kept around.
           h.post({ type: "fileIcons", reset: true, icons: Object.fromEntries(msg.paths.map((p) => [p, null])), fonts: {} });
@@ -541,7 +542,7 @@ export class ChatCommandHandler {
     const client = h.getClient();
     if (!client) return;
     const log = (what: string) => (err: unknown) => {
-      h.log(`[tools] ${what} unavailable: ${String(err)}`);
+      h.log(`[tools] ${what} unavailable: ${describeError(err)}`);
       return null;
     };
     const [mcp, permissions, plugins] = await Promise.all([

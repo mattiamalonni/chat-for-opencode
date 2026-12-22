@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import type { OpenCodeClient } from "../client/http";
 import type { PermissionRequest } from "../shared/api";
+import { describeError } from "../log/log";
 
 const AUTO_APPROVE_KEY = (folder: string) => `opencode.autoApprove:${folder}`;
 
@@ -104,7 +105,7 @@ export class PermissionService {
         return true;
       } catch (err) {
         this.autoApproved.delete(key);
-        this.log(`[chat] auto-approve failed for ${key}: ${String(err)}`);
+        this.log(`[chat] auto-approve failed for ${key}: ${describeError(err)}`);
         return false;
       } finally {
         this.inFlight.delete(key);

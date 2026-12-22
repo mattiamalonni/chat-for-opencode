@@ -48,6 +48,7 @@ function base(extra: Record<string, unknown> = {}) {
     state,
     wasDisconnected: false,
     execution: new ExecutionStateService(),
+    turns: { stopped: vi.fn() },
     post: vi.fn(),
     refreshActions: { scheduleSessions: vi.fn() },
     sessionService: { scheduleReconcile: vi.fn(), syncNow: vi.fn() },

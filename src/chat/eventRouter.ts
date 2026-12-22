@@ -46,6 +46,8 @@ export interface EventRouterHooks {
   };
   /** Pending background jobs; optional so unit tests can drive the router without the registry. */
   jobs?: { observe(event: ServerEvent): void };
+  /** Follows every turn in the log; optional for the same reason. */
+  turns?: { observe(event: ServerEvent, sid: string | undefined, isChild: boolean): void };
   postExternalCard(event: ServerEvent, sid: string): void;
   execution: ExecutionStateService;
   attention: BoundedSet<string>;
@@ -96,6 +98,8 @@ export class ChatEventRouter {
     const isChild = !!sid && h.subagents.isTracked(sid);
     if (sid && isCurrent) h.noteSessionEvent();
     h.jobs?.observe(event);
+    // `isTracked` also covers the open session itself.
+    h.turns?.observe(event, sid, isChild && !isCurrent);
 
     if (event.type === "session.created") {
       const data = event.data as { sessionID?: string; parentID?: string; title?: string; agent?: string };

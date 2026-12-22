@@ -257,3 +257,12 @@ test("in a narrow view the search bar keeps its arrows and its close button", as
     expect(box!.x + box!.width).toBeLessThanOrEqual(240);
   }
 });
+
+test("an unexpected error in the chat reaches the log, and a harmless one does not", async ({ page }) => {
+  await page.evaluate(() => {
+    window.dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+    window.dispatchEvent(new ErrorEvent("error", { message: "boom", error: new TypeError("boom") }));
+  });
+  await expect.poll(async () => (await posted(page, "clientError")).map((m) => m.message)).toEqual(["uncaught error: TypeError: boom"]);
+  expect((await posted(page, "clientError"))[0].stack).toContain("TypeError: boom");
+});

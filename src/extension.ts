@@ -6,6 +6,8 @@ import { ChatViewProvider } from "./chat/viewProvider";
 import { TODO_FLAG, withFlag } from "./sdk/flags";
 import { setSdkBridgeModule } from "./sdk/loader";
 import { ConnectController } from "./connect/controller";
+import { logEnvironment } from "./log/environment";
+import { createLog } from "./log/log";
 import { createStatusBar } from "./status/bar";
 import { showWhatsNewAfterUpdate, WHATS_NEW_VIEW_TYPE, WhatsNewPanel } from "./whatsNew";
 
@@ -23,11 +25,12 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const todoList = vscode.workspace.getConfiguration("opencode").get<boolean>("todoList", false);
   const flags = withFlag(process.env.OPENCODE_FLAGS, TODO_FLAG, todoList);
   if (flags !== undefined) process.env.OPENCODE_FLAGS = flags;
-  const output = vscode.window.createOutputChannel("OpenCode", { log: true });
-  const log = (line: string) => output.info(line);
+  const channel = vscode.window.createOutputChannel("OpenCode", { log: true });
+  const output = createLog(channel);
   const logError = (line: string) => output.error(line);
+  logEnvironment(context, output);
   // OpenCode runs in this process through the bundled SDK; there is no child server process.
-  registry = new ServerRegistry(context.secrets, log);
+  registry = new ServerRegistry(context.secrets, output);
   const diffs = new DiffService((line) => output.warn(line));
   controller = new ChatController(context, registry, diffs, output);
   const chat = controller;
@@ -71,7 +74,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       else if (msg.status === "starting") statusBar.clearCredentials(true);
       else if (msg.status === "idle" || msg.status === "error") statusBar.clearCredentials();
     }),
-    output,
+    channel,
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffs),
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, new ChatViewProvider(context.extensionUri, chat)),
     vscode.window.registerWebviewPanelSerializer("opencode.chat", {

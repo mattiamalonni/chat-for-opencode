@@ -53,8 +53,9 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly tag?: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "ApiError";
   }
 }
@@ -75,7 +76,7 @@ export interface CreateSessionInput {
 /** The generated client rejects with plain objects; keep one error type for the rest of the extension. */
 export function toApiError(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
-  if (err instanceof Error) return new ApiError(err.message, 0);
+  if (err instanceof Error) return new ApiError(err.message, 0, undefined, { cause: err });
   const o = err && typeof err === "object" ? (err as Record<string, unknown>) : {};
   const status = typeof o.status === "number" ? o.status : 0;
   const tag = typeof o._tag === "string" ? o._tag : undefined;

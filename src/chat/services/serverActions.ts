@@ -3,12 +3,13 @@ import type { ActionId, Attachment, ContextItem, HostMessage } from "../../share
 import type { ControllerState } from "./controllerState";
 import { PASSWORD_KEY } from "../storageKeys";
 import { normalizeEndpoint } from "../../server/endpoint";
+import type { OutputLog } from "../../log/log";
 
 /** User-facing setup actions reachable from error cards and command palette. */
 export interface ServerActionDeps {
   state: ControllerState;
   secrets: vscode.SecretStorage;
-  output: vscode.LogOutputChannel;
+  output: OutputLog;
   reconnect(): Promise<void>;
   openConnect(): void;
   resetServers(): Promise<void>;

@@ -451,7 +451,9 @@ export type WebviewMessage =
   | { type: "dismissContract"; signature: string }
   /** The user's answer to the support prompt; links are resolved by the host, never sent from here. */
   /** `never`: "Don't ask again" was ticked when the dialog was answered. */
-  | { type: "supportPrompt"; action: SupportPromptAction; never?: boolean };
+  | { type: "supportPrompt"; action: SupportPromptAction; never?: boolean }
+  /** An unexpected error inside the webview: without this it only reaches the hidden developer tools. */
+  | { type: "clientError"; message: string; stack?: string };
 
 /**
  * Messages of the dedicated Connect panel. They are separate from the chat protocol: a different

@@ -19,6 +19,8 @@ import type { PromptLibraryService } from "../promptLibrary";
 import type { ChatSessionService } from "./sessionService";
 import type { SessionListService } from "../sessionListService";
 import type { ServerHandle } from "../../server/server";
+import { describeError, type Log } from "../../log/log";
+import type { TurnLog } from "../../log/turnLog";
 
 export interface PromptActionDeps {
   state: ControllerState;
@@ -30,7 +32,8 @@ export interface PromptActionDeps {
   fileActions: ChatFileActions;
   draftActions: ChatDraftActions;
   sessionService: ChatSessionService;
-  output: vscode.LogOutputChannel;
+  output: Log;
+  turns: TurnLog;
   learnSession(info: SessionInfo): void;
   getClient(): OpenCodeClient | undefined;
   getServer(): ServerHandle | undefined;
@@ -69,7 +72,8 @@ export class ChatPromptActions {
       const answer = await client.askAside(sessionId, question);
       this.d.post({ type: "aside", aside: { id, sessionId, question, state: "done", text: answer.text, cost: answer.cost } });
       return true;
-    } catch {
+    } catch (err) {
+      this.d.output.warn(`[chat] side question failed: ${describeError(err)}`);
       this.d.post({ type: "aside", aside: { id, sessionId, question, state: "error" } });
       return false;
     }
@@ -89,7 +93,7 @@ export class ChatPromptActions {
     }
     try {
       await client.compact(sid);
-      this.d.output.info("[chat] compaction requested");
+      this.d.output.info(`[chat] ${sid} compaction requested`);
       return true;
     } catch (err) {
       this.d.post({
@@ -274,7 +278,7 @@ export class ChatPromptActions {
       const sid = this.d.state.sessionId;
       if (!sid) return giveBack();
       await client.shell(sid, command);
-      this.d.output.info("[chat] shell command started");
+      this.d.output.info(`[chat] ${sid} shell command started`);
       return true;
     } catch (err) {
       return giveBack(err instanceof Error ? err.message : String(err));
@@ -392,6 +396,14 @@ export class ChatPromptActions {
       const command = slash && this.d.catalog.commands.find((c) => c.name === slash[1]);
       // A steer replaces the current answer: interrupt first, then send with the server's
       // steering delivery so OpenCode skips the rest of the old turn.
+      const model = this.d.catalog.selectedModel;
+      this.d.turns.promptSent(sid, {
+        // A subagent keeps its own model and agent, whatever the main chat has selected.
+        ...(child ? {} : { model: model && `${model.providerID}/${model.id}`, agent: this.d.catalog.selectedAgent }),
+        files: files.length,
+        delivery,
+        command: command?.name,
+      });
       if (delivery === "steer") await client.interrupt(sid).catch(() => false);
       if (command && slash) {
         await client.command(sid, command.name, (slash[2] ?? "").trim(), files, delivery);
@@ -405,6 +417,8 @@ export class ChatPromptActions {
       return true;
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
+      const target = targetSessionId ?? this.d.state.sessionId;
+      if (target) this.d.turns.promptFailed(target);
       if (child) return this.failChild(detail);
       await this.restoreFailedPrompt(text, attachments, context, delivery, this.d.state.sessionId, detail, turn.generation);
       return false;

@@ -9,6 +9,7 @@ import { OpenCode } from "@opencode/sdk";
 import { OpenCode as NetworkClient } from "@opencode/client";
 import { dependencies } from "../../package.json";
 import { defaultDatabasePath } from "./databasePath";
+import type { HostLogEntry } from "../log/hostLog";
 
 export { defaultDatabasePath };
 
@@ -23,6 +24,8 @@ export type SdkHost = Omit<EmbeddedHost, "close" | "sessions" | "events" | "plug
 export interface CreateHostOptions {
   /** Test seam / explicit override. Defaults to OpenCode's own global database. */
   databasePath?: string;
+  /** Receives the host's own log, which the SDK otherwise discards. */
+  log?: (entry: HostLogEntry) => void;
 }
 
 /**
@@ -41,6 +44,7 @@ export function createHost(options: CreateHostOptions = {}): Promise<SdkHost> {
   return OpenCode.create({
     app: { version: SDK_VERSION },
     database: { path: options.databasePath ?? defaultDatabasePath() },
+    ...(options.log ? { log: { level: "trace" as const, emit: options.log } } : {}),
   });
 }
 

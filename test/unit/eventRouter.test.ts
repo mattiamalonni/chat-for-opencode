@@ -172,3 +172,14 @@ describe("ChatEventRouter", () => {
     expect(hooks.attention.has("permission.asked:req")).toBe(true);
   });
 });
+
+it("logs turns of this workspace only, and names subagents without mistaking the open chat for one", () => {
+  const turns = { observe: vi.fn() };
+  const { router, subagents } = setup({ turns, ownership: { owns: (id) => id !== "other", learn: vi.fn(), forget: vi.fn() } });
+  subagents.isTracked.mockReturnValue(true);
+  for (const id of ["s1", "child", "other"]) router.route(event("session.execution.started", { sessionID: id }));
+  expect(turns.observe.mock.calls.map(([, sid, child]) => [sid, child])).toEqual([
+    ["s1", false],
+    ["child", true],
+  ]);
+});

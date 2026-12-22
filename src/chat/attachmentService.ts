@@ -7,6 +7,7 @@ import type { Attachment, DroppedFile } from "../shared/protocol";
 import { MAX_ATTACHMENT_BYTES } from "./attachments";
 import { attachmentFileName, evictOldestAttachments, isWithinDirectory, normalizePathKey } from "./tempAttachments";
 import { isWithinDirectoryReal } from "./pathSafety";
+import { describeError } from "../log/log";
 
 const ATTACHMENT_MIME: Record<string, string> = {
   ".txt": "text/plain",
@@ -125,7 +126,7 @@ export class AttachmentService {
             : undefined;
         if (uri) await this.attachUri(uri, file.name);
       } catch (err) {
-        this.log(`[chat] failed to attach dropped file ${file.name}: ${String(err)}`);
+        this.log(`[chat] failed to attach dropped file ${file.name}: ${describeError(err)}`);
       }
     }
   }
@@ -142,7 +143,7 @@ export class AttachmentService {
       try {
         await this.attachUri(uri);
       } catch (err) {
-        this.log(`[chat] failed to attach picked file ${uri.fsPath}: ${String(err)}`);
+        this.log(`[chat] failed to attach picked file ${uri.fsPath}: ${describeError(err)}`);
       }
     }
   }

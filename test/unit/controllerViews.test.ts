@@ -176,7 +176,7 @@ describe("loadSession staleness", () => {
         folder: { uri: { toString: () => "file:///w" } },
         sessionId: "old",
       },
-      output: { warn: vi.fn() },
+      output: { warn: vi.fn(), info: vi.fn() },
       observeContract: vi.fn(),
       execution: { ensureSession: vi.fn() },
       subagents: { reset: vi.fn(), track: vi.fn(), discover: vi.fn() },

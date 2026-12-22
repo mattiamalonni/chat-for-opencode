@@ -5,6 +5,7 @@ import { sessionLooksBusy, toSessionSummary } from "../shared/chatReducer";
 import { mapWithConcurrency } from "../shared/concurrency";
 import type { ArchivedSession, HostMessage, PendingJob, SessionSummary } from "../shared/protocol";
 import { Generation } from "./generation";
+import { describeError } from "../log/log";
 
 /** A hit in a session title or in one of its messages, opened from the palette search. */
 export interface SessionSearchResult {
@@ -250,7 +251,7 @@ export class SessionListService {
       }
       this.postSessions();
     } catch (err) {
-      if (!signal.aborted) this.log(`[chat] failed to refresh sessions: ${String(err)}`);
+      if (!signal.aborted) this.log(`[chat] failed to refresh sessions: ${describeError(err)}`);
     } finally {
       if (this.refreshAbort === abort) this.refreshAbort = undefined;
     }
@@ -285,7 +286,7 @@ export class SessionListService {
       this.hasMore = !!next;
       this.postSessions();
     } catch (err) {
-      if (!abort.signal.aborted) this.log(`[chat] failed to load more sessions: ${String(err)}`);
+      if (!abort.signal.aborted) this.log(`[chat] failed to load more sessions: ${describeError(err)}`);
     } finally {
       this.loadingMore = false;
       if (this.pagingAbort === abort) this.pagingAbort = undefined;

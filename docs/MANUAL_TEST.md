@@ -28,7 +28,7 @@ screen readers and multi-window process management.
    `"opencode.sessionPermissions": [{"action":"edit","resource":"*","effect":"ask"}]`
    so edits require approval.
 3. **Open the sidebar**: click the OpenCode icon. Expect "Starting OpenCode…" then the welcome text.
-   _OpenCode: Show Logs_ shows `[sdk] host ready (opencode …)` and no password.
+   _OpenCode: Show Logs_ shows the versions, `[server] ready: OpenCode …` and no password.
    3b. **Connect panel**: run _OpenCode: Connect Provider…_ from the palette (or the plug icon in the
    view's title bar). The _Accounts & providers_ tab opens: saved accounts, if any, are listed first
    (active one marked), then the provider grid. The chat must stay connected — no "Starting OpenCode…"
@@ -163,5 +163,8 @@ screen readers and multi-window process management.
     Run a shell yourself from the terminal while the chat is open: the _User shell_ card disappears
     when it exits. Change a queued prompt to _send now_ and confirm it leaves the Queued messages
     panel immediately. For a finished background job, open _Details_ and check the full output.
+    19g. **Logs**: send a prompt and confirm _OpenCode: Show Logs_ gains _prompt sent_, _started_ and
+    _finished_ (duration, tokens) without the prompt's text. Turn the network off and send another:
+    within a minute the log names the failed attempts or the model's silence.
 20. **Screen reader** (if available): with VoiceOver/NVDA, focus the composer and confirm its label,
     the session picker and the permission cards announce their role and state.

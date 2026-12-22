@@ -2,10 +2,10 @@ import * as vscode from "vscode";
 import type { OpenCodeClient } from "../client/http";
 import { loadBundle } from "../chat/viewProvider";
 import { commandLine, shellSyntax } from "../chat/shell";
-import { describeServerError } from "../server/server";
 import { isConnectWebviewMessage } from "../shared/protocolGuards";
 import type { ConnectAttemptView, ConnectHostMessage, ConnectWebviewMessage } from "../shared/protocol";
 import { STRINGS, type Strings } from "../shared/strings";
+import { describeError, type Log } from "../log/log";
 
 export interface ConnectControllerDeps {
   /** The chat's connection supervisor owns the server and password; reuse it instead of opening a second one. */
@@ -15,7 +15,7 @@ export interface ConnectControllerDeps {
   getFolder(): vscode.Uri | undefined;
   /** Called after credentials change so the chat catalog and account status pick up new models. */
   onChanged(): Promise<void> | void;
-  output: vscode.LogOutputChannel;
+  output: Log;
 }
 
 /**
@@ -88,6 +88,13 @@ export class ConnectController implements vscode.Disposable {
   }
 
   private post(msg: ConnectHostMessage): void {
+    // The sign-in address and codes stay out of the log: they carry one-time secrets.
+    if (msg.type === "attempt") this.d.output.info(`[connect] sign-in to ${msg.attempt.integrationID} started (${msg.attempt.kind})`);
+    else if (msg.type === "notice" && msg.kind === "success") this.d.output.info(`[connect] ${msg.message}`);
+    else if (msg.type === "attemptStatus" && msg.status !== "pending") {
+      const failed = msg.status === "failed" || msg.status === "expired";
+      this.d.output[failed ? "warn" : "info"](`[connect] sign-in ${msg.status}${msg.message ? `: ${msg.message}` : ""}`);
+    }
     void this.panel?.webview.postMessage(msg).then(undefined, () => undefined);
   }
 
@@ -101,7 +108,7 @@ export class ConnectController implements vscode.Disposable {
   }
 
   private error(err: unknown): void {
-    const message = describeServerError(err);
+    const message = describeError(err);
     this.d.output.error(`[connect] ${message}`);
     this.post({ type: "notice", kind: "error", message });
   }
@@ -157,7 +164,7 @@ export class ConnectController implements vscode.Disposable {
       await this.d.onChanged();
     } catch (err) {
       refreshed = false;
-      this.d.output.warn(`[connect] could not refresh the chat after a credential change: ${describeServerError(err)}`);
+      this.d.output.warn(`[connect] could not refresh the chat after a credential change: ${describeError(err)}`);
     }
     if (this.signal.aborted) return;
     if (!refreshed) this.post({ type: "notice", kind: "error", message: this.localStrings().connectRefreshFailed });

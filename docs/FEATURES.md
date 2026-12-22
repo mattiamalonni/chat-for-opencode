@@ -260,6 +260,15 @@ project are therefore not shown here.
   language: English and Italian today (chat, Connect panel, notifications, commands, settings and
   walkthrough), English for any other locale.
 
+### Logs
+
+_OpenCode: Show Logs_ (also in the **…** menu and on error cards) opens the _OpenCode_ output channel. It
+tells what happened: start-up and versions, connection, each turn with its duration, tokens and cost,
+permissions, and the cause of every error. When a model stays silent for 20 seconds, it says so. For
+more, set the channel's level with the gear of the Output panel: _Debug_ adds your actions, tools and
+OpenCode's own messages, _Trace_ every request and event. Prompts, replies and tool input are never
+written, and keys are hidden.
+
 ## Skills
 
 The `/` suggestions come from OpenCode's `GET /api/skill` catalog. OpenCode discovers project and

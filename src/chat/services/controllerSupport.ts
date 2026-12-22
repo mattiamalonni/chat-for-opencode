@@ -6,6 +6,7 @@ import { STRINGS, type Strings } from "../../shared/strings";
 import { normalizeEndpoint } from "../../server/endpoint";
 import { ExternalServer, ManagedServer, ServerError, type ServerHandle } from "../../server/server";
 import { PASSWORD_KEY } from "../storageKeys";
+import type { Log } from "../../log/log";
 
 /** Bounds for the bulk-delete walk: a broken server must not keep the extension host busy forever. */
 export const MAX_DELETE_PAGES = 100;
@@ -46,7 +47,7 @@ export class ServerRegistry implements vscode.Disposable {
 
   constructor(
     private readonly secrets: vscode.SecretStorage,
-    private readonly log: (line: string) => void,
+    private readonly log: Log,
   ) {}
 
   get(folder: vscode.WorkspaceFolder): ServerHandle {

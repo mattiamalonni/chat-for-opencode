@@ -5,12 +5,13 @@ import { ChatViewProvider } from "./chat/viewProvider";
 import type { ConnectController } from "./connect/controller";
 import type { CredentialSummary } from "./shared/api";
 import type { OpenCodeStatusBar } from "./status/bar";
+import { describeError, type OutputLog } from "./log/log";
 
 export interface CommandDependencies {
   chat: ChatController;
   statusBar: OpenCodeStatusBar;
   connect: ConnectController;
-  output: vscode.OutputChannel;
+  output: OutputLog;
   logError(line: string): void;
 }
 
@@ -83,7 +84,7 @@ export function registerCommands(deps: CommandDependencies): vscode.Disposable[]
       try {
         credentials = await chat.credentials();
       } catch (err) {
-        logError(`[auth] failed to read OpenCode logins: ${String(err)}`);
+        logError(`[auth] failed to read OpenCode logins: ${describeError(err)}`);
         statusBar.markLoadFailed();
         const action = await vscode.window.showErrorMessage(
           vscode.l10n.t("Could not load OpenCode login information. Check the extension settings."),

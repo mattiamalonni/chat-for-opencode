@@ -1,5 +1,6 @@
 import type { OpenCodeClient } from "../client/http";
 import type { SessionInfo } from "../shared/api";
+import { describeError } from "../log/log";
 
 /**
  * Maps session ids to the workspace directory that owns them.
@@ -91,7 +92,7 @@ export class SessionOwnershipService {
     void client
       .getSession(id)
       .then((info) => this.learn(info))
-      .catch((err: unknown) => this.log(`[chat] session ownership lookup failed for ${id}: ${String(err)}`))
+      .catch((err: unknown) => this.log(`[chat] session ownership lookup failed for ${id}: ${describeError(err)}`))
       .finally(() => this.resolving.delete(id));
   }
 

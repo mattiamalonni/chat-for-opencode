@@ -4,6 +4,7 @@ import { sessionIsBusy } from "../shared/chatReducer";
 import type { HostMessage } from "../shared/protocol";
 import { normalizeForm, normalizeList, normalizePermission, normalizeSessionInfo, normalizeSessionMessage } from "../shared/adapter";
 import type { Generation } from "./generation";
+import { describeError } from "../log/log";
 
 export interface SubagentCreated {
   parentId?: string;
@@ -127,7 +128,7 @@ export class SubagentTracker {
     const token = this.generation.current();
     const bestEffort = <T>(label: string, promise: Promise<T>, fallback: T): Promise<T> =>
       promise.catch((err) => {
-        this.log(`[chat] ${label} failed: ${String(err)}`);
+        this.log(`[chat] ${label} failed: ${describeError(err)}`);
         return fallback;
       });
     const [info, rawMessages, rawPermissions, rawForms] = await Promise.all([

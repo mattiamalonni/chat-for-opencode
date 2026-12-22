@@ -5,7 +5,7 @@ import { ConnectionSupervisor } from "./connectionSupervisor";
 import type { FileIconThemeService } from "./fileIconTheme";
 import { ChatLifecycle } from "./lifecycle";
 import { Generation } from "./generation";
-import { describeServerError, ServerError, type ServerHandle, type ServerState } from "../server/server";
+import type { ServerHandle, ServerState } from "../server/server";
 import type { CredentialSummary, ServerEvent } from "../shared/api";
 
 import { checkCompatibility, compatibilityKey } from "../shared/compatibility";
@@ -58,8 +58,20 @@ import { watchOpenCodeConfig } from "./configWatcher";
 import { ChatViewProvider } from "./viewProvider";
 
 export { ServerRegistry, translatedStrings } from "./services/controllerSupport";
+import { quietModelHint } from "../log/environment";
+import { clip, describeError, stackOf, type OutputLog } from "../log/log";
+import { TurnLog } from "../log/turnLog";
 
 export type { SessionSearchResult } from "./sessionListService";
+
+/** Sent by the webview on its own, not because the user did something. */
+const ROUTINE_MESSAGES: ReadonlySet<WebviewMessage["type"]> = new Set<WebviewMessage["type"]>([
+  "fileIcons",
+  "refreshChanges",
+  "refreshSubagent",
+  "saveDraft",
+  "searchFiles",
+]);
 
 export class ChatController implements vscode.Disposable {
   private readonly state = createControllerState();
@@ -76,6 +88,7 @@ export class ChatController implements vscode.Disposable {
   private readonly chatViews: ChatViews;
   /** SDK host, generated client and event-stream ownership; see connectionSupervisor.ts. */
   private readonly supervisor: ConnectionSupervisor;
+  private readonly turns: TurnLog;
   /** Server-provided catalog and the user's model/agent selection. */
   private readonly catalog: CatalogService;
   /** File icons come from the user's active icon theme, resolved on demand for the webview. */
@@ -126,8 +139,9 @@ export class ChatController implements vscode.Disposable {
     private readonly ctx: vscode.ExtensionContext,
     registry: ServerRegistry,
     private readonly diffs: DiffService,
-    private readonly output: vscode.LogOutputChannel,
+    private readonly output: OutputLog,
   ) {
+    this.turns = new TurnLog(output, quietModelHint);
     this.chatViews = new ChatViews(
       ctx.extensionUri,
       (msg) => void this.receive(msg),
@@ -140,7 +154,7 @@ export class ChatController implements vscode.Disposable {
     );
     this.supervisor = new ConnectionSupervisor({
       registry,
-      log: (line) => output.info(line),
+      log: output,
       getFolder: () => this.state.folder,
       setFolder: (folder) => {
         this.state.folder = folder;
@@ -169,11 +183,8 @@ export class ChatController implements vscode.Disposable {
         this.externalAttention.reset();
         this.jobs.reset();
       },
-      toUiError: (err, fallback) => {
-        // SDK host diagnostics are written here only, never forwarded to the webview.
-        if (err instanceof ServerError && err.logDetail) output.warn(`[server] ${err.logDetail}`);
-        return toUiError(err, fallback);
-      },
+      onStreamClosed: () => this.turns.reset(),
+      toUiError: (err, fallback) => toUiError(err, fallback),
     });
     this.attachments = new AttachmentService(
       (item) => this.fileActions.addAttachment(item),
@@ -226,18 +237,18 @@ export class ChatController implements vscode.Disposable {
     this.permissions = new PermissionService(
       ctx,
       () => this.state.folder,
-      (line) => output.info(line),
+      (line) => output.warn(line),
     );
     this.ownership = new SessionOwnershipService(
       () => this.client,
       () => this.state.folder?.uri.fsPath,
       () => this.state.sessionId,
-      (line) => output.info(line),
+      (line) => output.warn(line),
     );
     this.catalog = new CatalogService(
       ctx,
       (msg) => this.post(msg),
-      (line) => output.info(line),
+      (line) => output.warn(line),
       () => this.chatViews.size > 0,
     );
     this.eventRouter = new ChatEventRouter({
@@ -264,6 +275,7 @@ export class ChatController implements vscode.Disposable {
       },
       postExternalCard: (event, sid) => this.externalAttention.observe(event, sid, false, false),
       jobs: { observe: (event) => this.jobs.observe(event) },
+      turns: this.turns,
       execution: this.execution,
       attention: this.announcedHiddenAttention,
       scheduleInbox: () => this.refreshActions.scheduleInbox(),
@@ -439,6 +451,7 @@ export class ChatController implements vscode.Disposable {
       draftActions: this.draftActions,
       sessionService: this.sessionService,
       output,
+      turns: this.turns,
       learnSession: (info) => this.ownership.learn(info),
       getClient: () => this.client,
       getServer: () => this.server,
@@ -586,17 +599,22 @@ export class ChatController implements vscode.Disposable {
       this.output.warn(`[chat] ignored an invalid webview message (type: ${String(type)})`);
       return;
     }
+    if (msg.type === "clientError") {
+      this.output.error(`[ui] ${clip(msg.message)}${msg.stack ? `\n${clip(msg.stack, 2000)}` : ""}`);
+      return;
+    }
+    this.output[ROUTINE_MESSAGES.has(msg.type) ? "trace" : "debug"](`[ui] ${msg.type}${msg.type === "action" ? ` ${msg.id}` : ""}`);
     try {
       await this.messageQueue.run(msg, (m) => this.handle(m));
     } catch (err) {
-      this.output.error(`[chat] ${msg.type} failed: ${String(err)}`);
-      if (err instanceof ServerError && err.logDetail) this.output.warn(`[server] ${err.logDetail}`);
+      this.output.error(`[chat] ${msg.type} failed: ${describeError(err)}${stackOf(err)}`);
       const error = toUiError(err);
       // No `*.replied` event arrives for a failed reply, so tag the notice with the card it
       // belongs to; the webview uses it to re-enable the card's buttons for a retry.
       if (msg.type === "permissionReply") error.target = { kind: "permission", id: msg.requestId };
       else if (msg.type === "formReply" || msg.type === "formCancel") error.target = { kind: "form", id: msg.formId };
-      this.post({ type: "notice", error });
+      // Not through `post()`: the failure is already in the log, with its cause.
+      this.chatViews.post({ type: "notice", error });
     }
   }
 
@@ -649,6 +667,9 @@ export class ChatController implements vscode.Disposable {
   }
 
   post(msg: HostMessage): void {
+    // Every problem the chat shows is also in the log, whichever service reported it.
+    if (msg.type === "notice")
+      this.output.warn(`[chat] ${msg.error.kind}: ${[msg.error.message, msg.error.detail].filter(Boolean).join(" ")}`);
     this.chatViews.post(msg);
   }
 
@@ -657,7 +678,7 @@ export class ChatController implements vscode.Disposable {
     try {
       return await promise;
     } catch (err) {
-      this.output.warn(`[chat] ${label} failed: ${describeServerError(err)}`);
+      this.output.warn(`[chat] ${label} failed: ${describeError(err)}`);
       return fallback;
     }
   }
@@ -684,6 +705,7 @@ export class ChatController implements vscode.Disposable {
   private postLocalIdle(sid: string, generation = this.execution.current()): void {
     // Ignore late results: a newer prompt may have started while interrupt/cancel was in flight.
     if (sid !== this.state.sessionId || !this.execution.markLocalIdle(sid, generation)) return;
+    this.turns.stopped(sid);
     this.post({
       type: "event",
       // `local` tells the webview to also finish the partial assistant message and its turn: the
@@ -718,7 +740,7 @@ export class ChatController implements vscode.Disposable {
       const jobs = raw.map(parseJobInfo).filter((job): job is JobInfo => !!job && this.ownership.owns(job.sessionID));
       this.jobs.replace(jobs);
     } catch (err) {
-      this.output.info(`[chat] job list unavailable, relying on live updates: ${String(err)}`);
+      this.output.debug(`[chat] job list unavailable, relying on live updates: ${describeError(err)}`);
     }
   }
 
@@ -791,6 +813,10 @@ export class ChatController implements vscode.Disposable {
   }
 
   private setStatus(status: ConnectionStatus, error?: UiError): void {
+    // Republished on every resync: only a change is news.
+    if (status !== this.state.status || error?.kind !== this.state.lastError?.kind) {
+      this.output.info(`[chat] ${status}${error ? ` (${error.kind})` : ""}`);
+    }
     this.state.status = status;
     this.state.lastError = error;
     this.postConnection(status, error);

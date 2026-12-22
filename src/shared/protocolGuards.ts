@@ -30,6 +30,8 @@ const MAX_ID = 4096;
 const MAX_LABEL = 1024;
 const MAX_URI = 32_768;
 const MAX_TEXT = 4_000_000;
+/** The webview cuts its error reports to this length. */
+export const MAX_CLIENT_ERROR = 4000;
 const MAX_PATCH = 8_000_000;
 const MAX_LIST = 2_000;
 /** A credential form is small; a key or pasted OAuth code is never more than a few KB. */
@@ -314,6 +316,7 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   refreshSubagent: shape({ sessionId: str() }),
   dismissCompatibility: shape({ version: str(256) }),
   dismissContract: shape({ signature: str(256) }),
+  clientError: shape({ message: str(MAX_CLIENT_ERROR), stack: opt(str(MAX_CLIENT_ERROR)) }),
   supportPrompt: shape({ action: oneOf(["star", "sponsor", "review", "later", "never"] as const), never: opt(bool) }),
 };
 

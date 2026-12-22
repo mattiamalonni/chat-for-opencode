@@ -26,6 +26,7 @@ debugged window can hang: VS Code reads the system certificates in a worker, whi
 debugger's _break on start_ and is never resumed. The prompt shows as sent and no error appears. Add
 `"http.systemCertificatesNode": false` to your **user** settings and restart the debug session, or use
 _Run Without Debugging_ (`Ctrl+F5`).
+The _OpenCode_ output channel points this out after 20 seconds of silence.
 
 ## Where things live
 

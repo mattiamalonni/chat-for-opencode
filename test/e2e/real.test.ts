@@ -16,6 +16,7 @@ import { ManagedServer } from "../../src/server/server";
 import type { ModelRef, ServerEvent } from "../../src/shared/api";
 import { chatReducer, initialChatState, type ChatState, type UiAssistantMessage } from "../../src/shared/chatReducer";
 import { applyPatch } from "../../src/shared/patch";
+import { fakeLog } from "../unit/fakeLog";
 
 describe("embedded OpenCode SDK", () => {
   let dir: string;
@@ -33,7 +34,7 @@ describe("embedded OpenCode SDK", () => {
     execFileSync("git", ["add", "."], { cwd: dir });
     execFileSync("git", ["-c", "user.email=e2e@test", "-c", "user.name=e2e", "commit", "-qm", "init"], { cwd: dir });
     setSdkBridge({ createHost, makeNetworkApi });
-    server = new ManagedServer({ folder: dir, log: () => {} });
+    server = new ManagedServer({ folder: dir, log: fakeLog() });
     const conn = await server.ensure();
     client = OpenCodeClient.create(conn);
     stream = new EventStream({

@@ -5,6 +5,7 @@ import { deleteDrafts } from "./draftActions";
 import { MAX_DELETE_IDS, MAX_DELETE_PAGES, translatedStrings } from "./controllerSupport";
 import type { Generation } from "../generation";
 import type { SessionListService } from "../sessionListService";
+import { describeError } from "../../log/log";
 
 /** Bounded, cancelable walk over every session page in the current folder. */
 export interface BulkDeleteDeps {
@@ -61,7 +62,7 @@ export class ChatBulkDelete {
           deleted.push(id);
         } catch (err) {
           // A child already removed with its parent (or a stale session) must not abort the cleanup.
-          this.d.logWarn(`[chat] failed to delete session ${id}: ${String(err)}`);
+          this.d.logWarn(`[chat] failed to delete session ${id}: ${describeError(err)}`);
         }
       }
       if (stale()) return;

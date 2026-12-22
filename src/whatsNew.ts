@@ -6,6 +6,7 @@ import type { AboutInfo, WhatsNewHostMessage, WhatsNewTab, WhatsNewText, WhatsNe
 import { projectLinks } from "./shared/projectLinks";
 import { isWhatsNewWebviewMessage } from "./shared/protocolGuards";
 import { changelogUrl, isUpdate, releaseNotes } from "./shared/whatsNew";
+import { describeError } from "./log/log";
 
 /** Releases shown in "What's New". */
 const RELEASES_SHOWN = 3;
@@ -109,7 +110,7 @@ export class WhatsNewPanel implements vscode.Disposable {
         try {
           await vscode.workspace.getConfiguration("opencode").update(SETTING, msg.value, vscode.ConfigurationTarget.Global);
         } catch (err) {
-          this.log(`[whatsNew] could not save opencode.${SETTING}: ${String(err)}`);
+          this.log(`[whatsNew] could not save opencode.${SETTING}: ${describeError(err)}`);
           // Put the checkbox back to what is really stored.
           this.post({ type: "showOnUpdate", value: showOnUpdate() });
         }

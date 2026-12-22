@@ -3,6 +3,9 @@ import { EventEmitter } from "node:events";
 import { ApiError, OpenCodeClient, type Connection } from "../client/http";
 import type { SdkHost } from "../sdk/bridge";
 import { loadSdkBridge } from "../sdk/loader";
+import { logApiCalls } from "../log/apiLog";
+import { hostLogWriter } from "../log/hostLog";
+import { describeError, formatDuration, warnIfPending, type Log } from "../log/log";
 import { isInsecureEndpoint } from "./endpoint";
 
 export type ServerErrorKind = "startFailed" | "unauthorized" | "unreachable";
@@ -37,8 +40,6 @@ export interface ServerHandle {
   onDidChange(listener: (state: ServerState) => void): () => void;
   dispose(): Promise<void>;
 }
-
-export type Logger = (line: string) => void;
 
 abstract class BaseServer implements ServerHandle {
   protected emitter = new EventEmitter();
@@ -119,16 +120,9 @@ abstract class BaseServer implements ServerHandle {
   }
 }
 
-/** Keeps the HTTP status and error tag for external-client errors in logs. */
-export function describeServerError(err: unknown): string {
-  if (err instanceof ApiError) return `HTTP ${err.status}${err.tag ? ` (${err.tag})` : ""}: ${err.message}`;
-  if (err instanceof Error) return `${err.name}: ${err.message}`;
-  return String(err);
-}
-
 export interface ManagedServerOptions {
   folder: string;
-  log: Logger;
+  log: Log;
 }
 
 /**
@@ -145,24 +139,28 @@ export class ManagedServer extends BaseServer {
 
   protected async doStart(): Promise<Connection> {
     const { folder, log } = this.opts;
-    log("[sdk] starting embedded OpenCode host");
+    const start = Date.now();
+    log.info(`[server] starting the embedded OpenCode host for ${folder}`);
     try {
       const bridge = await loadSdkBridge();
-      const host = await bridge.createHost();
+      log.debug(`[server] OpenCode SDK loaded in ${formatDuration(Date.now() - start)}`);
+      const creating = bridge.createHost({ log: hostLogWriter(log) });
+      warnIfPending(creating, "[server] creating the embedded host", log);
+      const host = await creating;
       this.host = host;
       const conn: Connection = {
         key: `embedded:${folder}`,
         embedded: true,
         baseUrl: "in-process",
         directory: folder,
-        api: host,
+        api: logApiCalls(host, log),
       };
       const version = (await OpenCodeClient.create(conn).info()).version ?? "unknown";
-      log(`[sdk] host ready (opencode ${version})`);
+      log.info(`[server] ready: OpenCode ${version}, in ${formatDuration(Date.now() - start)}`);
       this.setState({ status: "running", conn, version });
       return conn;
     } catch (err) {
-      const error = err instanceof ServerError ? err : new ServerError("startFailed", String(err), describeServerError(err));
+      const error = err instanceof ServerError ? err : new ServerError("startFailed", String(err), describeError(err));
       // A host that was created but failed its first `info()` still holds the database and
       // watchers: close it instead of dropping the only reference to it.
       await this.closeHost();
@@ -180,8 +178,9 @@ export class ManagedServer extends BaseServer {
     if (host) {
       try {
         await host.close?.();
+        this.opts.log.info(`[server] embedded host closed for ${this.opts.folder}`);
       } catch (err) {
-        this.opts.log(`[sdk] close failed: ${String(err)}`);
+        this.opts.log.warn(`[server] closing the embedded host failed: ${describeError(err)}`);
       }
     }
   }
@@ -191,7 +190,7 @@ export interface ExternalServerOptions {
   folder: string;
   endpoint: string;
   getPassword: () => Promise<string | undefined>;
-  log: Logger;
+  log: Log;
   /** Called when a password is about to be sent in clear text (plain http to a non-loopback host). */
   onInsecurePassword?: (endpoint: string) => void;
 }
@@ -207,7 +206,7 @@ export class ExternalServer extends BaseServer {
   protected async doStart(): Promise<Connection> {
     const password = await this.opts.getPassword();
     if (password && isInsecureEndpoint(this.opts.endpoint)) {
-      this.opts.log(`[server] warning: the password for ${this.opts.endpoint} is sent unencrypted over plain http`);
+      this.opts.log.warn(`[server] the password for ${this.opts.endpoint} is sent unencrypted over plain http`);
       this.opts.onInsecurePassword?.(this.opts.endpoint);
     }
     const bridge = await loadSdkBridge();
@@ -218,18 +217,20 @@ export class ExternalServer extends BaseServer {
       baseUrl: this.opts.endpoint,
       password,
       directory: this.opts.folder,
-      api: bridge.makeNetworkApi(this.opts.endpoint, password),
+      api: logApiCalls(bridge.makeNetworkApi(this.opts.endpoint, password), this.opts.log),
     };
-    this.opts.log(`[server] connecting to external server ${this.opts.endpoint}`);
+    const start = Date.now();
+    this.opts.log.info(`[server] connecting to ${this.opts.endpoint} (${password ? "with" : "without"} a password)`);
     try {
       const info = await OpenCodeClient.create(conn).info();
+      this.opts.log.info(`[server] ready: OpenCode ${info.version ?? "unknown"}, in ${formatDuration(Date.now() - start)}`);
       this.setState({ status: "running", conn, version: info.version });
       return conn;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         throw new ServerError("unauthorized", "The OpenCode server requires a password.");
       }
-      throw new ServerError("unreachable", `Cannot reach ${this.opts.endpoint}.`, describeServerError(err));
+      throw new ServerError("unreachable", `Cannot reach ${this.opts.endpoint}.`, describeError(err));
     }
   }
 

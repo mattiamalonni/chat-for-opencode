@@ -21,5 +21,6 @@ A clear description of the problem.
 - OS:
 
 **Logs**
-Output channel: _OpenCode_. Redact tokens, file paths and provider credentials before pasting. A
-minimal session export helps more than a screenshot of the whole window.
+Run _OpenCode: Show Logs_, set the channel's level to _Debug_ (gear in the Output panel), reproduce the
+problem and paste the lines from `[start]` on. Prompts, replies and tool input are not logged and keys
+are hidden, but folder names and provider errors are there: read it before pasting.

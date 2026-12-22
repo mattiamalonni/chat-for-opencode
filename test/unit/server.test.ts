@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/http";
 import { setSdkBridge, type SdkBridge } from "../../src/sdk/loader";
 import type { SdkHost } from "../../src/sdk/bridge";
-import { describeServerError, ExternalServer, ManagedServer, type ServerState } from "../../src/server/server";
+import { ExternalServer, ManagedServer, type ServerState } from "../../src/server/server";
+import { describeError } from "../../src/log/log";
+import { fakeLog } from "./fakeLog";
 
 function host(version = "2.4.3"): SdkHost {
   return {
@@ -26,7 +28,7 @@ describe("ManagedServer (embedded SDK)", () => {
     const sdk = bridge(api);
     setSdkBridge(sdk);
     const logs: string[] = [];
-    const server = new ManagedServer({ folder: "/work", log: (l) => logs.push(l) });
+    const server = new ManagedServer({ folder: "/work", log: fakeLog(logs) });
     const conn = await server.ensure();
     expect(conn.embedded).toBe(true);
     expect(conn.baseUrl).toBe("in-process");
@@ -47,7 +49,7 @@ describe("ManagedServer (embedded SDK)", () => {
       createHost: vi.fn(() => new Promise<SdkHost>((resolve) => (resolveHost = resolve))),
       makeNetworkApi: vi.fn(),
     });
-    const server = new ManagedServer({ folder: "/work", log: () => {} });
+    const server = new ManagedServer({ folder: "/work", log: fakeLog() });
     const starting = server.ensure();
     await Promise.resolve();
     const stopping = server.stop();
@@ -62,14 +64,14 @@ describe("ManagedServer (embedded SDK)", () => {
     const api = host();
     (api.server.info as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("boom"));
     setSdkBridge(bridge(api));
-    const server = new ManagedServer({ folder: "/work", log: () => {} });
+    const server = new ManagedServer({ folder: "/work", log: fakeLog() });
     await expect(server.ensure()).rejects.toMatchObject({ kind: "startFailed" });
     expect(api.close).toHaveBeenCalledTimes(1);
   });
 
   it("reports a host startup failure as startFailed", async () => {
     setSdkBridge(bridge(host(), new Error("boom")));
-    const server = new ManagedServer({ folder: "/work", log: () => {} });
+    const server = new ManagedServer({ folder: "/work", log: fakeLog() });
     const err = await server.ensure().catch((e: unknown) => e);
     expect(err).toMatchObject({ kind: "startFailed" });
     expect(server.state.status).toBe("failed");
@@ -78,7 +80,7 @@ describe("ManagedServer (embedded SDK)", () => {
   it("restart creates a fresh host", async () => {
     const first = host();
     setSdkBridge(bridge(first));
-    const server = new ManagedServer({ folder: "/work", log: () => {} });
+    const server = new ManagedServer({ folder: "/work", log: fakeLog() });
     const conn1 = await server.ensure();
     const next = host("2.4.2");
     setSdkBridge(bridge(next));
@@ -95,7 +97,7 @@ describe("ManagedServer (embedded SDK)", () => {
       createHost: vi.fn(() => new Promise<SdkHost>((resolve) => (resolveHost = resolve))),
       makeNetworkApi: vi.fn(),
     });
-    const server = new ManagedServer({ folder: "/work", log: () => {} });
+    const server = new ManagedServer({ folder: "/work", log: fakeLog() });
     const starting = server.ensure();
     await Promise.resolve();
     const stopping = server.stop();
@@ -108,14 +110,15 @@ describe("ManagedServer (embedded SDK)", () => {
     await stopping;
     const conn = await reconnect;
     expect(first.close).toHaveBeenCalledTimes(1);
-    expect(conn.api).toBe(next);
+    await conn.api.server.info();
+    expect(next.server.info).toHaveBeenCalledTimes(2);
     expect(server.state.status).toBe("running");
     await server.dispose();
   });
 
   it("publishes state transitions", async () => {
     setSdkBridge(bridge());
-    const server = new ManagedServer({ folder: "/work", log: () => {} });
+    const server = new ManagedServer({ folder: "/work", log: fakeLog() });
     const states: ServerState["status"][] = [];
     server.onDidChange((s) => states.push(s.status));
     await server.ensure();
@@ -126,15 +129,15 @@ describe("ManagedServer (embedded SDK)", () => {
 
 describe("server error diagnostics", () => {
   it("keeps the HTTP status and tag in error details", () => {
-    expect(describeServerError(new ApiError("boom", 503, "Unavailable"))).toBe("HTTP 503 (Unavailable): boom");
-    expect(describeServerError(new Error("oops"))).toBe("Error: oops");
+    expect(describeError(new ApiError("boom", 503, "Unavailable"))).toBe("HTTP 503 (Unavailable): boom");
+    expect(describeError(new Error("oops"))).toBe("oops");
   });
 });
 describe("ExternalServer", () => {
   it("passes the stored password to the generated network client", async () => {
     const sdk = bridge(host("2.4.0"));
     setSdkBridge(sdk);
-    const server = new ExternalServer({ folder: "/", endpoint: "http://127.0.0.1:9", getPassword: async () => "pw", log: () => {} });
+    const server = new ExternalServer({ folder: "/", endpoint: "http://127.0.0.1:9", getPassword: async () => "pw", log: fakeLog() });
     const conn = await server.ensure();
     expect(conn.password).toBe("pw");
     expect(conn.embedded).toBe(false);
@@ -144,7 +147,7 @@ describe("ExternalServer", () => {
   it("keys the connection by a password digest, never the password itself", async () => {
     setSdkBridge(bridge());
     const make = (password: string) =>
-      new ExternalServer({ folder: "/work", endpoint: "http://h:1", getPassword: async () => password, log: () => {} });
+      new ExternalServer({ folder: "/work", endpoint: "http://h:1", getPassword: async () => password, log: fakeLog() });
     const a = await make("s3cret").ensure();
     const b = await make("other").ensure();
     expect(a.key).not.toContain("s3cret");
@@ -161,7 +164,7 @@ describe("ExternalServer", () => {
         folder: "/",
         endpoint,
         getPassword: async () => password,
-        log: (l) => logs.push(l),
+        log: fakeLog(logs),
         onInsecurePassword: (url) => warned.push(url),
       });
     await make("http://opencode.example.com:4096", "pw").ensure();
@@ -174,11 +177,11 @@ describe("ExternalServer", () => {
 
   it("maps 401 to unauthorized and other failures to unreachable", async () => {
     setSdkBridge(bridge({ server: { info: vi.fn().mockRejectedValue(new ApiError("no", 401)) } } as unknown as SdkHost));
-    const bad = new ExternalServer({ folder: "/", endpoint: "http://127.0.0.1:9", getPassword: async () => "pw", log: () => {} });
+    const bad = new ExternalServer({ folder: "/", endpoint: "http://127.0.0.1:9", getPassword: async () => "pw", log: fakeLog() });
     await expect(bad.ensure()).rejects.toMatchObject({ kind: "unauthorized" });
 
     setSdkBridge(bridge({ server: { info: vi.fn().mockRejectedValue(new Error("offline")) } } as unknown as SdkHost));
-    const offline = new ExternalServer({ folder: "/", endpoint: "http://127.0.0.1:9", getPassword: async () => "x", log: () => {} });
+    const offline = new ExternalServer({ folder: "/", endpoint: "http://127.0.0.1:9", getPassword: async () => "x", log: fakeLog() });
     await expect(offline.ensure()).rejects.toMatchObject({ kind: "unreachable" });
   });
 });

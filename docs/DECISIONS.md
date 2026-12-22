@@ -206,3 +206,20 @@ The official docs mark the Chat Participant API as deprecated and "not supported
 harness" (https://code.visualstudio.com/api/extension-guides/ai/chat, checked 2026-11-16), and the
 native Chat view depends on the Copilot Chat extension. The extension keeps its own webview chat
 instead of registering a participant.
+
+## D24 — One log, three depths, no conversation content
+
+Everything goes through `src/log/log.ts` into the _OpenCode_ output channel. `info` tells the story
+(start-up, connection, each turn with duration, tokens and cost, permissions), `debug` adds user
+actions, tools and the embedded host's messages, `trace` adds every request and event; `warn` and
+`error` always carry the cause. The levels are VS Code's own, so there is no setting.
+
+- **API calls are logged in one wrapper** (`apiLog.ts`), not at the call sites: many reads fail soft on
+  purpose, and those failures were invisible. A repeated failure warns once, until the call works again.
+- **Silence is reported.** A model that never answers sends no event and no error, so `turnLog.ts` warns
+  when a turn waiting for the model receives nothing for 20 s, 1 min and 5 min. OpenCode announces a step only when the
+  answer begins, so the wait starts with the turn, and again after each step.
+- **The embedded host's log is off by default in the SDK**; `hostLog.ts` turns it on, one level quieter,
+  because its `info` is mostly file watchers.
+- **Never logged:** prompts, replies, tool input, process arguments, sign-in addresses. Credentials
+  inside third-party error messages are masked by `redact`, the home folder becomes `~`.

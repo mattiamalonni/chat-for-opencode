@@ -9,6 +9,7 @@ vi.mock("vscode", () => ({
 
 import { ConnectionSupervisor, type SupervisorHooks } from "../../src/chat/connectionSupervisor";
 import { Generation } from "../../src/chat/generation";
+import { fakeLog } from "./fakeLog";
 
 const folder = { uri: { toString: () => "file:///work", fsPath: "/work" }, name: "work", index: 0 } as never;
 
@@ -20,7 +21,7 @@ function hooks(overrides: Partial<SupervisorHooks> = {}) {
   };
   const h = {
     registry: { get: vi.fn(() => server), reset: vi.fn().mockResolvedValue(undefined) },
-    log: vi.fn(),
+    log: fakeLog(),
     getFolder: () => folder,
     setFolder: vi.fn(),
     pickFolder: () => folder,

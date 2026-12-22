@@ -4,6 +4,7 @@ import { EventStream } from "../client/sse";
 import type { ConnectionStatus, UiError, UiErrorKind } from "../shared/protocol";
 import { STRINGS } from "../shared/strings";
 import type { Generation } from "./generation";
+import { describeError, type Log } from "../log/log";
 import { ExternalServer, type ServerHandle, type ServerState } from "../server/server";
 
 /** The registry surface the supervisor needs (the concrete class lives in the controller). */
@@ -15,7 +16,7 @@ interface RegistryLike {
 /** Everything the supervisor needs from the controller, kept explicit instead of reaching back into it. */
 export interface SupervisorHooks {
   registry: RegistryLike;
-  log: (line: string) => void;
+  log: Log;
   getFolder: () => vscode.WorkspaceFolder | undefined;
   setFolder: (folder: vscode.WorkspaceFolder) => void;
   pickFolder: () => vscode.WorkspaceFolder | undefined;
@@ -27,6 +28,8 @@ export interface SupervisorHooks {
   /** Install the connection (client, catalog, stream consumer, initial load) in the controller. */
   onReady: (conn: Connection, version: string | undefined, stale: () => boolean) => Promise<void>;
   onStreamReconnect: () => void;
+  /** The event stream was closed or replaced: nothing more arrives about turns in progress. */
+  onStreamClosed?: () => void;
   onDetached: () => void;
   toUiError: (err: unknown, fallback?: UiErrorKind) => UiError;
 }
@@ -66,7 +69,7 @@ export class ConnectionSupervisor {
     onEvent: (event: unknown) => void,
     onStreamStatus: (status: string, error?: unknown) => void,
   ): OpenCodeClient {
-    this.stream?.close();
+    this.closeStream();
     this.client = OpenCodeClient.create(conn);
     this.stream = new EventStream({
       subscribe: (onSdkEvent, onClose, signal) => this.client?.subscribe(onSdkEvent, onClose, signal),
@@ -78,6 +81,7 @@ export class ConnectionSupervisor {
   }
 
   closeStream(): void {
+    if (this.stream) this.hooks.onStreamClosed?.();
     this.stream?.close();
     this.stream = undefined;
     this.client = undefined;
@@ -151,7 +155,7 @@ export class ConnectionSupervisor {
       await this.hooks.onReady(conn, server.state.status === "running" ? server.state.version : undefined, stale);
     } catch (err) {
       if (stale()) return;
-      this.hooks.log(`[chat] connect failed: ${String(err)}`);
+      this.hooks.log.error(`[server] connection failed: ${describeError(err)}`);
       this.hooks.setStatus("error", this.hooks.toUiError(err, "startFailed"));
     }
   }
@@ -172,6 +176,7 @@ export class ConnectionSupervisor {
       await this.hooks.onReady(conn, this.server.state.status === "running" ? this.server.state.version : undefined, stale);
     } catch (err) {
       if (stale()) return;
+      this.hooks.log.error(`[server] reconnection failed: ${describeError(err)}`);
       this.hooks.setStatus("error", this.hooks.toUiError(err, "startFailed"));
     }
   }
@@ -213,10 +218,12 @@ export class ConnectionSupervisor {
       // client must be replaced instead of being reused.
       void this.hooks.onReady(state.conn, state.version, stale).then(
         () => {
-          if (!stale()) this.hooks.log("[chat] reconnected to restarted server");
+          if (!stale()) this.hooks.log.info("[server] reconnected to the restarted server");
         },
         (err: unknown) => {
-          if (!stale()) this.hooks.setStatus("error", this.hooks.toUiError(err));
+          if (stale()) return;
+          this.hooks.log.error(`[server] reconnection failed: ${describeError(err)}`);
+          this.hooks.setStatus("error", this.hooks.toUiError(err));
         },
       );
     } else if (state.status === "failed") {
@@ -227,7 +234,7 @@ export class ConnectionSupervisor {
 
   onStreamStatus(status: string, error?: unknown): void {
     if (status === "reconnecting") {
-      this.hooks.log(`[events] disconnected: ${String(error ?? "stream ended")}`);
+      this.hooks.log.warn(`[server] event stream lost, reconnecting: ${error === undefined ? "it ended" : describeError(error)}`);
       if (this.hooks.getStatus() === "connected") this.hooks.setStatus("reconnecting");
       this.wasDisconnected = true;
       if (this.isExternal) {
@@ -244,7 +251,7 @@ export class ConnectionSupervisor {
       }
     } else if (status === "connected" && this.wasDisconnected) {
       this.wasDisconnected = false;
-      this.hooks.log("[events] reconnected, resyncing");
+      this.hooks.log.info("[server] event stream back, reloading the chat");
       this.hooks.onStreamReconnect();
     }
   }

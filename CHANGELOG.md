@@ -40,6 +40,10 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Easier to find:** the **…** menu includes the session timeline and shows the shortcuts, the
   permission buttons show their `1` / `2` / `3` keys, and starters about the active file or the selection
   send it along. In _Accounts & providers_ the keyboard follows each sign-in step.
+- **User — Logs that say what happens:** the _OpenCode_ output channel now tells start-up, connection,
+  each turn with its duration, tokens and cost, permissions, and the cause of every error the chat shows.
+  It also warns when a model has not answered for 20 seconds. _Debug_ and _Trace_ levels add actions,
+  requests and OpenCode's own messages. Prompts, replies and keys are never written.
 - **Internal — Design tokens:** the three webviews share `src/webview/theme.css`.
 
 ## 0.6.6 — 2026-12-22
