@@ -4,6 +4,16 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — OpenCode 2.6.7:** the bundled OpenCode is now 2.6.7 (was 2.4.4). Claude models are capped
+  at 432k tokens of context, subagents can nest two levels deep by default, and with a restrictive
+  `plugin.use` policy a plugin from Git or a URL now needs a rule naming that exact source. A server
+  older than 2.6 reached through `opencode.endpoint` now shows the untested-version warning.
+- **Internal — OpenAPI snapshot 2.6.7:** the contract snapshot and generated types follow the bundled
+  SDK; compared with 2.4.4 it only adds experimental routes, and no route or method is removed.
+- **Internal — Audit fixes:** `cross-spawn` and `ws` are overridden to patched releases.
+
 ## 0.6.5 — 2026-12-03
 
 - **User — Reasoning effort inside the model picker:** hover a model (or press `→`) to pick

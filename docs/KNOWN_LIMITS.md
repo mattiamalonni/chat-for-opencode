@@ -139,11 +139,12 @@ test or a manual probe actually ran.
   to the OS temp folder so their chips can be opened in the editor. The host keeps at most 50 of them,
   evicting the oldest when a new one arrives; the rest are removed on extension deactivation. A copy
   evicted this way is not openable from an old chip, though its bytes are still in that prompt.
-- **Dependency advisories.** `@opencode/core` depends on `gitlab-ai-provider`, which pins `zod` 3.x;
-  npm reports a high-severity advisory for that version. The extension keeps OpenCode's dependency
-  tree intact instead of overriding a transitive package, so `npm audit --audit-level=high` stays
-  dirty. The release gate checks `critical` advisories and `npm run audit:high` prints the full list.
-- **Version policy.** The extension ships a pinned SDK (2.4.4), so an installed release has exactly
+- **Dependency advisories.** `package.json` overrides `cross-spawn` and `ws` to patched releases.
+  Two high-severity sources remain, so `npm audit --audit-level=high` stays dirty: `tar` 7.x
+  (patched only in 8.x, which breaks `pacote`, used by OpenCode to install plugins) and `zod` 3.x
+  (pinned by `gitlab-ai-provider`). Both need a fix upstream. The release gate checks `critical`
+  advisories and `npm run audit:high` prints the full list.
+- **Version policy.** The extension ships a pinned SDK (2.6.7), so an installed release has exactly
   one OpenCode version and cannot drift at runtime. Upgrading OpenCode requires a new extension
   release; the embedded host does not read a CLI version from the machine. The contract smoke test,
   version banner and `src/shared/adapter.ts` normalisers apply to a server reached through

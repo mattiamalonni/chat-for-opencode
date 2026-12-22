@@ -1,11 +1,11 @@
 # OpenCode server API notes
 
-The endpoints and events below are taken from OpenCode v2.2.7 unless marked _(docs only)_, and checked against the v2.4.4 OpenAPI schema.
-2.3.x and 2.4.x add fields, event types and experimental routes outside the surface used here, so
-the shapes below are unchanged across these versions. The full OpenAPI 3.1 document for the supported 2.4.4 contract is
-saved in [`openapi-2.4.4.json`](./openapi-2.4.4.json), generated with Effect's `OpenApi.fromApi` from
-`@opencode/protocol` 2.4.4 (the version the bundled SDK pins). Older snapshots were removed: the
-fixtures recorded with 2.2.7 are checked against the 2.4.4 schema, and earlier versions remain in git
+The endpoints and events below are taken from OpenCode v2.2.7 unless marked _(docs only)_, and checked against the v2.6.7 OpenAPI schema.
+2.3.x through 2.6.x add fields, event types and experimental routes outside the surface used here, so
+the shapes below are unchanged across these versions. The full OpenAPI 3.1 document for the supported 2.6.7 contract is
+saved in [`openapi-2.6.7.json`](./openapi-2.6.7.json), generated with Effect's `OpenApi.fromApi` from
+`@opencode/protocol` 2.6.7 (the version the bundled SDK pins). Older snapshots were removed: the
+fixtures recorded with 2.2.7 are checked against the 2.6.7 schema, and earlier versions remain in git
 history.
 
 Sources: https://opencode.ai/docs/llms.txt, https://opencode.ai/docs/api/,
