@@ -66,7 +66,8 @@ describe("real webview + embedded SDK", () => {
     await input.press("Enter");
 
     await frame.locator(".conversation .msg.user .user-text", { hasText: "pong" }).waitFor({ timeout: 60_000 });
-    await frame.locator(".conversation .msg.assistant").filter({ hasText: "pong" }).waitFor({ timeout: 120_000 });
+    // The model's thoughts, shown in their own block, can say "pong" too: the reply is the last one.
+    await frame.locator(".conversation .msg.assistant").filter({ hasText: "pong" }).last().waitFor({ timeout: 120_000 });
   });
 
   it("shows a real edit's changed lines in the permission card and applies it on Allow", async () => {

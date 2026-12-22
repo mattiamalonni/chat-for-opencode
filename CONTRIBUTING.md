@@ -21,6 +21,12 @@ most work only needs the deterministic mock server used by the tests. Install th
 with `npx playwright install chromium`; integration tests download VS Code into `.vscode-test/`
 (`VSCODE_TEST_VERSION=1.134.0` exercises the minimum supported version — the SDK needs Node 24).
 
+**No reply when debugging with F5?** On macOS (seen with VS Code 1.151) every HTTPS request of the
+debugged window can hang: VS Code reads the system certificates in a worker, which inherits the
+debugger's _break on start_ and is never resumed. The prompt shows as sent and no error appears. Add
+`"http.systemCertificatesNode": false` to your **user** settings and restart the debug session, or use
+_Run Without Debugging_ (`Ctrl+F5`).
+
 ## Where things live
 
 | Area                                        | Entry point                                                    |
