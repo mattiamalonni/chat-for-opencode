@@ -1,7 +1,7 @@
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isolateKeys } from "./env";
-import { IconCheck, IconChevron } from "./icons";
+import { IconCheck, IconChevron, IconSearch } from "./icons";
 
 export interface PickerItem {
   value: string;
@@ -326,19 +326,22 @@ export function Picker(props: PickerProps) {
           onKeyDown={onKeyDown}
         >
           {props.searchable && (
-            <input
-              ref={search}
-              class="picker-search"
-              type="text"
-              role="combobox"
-              aria-label={props.searchPlaceholder ?? props.label}
-              aria-controls={subItems ? subId : listId}
-              aria-expanded="true"
-              aria-activedescendant={activeId}
-              placeholder={props.searchPlaceholder}
-              value={query}
-              onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-            />
+            <label class="picker-search-box">
+              <IconSearch />
+              <input
+                ref={search}
+                class="picker-search"
+                type="text"
+                role="combobox"
+                aria-label={props.searchPlaceholder ?? props.label}
+                aria-controls={subItems ? subId : listId}
+                aria-expanded="true"
+                aria-activedescendant={activeId}
+                placeholder={props.searchPlaceholder}
+                value={query}
+                onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+              />
+            </label>
           )}
           <ul
             ref={list}

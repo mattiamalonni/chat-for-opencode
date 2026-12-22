@@ -6,7 +6,7 @@ import { AttentionOverlay } from "./attentionOverlay";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconChevron, IconClose } from "./icons";
+import { IconChevron, IconClose, IconSend, IconStop } from "./icons";
 
 import { type SubagentEntry } from "./subagents";
 import { post } from "./vscode";
@@ -186,14 +186,21 @@ export function SubagentModal({
                 onInput={(e) => setReply((e.currentTarget as HTMLTextAreaElement).value)}
                 onKeyDown={replyKeyDown}
               />
-              <button type="submit" class="primary compact" disabled={!reply.trim()} aria-label={t("subagentSend")}>
-                {t("send")}
-              </button>
+              {/* Same buttons, in the same order, as the main composer. */}
               {busy && (
-                <button type="button" class="secondary compact" onClick={stopChild}>
-                  {t("stop")}
+                <button
+                  type="button"
+                  class="send stop tooltip-host tooltip-above"
+                  data-tooltip={t("stop")}
+                  aria-label={t("stop")}
+                  onClick={stopChild}
+                >
+                  <IconStop />
                 </button>
               )}
+              <button type="submit" class="send" disabled={!reply.trim()} title={t("subagentSend")} aria-label={t("subagentSend")}>
+                <IconSend />
+              </button>
             </div>
             <div class="subagent-composer-hint">{t("queueHint")}</div>
           </form>

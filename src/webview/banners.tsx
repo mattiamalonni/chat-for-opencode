@@ -204,12 +204,9 @@ export function ConfigChangedBanner({ onDismiss }: { onDismiss: () => void }) {
     <div class="banner info" role="status">
       <div class="banner-main">
         <IconWarning />
-        <span>
+        <span class="banner-text">
           <strong>{t("configChanged")}</strong> {t("configChangedDetail")}
         </span>
-        <button type="button" class="secondary compact" onClick={() => post({ type: "reloadConfig" })}>
-          {t("reloadConfig")}
-        </button>
         <button
           type="button"
           class="icon-button dismiss tooltip-host"
@@ -218,6 +215,11 @@ export function ConfigChangedBanner({ onDismiss }: { onDismiss: () => void }) {
           onClick={onDismiss}
         >
           <IconClose />
+        </button>
+      </div>
+      <div class="banner-actions">
+        <button type="button" class="link-button" onClick={() => post({ type: "reloadConfig" })}>
+          {t("reloadConfig")}
         </button>
       </div>
     </div>

@@ -75,7 +75,7 @@ export function PermissionCard({ request }: { request: PermissionRequest }) {
           ))}
         </ul>
       )}
-      {files.length > 0 && <FileList files={files} applied={false} />}
+      {files.length > 0 && <FileList files={files} applied={false} preview />}
       <div class="card-actions">
         <button type="button" class="primary" disabled={disabled} onClick={() => reply("once")}>
           {t("permissionAllowOnce")}

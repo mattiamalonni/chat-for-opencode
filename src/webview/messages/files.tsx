@@ -5,7 +5,8 @@ import { useT } from "../i18n";
 
 import { post } from "../vscode";
 
-export function FileList({ files, applied }: { files: ChangedFile[]; applied: boolean }) {
+/** `preview` shows each file's changed lines under its row; the row itself opens the native diff. */
+export function FileList({ files, applied, preview = false }: { files: ChangedFile[]; applied: boolean; preview?: boolean }) {
   const t = useT();
   return (
     <ul class="file-list">
@@ -18,7 +19,7 @@ export function FileList({ files, applied }: { files: ChangedFile[]; applied: bo
           </span>
         );
         return (
-          <li key={f.file} class="file-item">
+          <li key={f.file} class={`file-item${preview && f.patch ? " with-diff" : ""}`}>
             {f.patch ? (
               <button
                 type="button"
@@ -37,6 +38,7 @@ export function FileList({ files, applied }: { files: ChangedFile[]; applied: bo
                 {label}
               </span>
             )}
+            {preview && f.patch && <InlineDiff file={f.file} patch={f.patch} limit={files.length > 1 ? 8 : 14} />}
           </li>
         );
       })}
@@ -44,4 +46,5 @@ export function FileList({ files, applied }: { files: ChangedFile[]; applied: bo
   );
 }
 
+import { InlineDiff } from "./diff";
 import { splitFilePath } from "./text";

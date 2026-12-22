@@ -34,6 +34,10 @@
   --oc-danger-soft: color-mix(in srgb, var(--oc-danger) 11%, transparent);
   --oc-danger-line: color-mix(in srgb, var(--oc-danger) 38%, transparent);
 
+  /* Changed lines, in the colours of the diff editor. */
+  --oc-diff-add: var(--vscode-diffEditor-insertedLineBackground, var(--oc-success-soft));
+  --oc-diff-del: var(--vscode-diffEditor-removedLineBackground, var(--oc-danger-soft));
+
   --oc-radius-s: 6px;
   --oc-radius: 8px;
   --oc-radius-l: 12px;

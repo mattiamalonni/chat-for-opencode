@@ -4,7 +4,7 @@ import type { McpServerInfo, PluginInfo, SavedPermission } from "../shared/works
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconClose, IconTrash } from "./icons";
+import { IconClose, IconRefresh, IconTrash } from "./icons";
 import { post } from "./vscode";
 
 /** `undefined` while loading; `null` when this server cannot list them. */
@@ -81,150 +81,173 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
       <div class="tools-panel-header">
         <strong>{t("toolsPanel")}</strong>
         <span class="tools-panel-actions">
-          <button type="button" class="secondary compact" onClick={() => post({ type: "reloadConfig" })}>
-            {t("reloadConfig")}
+          <button
+            type="button"
+            class="icon-button tooltip-host"
+            data-tooltip={t("reloadConfig")}
+            aria-label={t("reloadConfig")}
+            onClick={() => post({ type: "reloadConfig" })}
+          >
+            <IconRefresh />
           </button>
           <button type="button" class="icon-button" aria-label={t("close")} onClick={props.onClose}>
             <IconClose />
           </button>
         </span>
       </div>
-      <section aria-label={t("mcpServers")}>
-        <h3>{t("mcpServers")}</h3>
-        {mcp === undefined ? (
-          <p class="usage-note">{t("toolsLoading")}</p>
-        ) : mcp === null ? (
-          <p class="usage-note">{t("mcpUnavailable")}</p>
-        ) : mcp.length === 0 ? (
-          <p class="usage-note">{t("mcpNone")}</p>
-        ) : (
-          <ul class="tools-list">
-            {mcp.map((server) => {
-              const connected = server.status === "connected";
-              return (
-                <li key={server.name} class={`mcp-${server.status}`}>
-                  <span class={`mcp-dot ${server.status}`} aria-hidden="true" />
+      <div class="tools-scroll">
+        <section aria-label={t("mcpServers")}>
+          <h3>
+            {t("mcpServers")}
+            <Count of={mcp} />
+          </h3>
+          {mcp === undefined ? (
+            <p class="usage-note">{t("toolsLoading")}</p>
+          ) : mcp === null ? (
+            <p class="usage-note">{t("mcpUnavailable")}</p>
+          ) : mcp.length === 0 ? (
+            <p class="usage-note">{t("mcpNone")}</p>
+          ) : (
+            <ul class="tools-list">
+              {mcp.map((server) => {
+                const connected = server.status === "connected";
+                return (
+                  <li key={server.name} class={`mcp-${server.status}`}>
+                    <span class={`mcp-dot ${server.status}`} aria-hidden="true" />
+                    <div class="tools-row-text">
+                      <span class="tools-row-title">{server.title ?? server.name}</span>
+                      <span class="tools-row-detail" title={server.error}>
+                        {t(STATUS_KEY[server.status])}
+                        {server.error ? ` · ${server.error}` : ""}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class={`quiet-button${connected ? "" : " accent"}`}
+                      disabled={server.status === "pending"}
+                      aria-label={`${t(connected ? "mcpDisconnect" : "mcpConnect")}: ${server.title ?? server.name}`}
+                      onClick={() => post({ type: "setMcpConnected", server: server.name, connected: !connected })}
+                    >
+                      {t(connected ? "mcpDisconnect" : "mcpConnect")}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {/* About the buttons of the rows: without rows there is nothing to explain. */}
+          {mcp && mcp.length > 0 && <p class="usage-note tools-hint">{t("mcpHint")}</p>}
+        </section>
+        <section aria-label={t("plugins")}>
+          <div class="usage-section-header">
+            <h3>
+              {t("plugins")}
+              <Count of={plugins} />
+            </h3>
+            {plugins && plugins.some((p) => p.kind === "package") && (
+              <span class="tools-panel-actions">
+                {outdated.length > 1 && (
+                  <button type="button" class="quiet-button accent" disabled={pluginsBusy} onClick={() => updatePlugins(outdated)}>
+                    {t("updateAllPlugins")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="quiet-button"
+                  disabled={pluginsBusy}
+                  onClick={() => {
+                    setPluginsBusy(true);
+                    post({ type: "checkPlugins" });
+                  }}
+                >
+                  {pluginsBusy ? t("toolsLoading") : t("checkPluginUpdates")}
+                </button>
+              </span>
+            )}
+          </div>
+          {plugins === undefined ? (
+            <p class="usage-note">{t("toolsLoading")}</p>
+          ) : plugins === null ? (
+            <p class="usage-note">{t("pluginsUnavailable")}</p>
+          ) : plugins.length === 0 ? (
+            <p class="usage-note">{t("pluginsNone")}</p>
+          ) : (
+            <ul class="tools-list">
+              {plugins.map((plugin) => (
+                <li key={`${plugin.kind}:${plugin.name}`}>
+                  <span class={`mcp-dot ${plugin.status === "active" ? "connected" : "failed"}`} aria-hidden="true" />
                   <div class="tools-row-text">
-                    <span class="tools-row-title">{server.title ?? server.name}</span>
-                    <span class="tools-row-detail" title={server.error}>
-                      {t(STATUS_KEY[server.status])}
-                      {server.error ? ` · ${server.error}` : ""}
+                    <span class="tools-row-title" title={plugin.name}>
+                      {plugin.name}
+                      {plugin.version && <span class="tools-row-detail"> {plugin.version}</span>}
                     </span>
+                    <span class="tools-row-detail" title={plugin.error}>
+                      {plugin.updating
+                        ? t("pluginUpdating")
+                        : plugin.outdated
+                          ? t("pluginOutdated")
+                          : t(plugin.status === "active" ? "pluginActive" : "pluginFailed")}
+                      {plugin.kind === "local" ? ` · ${t("pluginLocal")}` : ""}
+                      {plugin.error ? ` · ${plugin.error}` : ""}
+                    </span>
+                  </div>
+                  {plugin.kind === "package" && plugin.outdated && !plugin.updating && (
+                    <button
+                      type="button"
+                      class="quiet-button accent"
+                      disabled={pluginsBusy}
+                      aria-label={`${t("updatePlugin")}: ${plugin.name}`}
+                      onClick={() => updatePlugins([plugin.name])}
+                    >
+                      {t("updatePlugin")}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section aria-label={t("savedPermissions")}>
+          <h3>
+            {t("savedPermissions")}
+            <Count of={permissions} />
+          </h3>
+          {permissions === undefined ? (
+            <p class="usage-note">{t("toolsLoading")}</p>
+          ) : permissions === null ? (
+            <p class="usage-note">{t("savedPermissionsUnavailable")}</p>
+          ) : permissions.length === 0 ? (
+            <p class="usage-note">{t("savedPermissionsNone")}</p>
+          ) : (
+            <ul class="tools-list">
+              {permissions.map((rule) => (
+                <li key={rule.id}>
+                  <div class="tools-row-text">
+                    <span class="tools-row-title">{rule.action}</span>
+                    <code class="tools-row-detail" title={rule.resource}>
+                      {rule.resource || "*"}
+                    </code>
                   </div>
                   <button
                     type="button"
-                    class="secondary compact"
-                    disabled={server.status === "pending"}
-                    aria-label={`${t(connected ? "mcpDisconnect" : "mcpConnect")}: ${server.title ?? server.name}`}
-                    onClick={() => post({ type: "setMcpConnected", server: server.name, connected: !connected })}
+                    class="icon-button tooltip-host tooltip-above"
+                    data-tooltip={t("revokePermission")}
+                    aria-label={`${t("revokePermission")}: ${rule.action} ${rule.resource || "*"}`}
+                    onClick={() => post({ type: "removeSavedPermission", id: rule.id })}
                   >
-                    {t(connected ? "mcpDisconnect" : "mcpConnect")}
+                    <IconTrash />
                   </button>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-        <p class="usage-note tools-hint">{t("mcpHint")}</p>
-      </section>
-      <section aria-label={t("plugins")}>
-        <div class="usage-section-header">
-          <h3>{t("plugins")}</h3>
-          {plugins && plugins.some((p) => p.kind === "package") && (
-            <span class="tools-panel-actions">
-              {outdated.length > 1 && (
-                <button type="button" class="secondary compact" disabled={pluginsBusy} onClick={() => updatePlugins(outdated)}>
-                  {t("updateAllPlugins")}
-                </button>
-              )}
-              <button
-                type="button"
-                class="secondary compact"
-                disabled={pluginsBusy}
-                onClick={() => {
-                  setPluginsBusy(true);
-                  post({ type: "checkPlugins" });
-                }}
-              >
-                {pluginsBusy ? t("toolsLoading") : t("checkPluginUpdates")}
-              </button>
-            </span>
+              ))}
+            </ul>
           )}
-        </div>
-        {plugins === undefined ? (
-          <p class="usage-note">{t("toolsLoading")}</p>
-        ) : plugins === null ? (
-          <p class="usage-note">{t("pluginsUnavailable")}</p>
-        ) : plugins.length === 0 ? (
-          <p class="usage-note">{t("pluginsNone")}</p>
-        ) : (
-          <ul class="tools-list">
-            {plugins.map((plugin) => (
-              <li key={`${plugin.kind}:${plugin.name}`}>
-                <span class={`mcp-dot ${plugin.status === "active" ? "connected" : "failed"}`} aria-hidden="true" />
-                <div class="tools-row-text">
-                  <span class="tools-row-title" title={plugin.name}>
-                    {plugin.name}
-                    {plugin.version && <span class="tools-row-detail"> {plugin.version}</span>}
-                  </span>
-                  <span class="tools-row-detail" title={plugin.error}>
-                    {plugin.updating
-                      ? t("pluginUpdating")
-                      : plugin.outdated
-                        ? t("pluginOutdated")
-                        : t(plugin.status === "active" ? "pluginActive" : "pluginFailed")}
-                    {plugin.kind === "local" ? ` · ${t("pluginLocal")}` : ""}
-                    {plugin.error ? ` · ${plugin.error}` : ""}
-                  </span>
-                </div>
-                {plugin.kind === "package" && plugin.outdated && !plugin.updating && (
-                  <button
-                    type="button"
-                    class="secondary compact"
-                    disabled={pluginsBusy}
-                    aria-label={`${t("updatePlugin")}: ${plugin.name}`}
-                    onClick={() => updatePlugins([plugin.name])}
-                  >
-                    {t("updatePlugin")}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section aria-label={t("savedPermissions")}>
-        <h3>{t("savedPermissions")}</h3>
-        {permissions === undefined ? (
-          <p class="usage-note">{t("toolsLoading")}</p>
-        ) : permissions === null ? (
-          <p class="usage-note">{t("savedPermissionsUnavailable")}</p>
-        ) : permissions.length === 0 ? (
-          <p class="usage-note">{t("savedPermissionsNone")}</p>
-        ) : (
-          <ul class="tools-list">
-            {permissions.map((rule) => (
-              <li key={rule.id}>
-                <div class="tools-row-text">
-                  <span class="tools-row-title">{rule.action}</span>
-                  <code class="tools-row-detail" title={rule.resource}>
-                    {rule.resource || "*"}
-                  </code>
-                </div>
-                <button
-                  type="button"
-                  class="icon-button tooltip-host tooltip-above"
-                  data-tooltip={t("revokePermission")}
-                  aria-label={`${t("revokePermission")}: ${rule.action} ${rule.resource || "*"}`}
-                  onClick={() => post({ type: "removeSavedPermission", id: rule.id })}
-                >
-                  <IconTrash />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        </section>
+      </div>
     </div>
   );
+}
+
+/** How many rows a section has, beside its title. */
+function Count({ of }: { of?: unknown[] | null }) {
+  return of && of.length > 0 ? <span class="tools-count">{of.length}</span> : null;
 }

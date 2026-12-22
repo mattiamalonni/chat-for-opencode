@@ -143,3 +143,30 @@ export function sidesFromPatch(patch: string): { before: string; after: string }
   appendHunkLines(parseHunks(patch), before, after);
   return { before: before.join("\n"), after: after.join("\n") };
 }
+
+/** One line of an inline diff. `line` is its number on the side it belongs to (the new one for context). */
+export interface DiffRow {
+  kind: "add" | "del" | "context" | "gap";
+  line?: number;
+  text: string;
+}
+
+/** The changed lines of a patch with their context, ready to render; hunks are separated by a gap. */
+export function diffRows(patch: string): DiffRow[] {
+  const rows: DiffRow[] = [];
+  for (const hunk of parseHunks(patch)) {
+    if (rows.length > 0) rows.push({ kind: "gap", text: "" });
+    let before = hunk.oldStart;
+    let after = hunk.newStart;
+    for (const raw of hunk.lines) {
+      const text = (raw.endsWith("\u0000") ? raw.slice(0, -1) : raw).slice(1).replace(/\r$/, "");
+      if (raw[0] === "+") rows.push({ kind: "add", line: after++, text });
+      else if (raw[0] === "-") rows.push({ kind: "del", line: before++, text });
+      else {
+        rows.push({ kind: "context", line: after++, text });
+        before++;
+      }
+    }
+  }
+  return rows;
+}

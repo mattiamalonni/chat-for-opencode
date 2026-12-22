@@ -148,7 +148,7 @@ code {
   font-size: 0.85em;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--oc-muted);
 }
 
@@ -251,7 +251,7 @@ code {
   align-items: center;
   padding: 6px 16px;
   border: 1px solid var(--oc-line);
-  border-radius: var(--oc-radius);
+  border-radius: var(--oc-radius-s);
   color: var(--vscode-foreground);
   font-weight: 500;
   white-space: nowrap;

@@ -425,7 +425,9 @@ function GenericToolCard({
   const needsUser = permissions.length > 0 || forms.length > 0;
   const [open, setOpen] = useState(false);
   const files = useMemo(() => selectToolFiles(part), [part.metadata]);
-  const expanded = open || needsUser || !!searchQuery;
+  // The request docked above the composer already shows the proposed diff: do not unfold it here too.
+  const proposed = permissions.flatMap((p) => p.metadata?.files ?? []).filter((f) => f.patch);
+  const expanded = open || (needsUser && proposed.length === 0) || !!searchQuery;
   // When a question is pending, the FormCard already renders the same
   // information in a friendly way — showing the raw JSON input too is noise.
   const showInput = part.inputText && forms.length === 0;
@@ -435,6 +437,8 @@ function GenericToolCard({
   const inlineFile = compact ? files[0] : undefined;
   const inlinePath = inlineFile?.file ?? (compact ? toolStepPath(part) : undefined);
   const listedFiles = compact ? files.slice(1) : files;
+  // An edit reads as a diff; its raw JSON input says the same thing and stays one click away.
+  const diffs = compact ? (inlineFile?.patch ? [inlineFile] : files.length === 0 ? proposed : []) : [];
   const inputFile = compact ? undefined : toolFilePath(part);
   const statusLabel =
     part.status === "completed" ? t("completed") : part.status === "error" ? t("failed") : needsUser ? t("pending") : t("running");
@@ -472,14 +476,25 @@ function GenericToolCard({
       )}
       {expanded && (
         <div class="tool-body" id={id}>
-          {showInput && (
-            <div class="tool-section">
-              <div class="tool-label">{t("input")}</div>
-              <pre class="tool-pre">
-                <Highlight text={part.inputText} query={searchQuery} />
-              </pre>
-            </div>
-          )}
+          {diffs.map((f) => (
+            <InlineDiff key={f.file} file={f.file} patch={f.patch} />
+          ))}
+          {showInput &&
+            (diffs.length > 0 ? (
+              <details class="tool-section" open={!!searchQuery}>
+                <summary class="tool-label">{t("input")}</summary>
+                <pre class="tool-pre">
+                  <Highlight text={part.inputText} query={searchQuery} />
+                </pre>
+              </details>
+            ) : (
+              <div class="tool-section">
+                <div class="tool-label">{t("input")}</div>
+                <pre class="tool-pre">
+                  <Highlight text={part.inputText} query={searchQuery} />
+                </pre>
+              </div>
+            ))}
           {output && (
             <div class="tool-section">
               <div class="tool-label">{t("output")}</div>
@@ -506,7 +521,7 @@ function GenericToolCard({
           )}
         </div>
       )}
-      {listedFiles.length > 0 && <FileList files={listedFiles} applied={part.status === "completed"} />}
+      {listedFiles.length > 0 && <FileList files={listedFiles} applied={part.status === "completed"} preview={expanded} />}
       {/* Requests are rendered once in the attention overlay above the composer. The tool keeps
           its "attention" marker so it is easy to spot which call is waiting, but the actionable
           card must not be duplicated here (or hidden inside a folded step). */}
@@ -538,4 +553,5 @@ function TruncatedPre({ text, query = "" }: { text: string; query?: string }) {
 
 import { Highlight, splitFilePath } from "./text";
 
+import { InlineDiff } from "./diff";
 import { FileList } from "./files";

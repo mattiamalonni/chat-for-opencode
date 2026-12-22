@@ -68,7 +68,7 @@ button {
   min-height: 30px;
   padding: 4px 14px;
   border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: var(--oc-radius);
+  border-radius: var(--oc-radius-s);
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -211,7 +211,7 @@ input[type="checkbox"] {
 
 .connect-notice {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   margin-bottom: 20px;
   padding: 10px 10px 10px 14px;
@@ -221,13 +221,12 @@ input[type="checkbox"] {
 }
 
 .connect-notice > svg {
-  margin-top: 3px;
+  margin-top: 0;
 }
 
 .connect-notice > span {
   flex: 1;
   min-width: 0;
-  padding-top: 1px;
 }
 
 .connect-notice.success {
@@ -266,7 +265,7 @@ input[type="checkbox"] {
   font-size: 0.85em;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--oc-muted);
 }
 

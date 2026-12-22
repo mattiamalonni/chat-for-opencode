@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPatch, hunksSides, parseHunks, sidesFromPatch } from "../../src/shared/patch";
+import { applyPatch, diffRows, hunksSides, parseHunks, sidesFromPatch } from "../../src/shared/patch";
 
 // Real patches recorded from OpenCode 2.2.7.
 const TOOL_PATCH =
@@ -18,6 +18,20 @@ describe("patch", () => {
       before: ["===== src/a.ts =====", "keep", "old", "tail"].join("\n"),
       after: ["===== src/a.ts =====", "keep", "new", "tail"].join("\n"),
     });
+  });
+
+  it("lists the rows of an inline diff with their line numbers, hunks separated by a gap", () => {
+    const patch = "@@ -4,3 +4,3 @@\n keep\n-old\n+new\r\n tail\n@@ -20 +20,2 @@\n last\n+end\n\\ No newline at end of file\n";
+    expect(diffRows(patch)).toEqual([
+      { kind: "context", line: 4, text: "keep" },
+      { kind: "del", line: 5, text: "old" },
+      { kind: "add", line: 5, text: "new" },
+      { kind: "context", line: 6, text: "tail" },
+      { kind: "gap", text: "" },
+      { kind: "context", line: 20, text: "last" },
+      { kind: "add", line: 21, text: "end" },
+    ]);
+    expect(diffRows("not a patch")).toEqual([]);
   });
 
   it("applies forward (proposed change) and reverse (reconstruct original)", () => {

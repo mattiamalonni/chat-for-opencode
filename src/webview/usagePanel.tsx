@@ -56,6 +56,20 @@ function Bar({ label, percent, detail, limited }: { label: string; percent: numb
   );
 }
 
+/** The figures that matter most in a section, side by side. */
+function Tiles({ items }: { items: Array<[label: string, value: string]> }) {
+  return (
+    <dl class="usage-tiles">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
  * Popover opened from the context meter: context window, the open session's totals, the cost of the
  * sessions in the list and the OpenCode Console limits (requested from the host on open).
@@ -104,6 +118,7 @@ export function UsagePanel(props: {
   const { session, listed, limits } = props.usage;
   // A reply for another period (or none yet) is still loading for the one selected now.
   const stats = props.usage.stats?.days === days ? props.usage.stats : undefined;
+  const topCost = Math.max(...(stats?.data?.models ?? []).map((m) => m.cost), 0.01);
   const contextKnown = props.contextUsed !== undefined && !!props.contextLimit;
   const meter = (label: string, m: UsageMeter) => (
     <Bar
@@ -160,26 +175,33 @@ export function UsagePanel(props: {
       <section>
         <h3>{t("usageThisSession")}</h3>
         {session ? (
-          <dl class="usage-grid">
-            <dt>{t("usageCost")}</dt>
-            <dd>{usd(session.cost)}</dd>
-            <dt>{t("usageInput")}</dt>
-            <dd>{formatTokens(session.tokens.input)}</dd>
-            <dt>{t("usageOutput")}</dt>
-            <dd>{formatTokens(session.tokens.output)}</dd>
-            {session.tokens.reasoning > 0 && (
-              <>
-                <dt>{t("usageReasoning")}</dt>
-                <dd>{formatTokens(session.tokens.reasoning)}</dd>
-              </>
-            )}
-            <dt>{t("usageCache")}</dt>
-            <dd>{t("usageCacheDetail", formatTokens(session.tokens.cache.read), formatTokens(session.tokens.cache.write))}</dd>
-          </dl>
+          <>
+            <Tiles
+              items={[
+                [t("usageCost"), usd(session.cost)],
+                [t("usageInput"), formatTokens(session.tokens.input)],
+                [t("usageOutput"), formatTokens(session.tokens.output)],
+              ]}
+            />
+            <dl class="usage-grid">
+              {session.tokens.reasoning > 0 && (
+                <>
+                  <dt>{t("usageReasoning")}</dt>
+                  <dd>{formatTokens(session.tokens.reasoning)}</dd>
+                </>
+              )}
+              <dt>{t("usageCache")}</dt>
+              <dd>{t("usageCacheDetail", formatTokens(session.tokens.cache.read), formatTokens(session.tokens.cache.write))}</dd>
+            </dl>
+          </>
         ) : (
           <p class="usage-note">{t("usageNoSession")}</p>
         )}
-        {listed.count > 0 && <p class="usage-note usage-listed">{t("usageListedSessions", usd(listed.cost), listed.count)}</p>}
+        {listed.count > 0 && (
+          <p class="usage-note usage-listed">
+            {listed.count === 1 ? t("usageListedSessionsOne", usd(listed.cost)) : t("usageListedSessions", usd(listed.cost), listed.count)}
+          </p>
+        )}
       </section>
       <section>
         <div class="usage-section-header">
@@ -193,20 +215,21 @@ export function UsagePanel(props: {
           </div>
         </div>
         {!stats ? (
-          <p class="usage-note">{t("usageLoading")}</p>
+          <p class="usage-note">{t("toolsLoading")}</p>
         ) : !stats.data ? (
           <p class="usage-note">{t("usageStatsUnavailable")}</p>
         ) : (
           <>
+            <Tiles
+              items={[
+                [t("usageCost"), usd(stats.data.cost)],
+                [t("usageSessionsPrompts"), t("usageSessionsPromptsDetail", stats.data.sessions, stats.data.prompts)],
+                [t("usageActiveDays"), String(stats.data.activeDays)],
+              ]}
+            />
             <dl class="usage-grid">
-              <dt>{t("usageCost")}</dt>
-              <dd>{usd(stats.data.cost)}</dd>
-              <dt>{t("usageSessionsPrompts")}</dt>
-              <dd>{t("usageSessionsPromptsDetail", stats.data.sessions, stats.data.prompts)}</dd>
               <dt>{t("usageTokens")}</dt>
               <dd>{t("usageTokensDetail", formatTokens(stats.data.tokens.input), formatTokens(stats.data.tokens.output))}</dd>
-              <dt>{t("usageActiveDays")}</dt>
-              <dd>{stats.data.activeDays}</dd>
               {stats.data.tools && stats.data.tools.calls > 0 && (
                 <>
                   <dt>{t("usageToolCalls")}</dt>
@@ -224,6 +247,8 @@ export function UsagePanel(props: {
               <ul class="usage-models" aria-label={t("usageTopModels")}>
                 {stats.data.models.map((m) => (
                   <li key={m.name}>
+                    {/* Length relative to the most expensive one; the amount is written beside it. */}
+                    <span class="usage-model-bar" aria-hidden="true" style={{ width: `${(m.cost / topCost) * 100}%` }} />
                     <span title={m.name}>{m.name}</span>
                     <span class="usage-bar-value">{usd(m.cost)}</span>
                   </li>

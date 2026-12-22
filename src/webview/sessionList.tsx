@@ -66,8 +66,9 @@ const GROUP_LABELS: Record<SessionGroupId, keyof Strings> = {
 };
 
 /**
- * `menu` is the drop-down under the header: one-line rows, commands in a footer. `side` (a column)
- * and `drawer` (its narrow-view form) share the vertical look with two-line rows. All group by date.
+ * `menu` is the drop-down under the header, with one-line rows. `side` (a column) and `drawer` (its
+ * narrow-view form) share the vertical look with two-line rows. All have the search on top, rows
+ * grouped by date and the commands in a footer.
  */
 export type SessionListVariant = "menu" | "side" | "drawer";
 
@@ -192,11 +193,11 @@ export function SessionList(props: {
             }}
           />
           <div class="inline-actions">
-            <button type="button" class="secondary compact" onClick={closeInline}>
-              {t("cancel")}
-            </button>
             <button type="button" class="primary compact" onClick={saveRename}>
               {t("save")}
+            </button>
+            <button type="button" class="secondary compact" onClick={closeInline}>
+              {t("cancel")}
             </button>
           </div>
         </div>
@@ -212,9 +213,6 @@ export function SessionList(props: {
             </div>
           </div>
           <div class="inline-actions">
-            <button type="button" class="secondary compact" onClick={closeInline} autoFocus>
-              {t("cancel")}
-            </button>
             <button
               type="button"
               class="primary danger compact"
@@ -225,6 +223,9 @@ export function SessionList(props: {
               }}
             >
               {t("deleteSession")}
+            </button>
+            <button type="button" class="secondary compact" onClick={closeInline} autoFocus>
+              {t("cancel")}
             </button>
           </div>
         </div>
@@ -322,8 +323,8 @@ export function SessionList(props: {
       )}
     </li>
   );
-  // The menu keeps its rarely used commands in a footer at the bottom, so their tooltips open upwards.
-  const command = `icon-button tooltip-host${vertical ? "" : " tooltip-above"}`;
+  // The rarely used commands sit in a footer at the bottom, so their tooltips open upwards.
+  const command = "icon-button tooltip-host tooltip-above";
   const layoutButton = (
     <button
       type="button"
@@ -415,29 +416,10 @@ export function SessionList(props: {
             </button>
           )
         )}
-        {vertical && !archiveView && (
-          <>
-            <button
-              type="button"
-              class={`${command} session-archive-toggle`}
-              data-tooltip={t("showArchivedSessions")}
-              aria-label={t("showArchivedSessions")}
-              onClick={toggleArchiveView}
-            >
-              <IconArchive />
-            </button>
-            {layoutButton}
-            {deleteAllButton}
-          </>
-        )}
-        {vertical ? (
-          filterInput
-        ) : (
-          <label class="session-search">
-            <IconSearch />
-            {filterInput}
-          </label>
-        )}
+        <label class="session-search">
+          <IconSearch />
+          {filterInput}
+        </label>
       </div>
       <div class="session-scroll">
         {visible.length === 0 && <div class="empty">{t(archiveView ? "noArchivedSessions" : "noSessions")}</div>}
@@ -455,7 +437,7 @@ export function SessionList(props: {
           </button>
         )}
       </div>
-      {!vertical && !archiveView && (
+      {!archiveView && (
         <div class="session-footer">
           <button type="button" class="session-archive-open" aria-label={t("showArchivedSessions")} onClick={toggleArchiveView}>
             <IconArchive /> {t("archivedSessions")}

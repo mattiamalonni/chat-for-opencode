@@ -72,7 +72,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
   steps so far. When the agent finishes, one badge summarises start/end clock times, steps, time to
   the last step, tokens, cost and insertions/deletions. Click **+N / -N** to open all that turn's
   changes in one read-only diff. **Stop** a response from the composer or the command palette, and
-  **compact** a long session from the header, the usage panel or the command palette.
+  **compact** a long session from the header's **…** menu, the usage panel or the command palette.
   `/compact [prompt]` does the same from the composer and sends the optional prompt in the same
   conversation right away (with attachments and context); like the buttons, it is only available
   once the session is idle.
@@ -94,14 +94,14 @@ settings, see [REFERENCE.md](REFERENCE.md).
   turns, and only real prompts are shown (not the synthetic turns used while a reply streams).
 - **Session list as a menu or a column**: by default the list drops from the chat's title in the header,
   with the filter on top and the archive, layout and delete-all commands at the bottom. The layout
-  button (or `opencode.sessionListLayout`) turns it into a column beside the conversation. Both group
+  button (or `opencode.sessionListLayout`) turns it into a column beside the conversation, with its commands in the same places. Both group
   the sessions under _In progress_ (running or waiting, the ones that need you first), _Today_,
   _Yesterday_, _Previous 7 days_ and _Older_, and show row actions on hover or keyboard focus. Drag
   the column's edge to resize it (or focus the edge and use `←`/`→`; double-click resets it) and use the header's
   session button to hide it; each chat view remembers its own width and visibility. A view narrower than
   640px has no room for a column, so the same list opens as a full-height drawer.
 - **Search and export**: `Cmd/Ctrl+Alt+Shift+F` searches titles and message bodies across every session, opens the
-  hit and highlights its message, and the header exports the conversation as Markdown. In-chat search
+  hit and highlights its message, and the header's **…** menu exports the conversation as Markdown. In-chat search
   (`Cmd/Ctrl+F`) highlights matches in prompts, replies and tool cards with `F3`/`Shift+F3` navigation
   and an "N of M" counter. `Cmd/Ctrl+L` opens the session list (with its own title filter) while the chat has focus: `↑`/`↓`
   walk the sessions, `Enter` selects one and puts focus back in the composer. A dot marks the state of
@@ -151,6 +151,10 @@ settings, see [REFERENCE.md](REFERENCE.md).
   create nothing on disk. Rows lead with the file name, then its parent folder in smaller text;
   hover for the full path. In a file step the file name opens the same per-file diff as its `+N / -N`
   button; tools without a patch still open the plain file.
+- **Diffs in place**: a permission request to edit files shows the changed lines under each file name,
+  and an edit step unfolds to the same view (its raw input is under **Input**). Long lines wrap; a
+  long diff starts folded, with **Show all N lines** to open it. The file name still opens the
+  native diff.
 - **Permissions and questions** live in a panel docked above the message box and are never
   auto-approved by default. The newest request is shown first and **Previous / Next** cycle through
   the queue; `1`/`2`/`3` mean Allow once / Always allow / Reject (`2` only when the rule can be
@@ -207,8 +211,8 @@ project are therefore not shown here.
   **Connect provider**, **Open chat in editor** and **Settings** as icons; the **…** menu groups
   _Reload configuration_, _Restart server_ and _Stop server_; _Show logs_ and _Check setup_; _Move chat
   view_; and _What's New_ and _About_. An editor tab with the chat has the same bar except the side-bar-only
-  entries. The chat itself holds what concerns the session: the header has search, sync, compact and export,
-  then **New session** set apart; the composer has files, agent, model and send inside the box, with
+  entries. The chat itself holds what concerns the session: the header has search, a
+  **…** menu with sync, compact and export, then **New session** set apart; the composer has files, agent, model and send inside the box, with
   auto-approve, fork and the usage meter under it.
   The command palette offers Stop only while a response runs, Compact only when the session is idle,
   and Set Server Password only with an external endpoint.

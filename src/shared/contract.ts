@@ -54,12 +54,15 @@ export function checkContract(o: ContractObservations): ContractReport {
   check("models", hasIds(o.models), "GET /api/model did not return models with an id.");
   check("agents", hasIds(o.agents), "GET /api/agent did not return agents with an id.");
   check("skills", hasIds(o.skills), "GET /api/skill did not return skills with an id.");
-  check(
-    "history",
-    Array.isArray(o.messages) &&
-      o.messages.every((m) => isObj(m) && typeof m.type === "string" && isObj(m.time) && typeof m.time.created === "number"),
-    "GET /api/session/{id}/message did not return messages with type and time.created.",
-  );
+  // A folder without an open session has no history to read yet: not observed is not a mismatch.
+  if (o.messages !== undefined) {
+    check(
+      "history",
+      Array.isArray(o.messages) &&
+        o.messages.every((m) => isObj(m) && typeof m.type === "string" && isObj(m.time) && typeof m.time.created === "number"),
+      "GET /api/session/{id}/message did not return messages with type and time.created.",
+    );
+  }
 
   // Only meaningful when the catalog is present: an empty model list is a "no provider" error,
   // handled separately, not a contract failure.

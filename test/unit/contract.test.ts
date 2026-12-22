@@ -17,8 +17,13 @@ function ids(report: ReturnType<typeof checkContract>): string[] {
 describe("checkContract", () => {
   it("reports the mandatory capabilities on an empty observation set", () => {
     const report = checkContract({});
-    expect(ids(report)).toEqual(["serverInfo", "models", "agents", "skills", "history"]);
-    expect(report.checked).toBe(5);
+    expect(ids(report)).toEqual(["serverInfo", "models", "agents", "skills"]);
+    expect(report.checked).toBe(4);
+  });
+
+  it("does not blame the server for a history that was never requested (no session open yet)", () => {
+    expect(ids(checkContract({ ...healthy(), messages: undefined }))).toEqual([]);
+    expect(ids(checkContract({ ...healthy(), messages: null }))).toEqual(["history"]);
   });
 
   it("passes a healthy 2.4.0-shaped observation set", () => {

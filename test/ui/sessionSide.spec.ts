@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import type { HostMessage, SessionLayout, SessionSummary, WebviewMessage } from "../../src/shared/protocol";
 import { STRINGS } from "../../src/shared/strings";
@@ -63,6 +63,17 @@ async function openSession(page: Page, id: string): Promise<void> {
 const column = (page: Page) => page.getByRole("complementary", { name: STRINGS.sessions });
 const drawer = (page: Page) => page.getByRole("dialog", { name: STRINGS.sessions });
 const trigger = (page: Page) => page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) });
+/** Search on top, then the rows, then archive · layout · delete all: the same in every form of the list. */
+async function expectSharedLayout(list: Locator): Promise<void> {
+  const top = (await list.locator(".session-search").boundingBox())!;
+  const rows = (await list.locator(".session-scroll").boundingBox())!;
+  const footer = (await list.locator(".session-footer").boundingBox())!;
+  expect(top.y + top.height).toBeLessThanOrEqual(rows.y + 1);
+  expect(rows.y + rows.height).toBeLessThanOrEqual(footer.y + 1);
+  const labels = await list.locator(".session-footer button").evaluateAll((all) => all.map((b) => b.className.split(" ").at(-1)));
+  expect(labels).toEqual(["session-archive-open", "session-layout-toggle", "session-delete-all"]);
+}
+
 const composer = (page: Page) => page.getByRole("textbox", { name: STRINGS.inputLabel });
 
 test.describe("session column in a wide view", () => {
@@ -72,6 +83,7 @@ test.describe("session column in a wide view", () => {
     await boot(page);
     const side = column(page);
     await expect(side).toBeVisible();
+    await expectSharedLayout(side);
     await expect(side.locator(".session-group-title")).toHaveText([
       STRINGS.sessionsActive,
       STRINGS.sessionsToday,
@@ -241,6 +253,7 @@ test.describe("session drawer in a narrow view", () => {
     await expect(drawer(page)).toHaveCount(0);
     await trigger(page).click();
     await expect(drawer(page).locator(".session-filter")).toBeFocused();
+    await expectSharedLayout(drawer(page));
     await expect(drawer(page).locator(".session-group-title").first()).toHaveText(STRINGS.sessionsActive);
     const box = (await drawer(page).boundingBox())!;
     expect(box.height).toBe(NARROW.height);
@@ -289,6 +302,7 @@ test.describe("session menu", () => {
       await trigger(page).click();
       const menu = drawer(page);
       await expect(menu.locator(".session-filter")).toBeFocused();
+      await expectSharedLayout(menu);
       await expect(menu.locator(".session-group-title").first()).toHaveText(STRINGS.sessionsActive);
       // The header right above already has this button.
       await expect(menu.getByRole("button", { name: STRINGS.newSession })).toHaveCount(0);

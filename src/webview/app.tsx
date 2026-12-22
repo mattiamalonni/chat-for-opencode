@@ -666,22 +666,22 @@ export function App() {
   const timelineItems = useMemo(
     () =>
       sessionTimeline(chat).map((entry) => {
-        const meta = [
-          entry.steps !== undefined ? t("timelineSteps", entry.steps) : "",
-          entry.tokens !== undefined ? formatTokens(entry.tokens) : "",
-          entry.changes ? t("timelineChanges", entry.changes) : "",
+        // One line under the title: beside it, the figures would leave the prompt no room in a narrow view.
+        const details = [
+          new Date(entry.started).toLocaleString([], { dateStyle: "short", timeStyle: "short" }),
+          entry.steps === undefined ? "" : entry.steps === 1 ? t("stepCountOne") : t("stepCount", entry.steps),
+          entry.tokens !== undefined ? t("tokens", formatTokens(entry.tokens)) : "",
+          entry.changes ? (entry.changes === 1 ? t("timelineChangesOne") : t("timelineChanges", entry.changes)) : "",
         ]
           .filter(Boolean)
           .join(" · ");
         return {
           value: entry.id,
           label: entry.text.replace(/\s+/g, " ").trim().slice(0, 90) || t("untitled"),
-          description: new Date(entry.started).toLocaleString(),
-          meta: meta || undefined,
-          metaLabel: t("sessionTimeline"),
+          description: details,
         };
       }),
-    [chat.turns, chat.messages, t("timelineSteps", ""), t("timelineChanges", ""), t("untitled")],
+    [chat.turns, chat.messages, t("stepCount", ""), t("tokens", ""), t("timelineChanges", ""), t("untitled")],
   );
   /** Jump to the turn's prompt and give the composer back the focus. */
   const revealTurn = (id: string) => {

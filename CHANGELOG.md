@@ -13,9 +13,21 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — New look:** the chat, _Accounts & providers_ and _What's New_ are redrawn around your VS
   Code theme: surfaces, borders and highlights are all derived from its colours, with one set of
   shapes and spacing everywhere. The header shows the chat's title (a dot marks a running reply) with
-  its actions grouped on the right and _New session_ apart, and attaching files moved to a paperclip
+  search, a **…** menu (sync, compact, export) and _New session_ on the right, and attaching files moved to a paperclip
   inside the composer. The session menu groups chats by date, shows row actions only on the row in
   use and keeps its other commands at the bottom. High contrast themes keep a border around every element.
+- **User — Changes shown in place:** a permission request to edit files now shows the changed lines
+  right in the card, in your theme's diff colours, so you can decide without opening another editor;
+  a long diff starts folded and Allow / Reject stay in view while you scroll it. Edit steps unfold
+  to the same diff, with the raw tool input one click away.
+- **User — Tidier panels:** _Tools & permissions_ counts the entries of each section and keeps its
+  title in view while scrolling; _Usage_ leads each section with its main figures and draws the
+  models' costs as bars.
+- **User — Session timeline and subagent reply:** the timeline (`Ctrl+G` / `Cmd+G`) shows each turn's
+  figures under its prompt, so long prompts stay readable in a narrow view; the reply box of a subagent
+  grows with the text and has the same Stop and Send buttons as the main one.
+- **User — No false compatibility warning:** opening a folder without a chat no longer says that
+  _Conversation history_ does not match the extension's contract.
 - **Internal — Design tokens:** the three webviews share `src/webview/theme.css`.
 
 ## 0.6.6 — 2026-12-22

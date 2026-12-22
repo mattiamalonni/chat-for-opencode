@@ -42,7 +42,7 @@ test.describe("accessibility tree", () => {
 
   test("header icon tooltips open below, so they are not clipped off-screen", async ({ page }) => {
     await boot(page);
-    for (const name of [STRINGS.exportConversation, STRINGS.searchMessages]) {
+    for (const name of [STRINGS.moreActions, STRINGS.searchMessages]) {
       const button = page.getByRole("button", { name });
       const box = await button.boundingBox();
       expect(box?.y ?? 999).toBeLessThan(60); // the header is at the very top of the view

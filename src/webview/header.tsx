@@ -6,6 +6,7 @@ import { isolateKeys } from "./env";
 import { useT } from "./i18n";
 import { IconChevron, IconClose, IconCompact, IconDownload, IconHistory, IconPlus, IconRefresh, IconSearch, IconSidebar } from "./icons";
 
+import { MoreMenu } from "./moreMenu";
 import { Picker } from "./picker";
 import { post } from "./vscode";
 
@@ -38,6 +39,7 @@ export function Header(props: {
   onNavigateMatch: (direction: number) => void;
 }) {
   const t = useT();
+  const results = props.searchCount === 1 ? t("searchResultsOne") : t("searchResults", props.searchCount);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (props.searchOpen) searchRef.current?.focus();
@@ -76,8 +78,8 @@ export function Header(props: {
         />
       )}
       {/* Session actions only; extension-wide ones (tools, providers, settings) are in the view's title bar.
-          Look inside the conversation, refresh it, compact it, take it out: one group. Starting a new one is
-          the main action, so it stands apart at the end. */}
+          Search is used all the time; syncing, compacting and exporting are not, so they share a menu and
+          leave the room to the title. Starting a new session is the main action and stands apart. */}
       <div class="header-actions">
         <button
           type="button"
@@ -89,36 +91,20 @@ export function Header(props: {
         >
           <IconSearch />
         </button>
-        <button
-          type="button"
-          class={`icon-button tooltip-host${props.syncing ? " syncing" : ""}`}
-          data-tooltip={t("syncConversation")}
-          aria-label={t("syncConversation")}
-          aria-busy={props.syncing}
-          disabled={props.syncing}
-          onClick={props.onSync}
-        >
-          <IconRefresh />
-        </button>
-        <button
-          type="button"
-          class="icon-button tooltip-host"
-          data-tooltip={props.busy ? t("compactBusy") : t("compactTooltip")}
-          aria-label={t("compactConversation")}
-          disabled={!props.canCompact}
-          onClick={props.onCompact}
-        >
-          <IconCompact />
-        </button>
-        <button
-          type="button"
-          class="icon-button tooltip-host"
-          data-tooltip={t("exportConversation")}
-          aria-label={t("exportConversation")}
-          onClick={props.onExport}
-        >
-          <IconDownload />
-        </button>
+        <MoreMenu
+          syncing={props.syncing}
+          items={[
+            { label: t("syncConversation"), Icon: IconRefresh, disabled: props.syncing, run: props.onSync },
+            {
+              label: t("compactConversation"),
+              detail: props.busy ? t("compactBusy") : t("compactTooltip"),
+              Icon: IconCompact,
+              disabled: !props.canCompact,
+              run: props.onCompact,
+            },
+            { label: t("exportConversation"), Icon: IconDownload, run: props.onExport },
+          ]}
+        />
       </div>
       <button
         type="button"
@@ -158,8 +144,8 @@ export function Header(props: {
           />
           <span class="search-count">
             {props.searchQuery.trim() && props.matchCount > 0
-              ? `${t("searchMatchPosition", props.activeMatch + 1, props.matchCount)} · ${t("searchResults", props.searchCount)}`
-              : t("searchResults", props.searchCount)}
+              ? `${t("searchMatchPosition", props.activeMatch + 1, props.matchCount)} · ${results}`
+              : results}
           </span>
           <button
             type="button"

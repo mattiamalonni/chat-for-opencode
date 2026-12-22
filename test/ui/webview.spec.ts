@@ -1512,6 +1512,71 @@ test("permission and compact file links open the file; changed files offer diffs
   expect(await lastPosted(page, "openDiff")).toMatchObject({ type: "openDiff", file: "a.txt" });
 });
 
+test("a permission request shows its diff in place; the edit step keeps it, with the raw input folded", async ({ page }) => {
+  await boot(page);
+  const events = fixture("real-sse3.jsonl");
+  const asked = events.findIndex((e) => e.type === "permission.asked");
+  await openSession(page, S2, events.slice(0, asked + 1));
+  const card = page.getByRole("group", { name: new RegExp(STRINGS.permissionTitle) });
+  const name = STRINGS.diffOf.replace("{0}", "a.txt");
+  await expect(card.getByRole("group", { name })).toBeVisible();
+  await expect(card.locator(".diff-row.del .diff-text")).toHaveText("a");
+  await expect(card.locator(".diff-row.add .diff-text")).toHaveText("b");
+  await expect(card.locator(".diff-more")).toHaveCount(0);
+  // The docked request already shows it: the waiting step does not unfold a second copy.
+  await expect(page.locator(".conversation .inline-diff")).toHaveCount(0);
+
+  for (const event of events.slice(asked + 1)) await host(page, { type: "event", event });
+  await expandSteps(page);
+  const step = page.locator(".tool.compact", { has: page.locator(".tool-name", { hasText: /^edit$/ }) }).first();
+  await step.locator(".tool-header").click();
+  await expect(step.getByRole("group", { name })).toBeVisible();
+  await expect(step.locator("details .tool-pre")).toBeHidden();
+  await step.locator("details > summary").click();
+  await expect(step.locator("details .tool-pre")).toContainText("oldString");
+});
+
+test("a long proposed diff starts folded, wraps its lines and keeps the answer in reach", async ({ page }) => {
+  await boot(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const added = Array.from({ length: 60 }, (_, i) => `+const line${i} = "${"x".repeat(90)}";`);
+  const patch = ["@@ -1,1 +1,61 @@", " start", ...added, "@@ -90,2 +150,1 @@", " tail", "-gone", ""].join("\n");
+  await host(page, {
+    type: "session",
+    session: {
+      id: S2,
+      busy: true,
+      messages: [],
+      permissions: [
+        {
+          id: "per_long",
+          sessionID: S2,
+          action: "edit",
+          resources: ["src/long.ts"],
+          save: ["*"],
+          metadata: { files: [{ file: "src/long.ts", patch, additions: 60, deletions: 1, status: "modified" }] },
+        },
+      ],
+      forms: [],
+    },
+  });
+  const card = page.getByRole("group", { name: new RegExp(STRINGS.permissionTitle) });
+  await expect(card.locator(".diff-row")).toHaveCount(14);
+  const more = card.locator(".diff-more");
+  await expect(more).toHaveText(STRINGS.diffShowAll.replace("{0}", "64"));
+  await more.click();
+  await expect(card.locator(".diff-row")).toHaveCount(64);
+  await expect(card.locator(".diff-row.gap")).toHaveCount(1);
+  await expect(card.locator(".diff-row.del .diff-line")).toHaveText("91");
+  await expect(more).toHaveText(STRINGS.diffShowLess);
+  // Nothing is hidden sideways, and Allow / Reject stay on screen while the diff scrolls.
+  const body = page.locator(".attention-body");
+  expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await body.evaluate((el) => (el.scrollTop = 200));
+  await expect(card.getByRole("button", { name: STRINGS.permissionAllowOnce })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole("button", { name: STRINGS.permissionReject })).toBeInViewport({ ratio: 1 });
+});
+
 test("permission requests appear in the attention overlay and are never auto-approved", async ({ page }) => {
   await boot(page);
   const events = fixture("real-sse3.jsonl");
@@ -2150,7 +2215,7 @@ test("Escape closes the search and restores the undimmed, formatted conversation
 test("Cmd/Ctrl+R syncs the session without reaching the workbench", async ({ page }) => {
   await boot(page); // init platform: windows
   const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
-  const sync = page.getByRole("button", { name: STRINGS.syncConversation });
+  const more = page.getByRole("button", { name: STRINGS.moreActions });
   const windowKeys = () => page.evaluate(() => (window as unknown as { __windowKeys: string[] }).__windowKeys);
   const syncCount = async () => (await posted(page)).filter((m) => m.type === "sync").length;
   await input.click();
@@ -2160,13 +2225,13 @@ test("Cmd/Ctrl+R syncs the session without reaching the workbench", async ({ pag
   expect(await lastPosted(page, "sync")).toEqual({ type: "sync" });
   // The preload listens in the bubble phase: the chord must not reach the workbench's "Open Recent".
   expect(await windowKeys()).not.toContain("Ctrl+r");
-  await expect(sync).toBeDisabled();
+  await expect(more).toHaveAttribute("aria-busy", "true");
 
-  // While the first sync is in flight, the same guard as the header button prevents a second one.
+  // While the first sync is in flight, the same guard as the menu entry prevents a second one.
   await page.keyboard.press("Control+r");
   expect(await syncCount()).toBe(1);
   await host(page, { type: "synced" });
-  await expect(sync).toBeEnabled();
+  await expect(more).toHaveAttribute("aria-busy", "false");
   await page.keyboard.press("Control+r");
   expect(await syncCount()).toBe(2);
 
@@ -2177,7 +2242,7 @@ test("Cmd/Ctrl+R syncs the session without reaching the workbench", async ({ pag
 
   // Same behaviour with Cmd on macOS.
   await host(page, { type: "synced" });
-  await expect(sync).toBeEnabled();
+  await expect(more).toHaveAttribute("aria-busy", "false");
   await host(page, {
     type: "init",
     strings: { ...STRINGS },
@@ -2586,6 +2651,12 @@ test("Ctrl+G opens the session timeline and jumps to a turn", async ({ page }) =
   const options = page.getByRole("option");
   await expect(options).toHaveCount(2);
   await expect(options.first()).toContainText("second question");
+  // The panel keeps the same margin from both edges as the others, with the figures under the prompt.
+  const popup = (await page.locator(".timeline-picker .picker-popup").boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(Math.round(view.width - popup.x - popup.width)).toBe(8);
+  expect(popup.x).toBeGreaterThanOrEqual(8);
+  await expect(options.first().locator(".picker-meta")).toHaveCount(0);
   await options.first().click();
   await expect(page.locator('[data-message-id="u2"].revealed')).toContainText("second question");
   await expect(page.locator("textarea.input")).toBeFocused();
@@ -2813,14 +2884,17 @@ test("session list: delete-all is a quiet icon that posts the host message", asy
   expect(await lastPosted(page, "deleteAllSessions")).toEqual({ type: "deleteAllSessions" });
 });
 
-test("header sync icon posts a manual sync and clears its busy state on completion", async ({ page }) => {
+test("the header menu posts a manual sync and shows it running until completion", async ({ page }) => {
   await boot(page);
-  const sync = page.getByRole("button", { name: STRINGS.syncConversation });
-  await expect(sync).toHaveAttribute("data-tooltip", STRINGS.syncConversation);
-  await expect(sync.locator("svg")).toHaveCount(1);
+  const more = page.getByRole("button", { name: STRINGS.moreActions });
+  const sync = page.getByRole("menuitem", { name: STRINGS.syncConversation });
+  await more.click();
   expect(await lastPosted(page, "sync")).toBeUndefined();
   await sync.click();
   expect(await lastPosted(page, "sync")).toEqual({ type: "sync" });
+  await expect(sync).toHaveCount(0);
+  await expect(more).toHaveAttribute("aria-busy", "true");
+  await more.click();
   await expect(sync).toBeDisabled();
   // The host always answers with `synced`, even when there is no session to reload.
   await host(page, { type: "synced" });
@@ -2832,13 +2906,7 @@ test("the header holds session actions only, with new session set apart at the e
   const labels = await page
     .locator(".header button.icon-button")
     .evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label")));
-  expect(labels).toEqual([
-    STRINGS.searchMessages,
-    STRINGS.syncConversation,
-    STRINGS.compactConversation,
-    STRINGS.exportConversation,
-    STRINGS.newSession,
-  ]);
+  expect(labels).toEqual([STRINGS.searchMessages, STRINGS.moreActions, STRINGS.newSession]);
   // Extension-wide actions live in the view's title bar, not in the chat.
   await expect(page.locator(".header").getByRole("button", { name: STRINGS.toolsPanel })).toHaveCount(0);
   const newSession = page.locator(".header .new-session");
@@ -2846,6 +2914,39 @@ test("the header holds session actions only, with new session set apart at the e
   await newSession.click();
   expect(await lastPosted(page, "newSession")).toEqual({ type: "newSession" });
   await page.locator(".header").screenshot({ path: join(SHOTS, "header-dark.png") });
+});
+
+test("the header menu works from the keyboard and Escape closes it without stopping the reply", async ({ page }) => {
+  await boot(page);
+  await host(page, { type: "session", session: { id: S1, busy: true, messages: [], permissions: [], forms: [] } });
+  const more = page.getByRole("button", { name: STRINGS.moreActions });
+  const menu = page.getByRole("menu", { name: STRINGS.moreActions });
+  const item = (name: string) => menu.getByRole("menuitem", { name });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(item(STRINGS.syncConversation)).toBeFocused();
+  // Compacting waits for the reply: the entry says so and the arrows skip it.
+  await expect(item(STRINGS.compactConversation)).toBeDisabled();
+  await expect(item(STRINGS.compactConversation)).toContainText(STRINGS.compactBusy);
+  await page.keyboard.press("ArrowDown");
+  await expect(item(STRINGS.exportConversation)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(item(STRINGS.syncConversation)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(item(STRINGS.exportConversation)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+  expect(await lastPosted(page, "abort")).toBeUndefined();
+
+  // A click elsewhere closes it too, and it never leaves a narrow view.
+  await page.setViewportSize({ width: 220, height: 600 });
+  await more.click();
+  const box = (await menu.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(220);
+  await page.locator(".conversation").click({ position: { x: 20, y: 300 } });
+  await expect(menu).toHaveCount(0);
 });
 
 test("session list: delete all follows the list being empty or not", async ({ page }) => {
@@ -4036,7 +4137,11 @@ test("the subagent modal replies to the child and can stop it", async ({ page })
   await expect(input).toHaveValue("");
   await expect(modal.getByRole("button", { name: STRINGS.subagentSend })).toBeDisabled();
 
-  await modal.getByRole("button", { name: STRINGS.stop }).click();
+  // Stop, then Send at the far right: the order of the main composer.
+  const stop = modal.getByRole("button", { name: STRINGS.stop });
+  const send = modal.getByRole("button", { name: STRINGS.subagentSend });
+  expect((await stop.boundingBox())!.x).toBeLessThan((await send.boundingBox())!.x);
+  await stop.click();
   await expect.poll(async () => ((await lastPosted(page, "abort")) as AbortMessage | undefined)?.sessionId).toBe(child);
 });
 
@@ -4386,16 +4491,20 @@ test("the composer forks and the header compacts the current session only while 
   await fork.click();
   expect(await lastPosted(page, "fork")).toEqual({ type: "fork" });
 
-  const compact = page.locator(".header").getByRole("button", { name: STRINGS.compactConversation });
+  const more = page.getByRole("button", { name: STRINGS.moreActions });
+  const compact = page.getByRole("menuitem", { name: STRINGS.compactConversation });
+  await more.click();
   await expect(compact).toBeEnabled();
+  await expect(compact).toContainText(STRINGS.compactTooltip);
   await compact.click();
   expect(await lastPosted(page, "compact")).toEqual({ type: "compact" });
 
   await host(page, { type: "event", event: { type: "session.status", created: 3000, data: { sessionID: S1, status: { type: "busy" } } } });
   await expect(fork).toBeDisabled();
   await expect(fork).toHaveAttribute("data-tooltip", STRINGS.forkBusy);
+  await more.click();
   await expect(compact).toBeDisabled();
-  await expect(compact).toHaveAttribute("data-tooltip", STRINGS.compactBusy);
+  await expect(compact).toContainText(STRINGS.compactBusy);
 });
 
 test("the queued-messages panel can promote, edit and remove pending prompts", async ({ page }) => {

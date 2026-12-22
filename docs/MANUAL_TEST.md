@@ -54,7 +54,7 @@ screen readers and multi-window process management.
 5. **Stop**: send `Write a 2000 word essay about compilers` and press `Esc` (or the stop button).
    Expect "Response interrupted." and the composer to become usable again.
 6. **Permission + diff**: send `Change a.txt so it contains b instead of a`. An `edit` tool card shows
-   _Permission required_ with `a.txt`. Click the file row → native diff `a` → `b` (proposed).
+   _Permission required_ with `a.txt` and its changed lines (`a` removed, `b` added). Click the file row → native diff `a` → `b` (proposed).
    Click **Allow once**. The file changes; _1 Changed file_ appears above the input with `+1 / -1`
    totals. Clicking the totals opens a single read-only diff with all the session's changes; clicking
    the file opens its applied diff. The turn summary bar also shows `+1 / -1` — click it to open that
@@ -92,7 +92,7 @@ screen readers and multi-window process management.
     **Stop** button disappears); _Allow once_ / _Always allow_ must let it continue. If the agent
     bundles several questions, check that they are shown one at a time and that _Next question_
     keeps earlier answers before a single submit.
-    12d. **Export and search**: use the header buttons to export the conversation as a `.md` file and to
+    12d. **Export and search**: use the header's **…** menu to export the conversation as a `.md` file and its magnifier to
     search for a word you used earlier; non-matching messages must be hidden and the result count
     shown. Add a large inline attachment and check the context meter shows a `~`-prefixed estimate.
     12e. **Toolbar actions**: from the view title,
@@ -150,7 +150,7 @@ screen readers and multi-window process management.
     explanation in the composer hint, and an amber dot plus that label in the session list. Do not
     send anything — when the job finishes (~90 s), the agent resumes by itself, the card disappears
     and a compact **Background command finished** notice shows `check 3: …` instead of raw XML. Click
-    the header's **Sync conversation from server** and confirm the notice stays compact. A command
+    **Sync conversation from server** in the header's **…** menu and confirm the notice stays compact. A command
     backgrounded automatically after a timeout (no explicit `background:true`) must behave the same.
     19e. **Other background work**: ask the agent for a codemode script or an image/video generation
     that outlives its turn, and confirm the same spinner card, amber session dot and composer hint

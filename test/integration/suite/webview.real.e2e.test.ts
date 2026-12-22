@@ -1,3 +1,5 @@
+import * as assert from "node:assert/strict";
+import * as path from "node:path";
 import { chromium, type Browser, type Frame } from "@playwright/test";
 import * as vscode from "vscode";
 import type { ChatController } from "../../../src/chat/controller";
@@ -58,10 +60,44 @@ describe("real webview + embedded SDK", () => {
       inputSelector,
       { timeout: 60_000 },
     );
+    // A fresh folder on the bundled OpenCode has nothing to warn about.
+    assert.equal(await frame.locator(".contract-failures").count(), 0);
     await input.fill("Reply with exactly the single word: pong. No tools.");
     await input.press("Enter");
 
     await frame.locator(".conversation .msg.user .user-text", { hasText: "pong" }).waitFor({ timeout: 60_000 });
     await frame.locator(".conversation .msg.assistant").filter({ hasText: "pong" }).waitFor({ timeout: 120_000 });
   });
+
+  it("shows a real edit's changed lines in the permission card and applies it on Allow", async () => {
+    const frame = await webview();
+    const input = frame.locator(inputSelector);
+    await input.fill("Edit a.txt so its only line is b instead of a. Use the edit tool. Nothing else.");
+    await input.press("Enter");
+
+    const card = frame.locator(".attention-overlay .card.permission");
+    await card.locator(".diff-row.del", { hasText: "a" }).waitFor({ timeout: 120_000 });
+    await card.locator(".diff-row.add", { hasText: "b" }).waitFor();
+    await shot("permission");
+    await card.locator("button.primary").click();
+
+    const target = vscode.Uri.file(path.join(process.env.OC_IT_WORKSPACE!, "a.txt"));
+    const read = async () =>
+      Buffer.from(await vscode.workspace.fs.readFile(target))
+        .toString("utf8")
+        .trim();
+    for (const until = Date.now() + 60_000; (await read()) !== "b" && Date.now() < until;) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    assert.equal(await read(), "b");
+    await frame.locator(".turn-stats .adds").last().waitFor({ timeout: 120_000 });
+    await shot("applied");
+  });
+
+  /** Whole-window screenshots for a manual look, only when `OC_IT_SHOTS` names a folder. */
+  async function shot(name: string): Promise<void> {
+    const dir = process.env.OC_IT_SHOTS;
+    const window = browser?.contexts()[0]?.pages()[0];
+    if (dir && window) await window.screenshot({ path: path.join(dir, `${name}.png`) });
+  }
 });

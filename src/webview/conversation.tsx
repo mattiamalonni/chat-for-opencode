@@ -526,7 +526,7 @@ export function Conversation({
             ))}
           {start > 0 && (
             <button type="button" class="load-earlier" ref={earlierRef} onClick={loadEarlier}>
-              {t("loadEarlier", start)}
+              {start === 1 ? t("loadEarlierOne") : t("loadEarlier", start)}
             </button>
           )}
           {(start > 0 ? items.slice(start) : items).map((item) => renderItem(item, query))}
@@ -600,8 +600,10 @@ export function Conversation({
           {asides.map((aside) => (
             <aside key={aside.id} class={`aside-card ${aside.state}`} aria-label={t("asideTitle")}>
               <div class="aside-header">
-                <strong>{t("asideTitle")}</strong>
-                <span class="aside-hint">{t("asideHint")}</span>
+                <div class="aside-heading">
+                  <strong>{t("asideTitle")}</strong>
+                  <span class="aside-hint">{t("asideHint")}</span>
+                </div>
                 {onDismissAside && (
                   <button
                     type="button"
