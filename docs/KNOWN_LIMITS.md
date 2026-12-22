@@ -46,7 +46,7 @@ test or a manual probe actually ran.
   their metadata, touched files) and the webview's live-event queues are bounded to prevent unbounded
   growth, but a single conversation with very large messages or patches is still not profiled.
 - **External server mode with a real remote server** — tested only against the mock server (unit).
-- **Real OpenCode contract drift.** The `contract` job runs only on manual CI dispatch against a
+- **Real OpenCode contract drift.** The `contract` job runs only on manual CI dispatch (never in Release, dry runs included) against a
   pinned SDK, with `continue-on-error`: it reports a regression but does not block a
   release, because it needs a real binary and provider credentials. A failure writes a
   run summary and opens (or comments on) a `contract-drift` issue, so it cannot pass unnoticed; all

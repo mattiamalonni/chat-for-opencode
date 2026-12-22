@@ -175,8 +175,9 @@ jobs:
 
   contract:
     name: Provider-backed e2e
-    # Only on manual dispatch: these tests hit a real model provider through the embedded SDK.
-    if: github.event_name == 'workflow_dispatch'
+    # Only when CI itself is dispatched by hand: these tests hit a real model provider through the
+    # embedded SDK. A dry run of Release is a dispatch too, but there `github.workflow` is "Release".
+    if: github.event_name == 'workflow_dispatch' && github.workflow == 'CI'
     timeout-minutes: 20
     runs-on: ubuntu-latest
     permissions:
