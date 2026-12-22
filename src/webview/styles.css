@@ -30,11 +30,20 @@ body {
 }
 
 #root,
+.shell,
 .app {
   height: 100%;
 }
 
+/* The chat, with the session column on its left when the list is docked. */
+.shell {
+  display: flex;
+  position: relative;
+}
+
 .app {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -375,6 +384,287 @@ details[open] > summary > .chevron,
 
 .empty {
   padding: 8px;
+}
+
+/* ---- vertical session list -------------------------------------------------------------- */
+
+/* Column beside the chat, or drawer over it in a narrow view: same list, grouped by date. */
+.session-side {
+  position: relative;
+  /* Above the chat, so the tooltips of its header are not covered by the conversation. */
+  z-index: 1;
+  flex: none;
+  height: 100%;
+  border-right: 1px solid var(--vscode-sideBar-border, var(--opencode-border));
+}
+
+.session-list.side,
+.session-list.drawer {
+  --session-surface: color-mix(in srgb, var(--vscode-foreground) 3%, var(--vscode-sideBar-background, var(--vscode-editor-background)));
+  position: static;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border: none;
+  border-radius: 0;
+  background: var(--session-surface);
+  color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  box-shadow: none;
+}
+
+.session-list.side:focus,
+.session-list.drawer:focus {
+  outline: none;
+}
+
+.session-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.35);
+  animation: session-fade 0.14s ease-out;
+}
+
+.session-list.drawer {
+  width: min(320px, calc(100% - 40px));
+  border-right: 1px solid var(--opencode-border);
+  box-shadow: 4px 0 20px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.35));
+  animation: session-slide 0.16s ease-out;
+}
+
+@keyframes session-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes session-slide {
+  from {
+    transform: translateX(-24px);
+  }
+}
+
+.session-list.side .session-header,
+.session-list.drawer .session-header {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+  padding: 4px 8px 8px;
+  border-bottom: none;
+}
+
+.session-list.side .session-new,
+.session-list.drawer .session-new {
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.session-list.side .session-new:hover,
+.session-list.drawer .session-new:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.session-list.side .session-filter,
+.session-list.drawer .session-filter {
+  flex: 1 0 100%;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.session-layout-toggle {
+  color: var(--vscode-descriptionForeground);
+}
+
+.session-list.side .session-scroll,
+.session-list.drawer .session-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+
+.session-list.side .session-group + .session-group,
+.session-list.drawer .session-group + .session-group {
+  margin-top: 10px;
+}
+
+/* The heading of the section being scrolled stays in sight. */
+.session-group-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 8px;
+  background: var(--session-surface);
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.session-list.side li,
+.session-list.drawer li {
+  position: relative;
+  border-radius: 6px;
+  /* Leaves room for the sticky heading when a row is scrolled into view. */
+  scroll-margin-top: 28px;
+}
+
+.session-list.side li + li,
+.session-list.drawer li + li {
+  margin-top: 1px;
+}
+
+/* The open chat: a tint plus an accent bar, so it does not depend on colour contrast alone. */
+.session-list.side li.current::before,
+.session-list.drawer li.current::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--vscode-focusBorder, var(--vscode-charts-blue, #007fd4));
+}
+
+/* Two lines: the title gets the full width, state and time sit under it. */
+.session-list.side .session-item,
+.session-list.drawer .session-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 6px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 6px;
+  line-height: 1.35;
+}
+
+.session-list.side .session-name,
+.session-list.drawer .session-name {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.session-list.side li.current .session-name,
+.session-list.drawer li.current .session-name {
+  font-weight: 600;
+}
+
+.session-list.side .status-dot.session-busy,
+.session-list.drawer .status-dot.session-busy {
+  grid-row: 2;
+}
+
+.session-list.side .session-time,
+.session-list.drawer .session-time {
+  grid-column: 2;
+  grid-row: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.85em;
+}
+
+.session-list.side .session-item > .session-time:nth-child(2),
+.session-list.drawer .session-item > .session-time:nth-child(2) {
+  grid-column: 1 / -1;
+}
+
+/* Row actions share the second line and show up on demand; they stay reachable with Tab. */
+.session-list.side .session-actions,
+.session-list.drawer .session-actions {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  display: flex;
+  opacity: 0;
+}
+
+.session-list.side .session-actions .icon-button,
+.session-list.drawer .session-actions .icon-button {
+  padding: 2px;
+}
+
+.session-list.side .session-actions svg,
+.session-list.drawer .session-actions svg {
+  width: 14px;
+  height: 14px;
+}
+
+.session-list.side li:is(:hover, :focus-within) .session-actions,
+.session-list.drawer li:is(:hover, :focus-within) .session-actions {
+  opacity: 1;
+}
+
+.session-list.side li:is(:hover, :focus-within) .session-time,
+.session-list.drawer li:is(:hover, :focus-within) .session-time {
+  padding-right: 58px;
+}
+
+.session-list.side .session-more,
+.session-list.drawer .session-more {
+  margin-top: 8px;
+  border-top: none;
+  border-radius: 6px;
+}
+
+.session-list.side .empty,
+.session-list.drawer .empty {
+  padding: 24px 8px;
+  text-align: center;
+}
+
+/* A thin line on the border, with a wider area to grab. */
+.session-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  z-index: 2;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.session-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder));
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.session-resizer:hover::after,
+.session-resizer:focus-visible::after,
+.session-resizer.dragging::after {
+  opacity: 1;
+}
+
+.session-resizer:focus-visible {
+  outline: none;
+}
+
+/* With a column the header names the chat only: the list has its own title and place. */
+.session-toggle.side .session-current {
+  padding-left: 2px;
+  border-left: none;
+}
+
+@media (hover: none) {
+  .session-list.side .session-actions,
+  .session-list.drawer .session-actions {
+    opacity: 1;
+  }
 }
 
 /* ---- subagent conversation modal ------------------------------------------------------ */

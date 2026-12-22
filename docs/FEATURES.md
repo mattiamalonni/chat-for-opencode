@@ -92,6 +92,13 @@ settings, see [REFERENCE.md](REFERENCE.md).
   turn scrolls to its prompt, highlights it and puts the focus back in the composer; `Esc` closes the
   picker. The list is built from the same turn data as the per-turn stats, so it also follows live
   turns, and only real prompts are shown (not the synthetic turns used while a reply streams).
+- **Session list as a menu or a column**: by default the list drops from the header. The button beside
+  the archive one (or `opencode.sessionListLayout`) turns it into a column beside the conversation, with
+  two-line rows under _In progress_ (running or waiting, the ones that need you first), _Today_,
+  _Yesterday_, _Previous 7 days_ and _Older_. Row actions appear on hover or keyboard focus. Drag
+  its edge to resize it (or focus the edge and use `←`/`→`; double-click resets it) and use the header's
+  session button to hide it; each chat view remembers its own width and visibility. A view narrower than
+  640px has no room for a column, so the same list opens as a full-height drawer.
 - **Search and export**: `Cmd/Ctrl+Alt+Shift+F` searches titles and message bodies across every session, opens the
   hit and highlights its message, and the header exports the conversation as Markdown. In-chat search
   (`Cmd/Ctrl+F`) highlights matches in prompts, replies and tool cards with `F3`/`Shift+F3` navigation

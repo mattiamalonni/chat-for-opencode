@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_IDS } from "../../src/shared/protocol";
+import { ACTION_IDS, SESSION_LAYOUTS } from "../../src/shared/protocol";
 import { isActionId, isHostMessage, isWebviewMessage } from "../../src/shared/protocolGuards";
 
 describe("webview → host boundary", () => {
@@ -17,6 +17,7 @@ describe("webview → host boundary", () => {
     expect(isWebviewMessage({ type: "permissionReply", sessionId: "s1", requestId: "r1", decision: "once" })).toBe(true);
     expect(isWebviewMessage({ type: "formReply", sessionId: "s1", formId: "f1", answer: { a: "x", b: ["y"], c: 2, d: true } })).toBe(true);
     expect(isWebviewMessage({ type: "usePrompt", id: "review" })).toBe(true);
+    for (const layout of SESSION_LAYOUTS) expect(isWebviewMessage({ type: "setSessionLayout", layout })).toBe(true);
     expect(isWebviewMessage({ type: "openDiff", file: "a.txt", patch: "@@", applied: true })).toBe(true);
     expect(isWebviewMessage({ type: "openToolFile", path: "/outside/a.txt" })).toBe(true);
     expect(isWebviewMessage({ type: "dropFiles", files: [{ name: "a.txt", base64: "YQ==", mime: "text/plain" }] })).toBe(true);
@@ -35,6 +36,8 @@ describe("webview → host boundary", () => {
     expect(isWebviewMessage({ type: "fileIcons", paths: new Array(2001).fill("a.txt") })).toBe(false);
     expect(isWebviewMessage({ type: "openLink", href: "x".repeat(32_769) })).toBe(false);
     expect(isWebviewMessage({ type: "usePrompt", id: 7 })).toBe(false);
+    expect(isWebviewMessage({ type: "setSessionLayout", layout: "bottom" })).toBe(false);
+    expect(isWebviewMessage({ type: "setSessionLayout" })).toBe(false);
   });
 
   it("never dispatches an action outside the protocol whitelist", () => {
@@ -56,6 +59,14 @@ describe("webview → host boundary", () => {
 
 describe("host → webview boundary", () => {
   const hello = { type: "session", session: { id: "s1", busy: false, messages: [], permissions: [], forms: [] } };
+
+  it("checks the session list layout", () => {
+    expect(isHostMessage({ type: "sessionLayout", layout: "side" })).toBe(true);
+    expect(isHostMessage({ type: "sessionLayout", layout: "top" })).toBe(false);
+    const init = { type: "init", strings: {}, platform: "mac", folders: [] };
+    expect(isHostMessage({ ...init, sessionLayout: "menu" })).toBe(true);
+    expect(isHostMessage({ ...init, sessionLayout: 1 })).toBe(false);
+  });
 
   it("accepts real host messages", () => {
     expect(isHostMessage(hello)).toBe(true);

@@ -473,6 +473,19 @@
           "maximum": 100,
           "markdownDescription": "%config.sessionPageSize%"
         },
+        "opencode.sessionListLayout": {
+          "type": "string",
+          "enum": [
+            "menu",
+            "side"
+          ],
+          "enumDescriptions": [
+            "%config.sessionListLayout.menu%",
+            "%config.sessionListLayout.side%"
+          ],
+          "default": "menu",
+          "markdownDescription": "%config.sessionListLayout%"
+        },
         "opencode.showWhatsNew": {
           "type": "boolean",
           "default": true,

@@ -52,6 +52,8 @@ interface PersistedState {
   asides?: AsideAnswer[];
   /** Steps the user opened or folded in the open session, as `[step key, expanded]` pairs. */
   folds?: { sessionId: string; overrides: [string, boolean][] };
+  /** The session column of this view: its width in pixels, and whether the user closed it. */
+  sessionSide?: { width?: number; hidden?: boolean };
 }
 
 function getPersisted(): PersistedState {
@@ -84,6 +86,17 @@ export function setScrollAnchor(anchor: ScrollAnchor | undefined): void {
   const state = getPersisted();
   if (state.scroll?.messageId === anchor?.messageId && state.scroll?.offset === anchor?.offset) return;
   setPersisted({ ...state, scroll: anchor });
+}
+
+/** The session column's saved size and visibility; each chat view (side bar, editor tab) has its own. */
+export function getSessionSide(): { width?: number; hidden?: boolean } {
+  const { width, hidden } = getPersisted().sessionSide ?? {};
+  return { width: typeof width === "number" && Number.isFinite(width) ? width : undefined, hidden: hidden === true };
+}
+
+export function setSessionSide(change: { width?: number; hidden?: boolean }): void {
+  const state = getPersisted();
+  setPersisted({ ...state, sessionSide: { ...state.sessionSide, ...change } });
 }
 
 /** Merge drafts restored by the host into the fast local state (kept across view rebuilds). */

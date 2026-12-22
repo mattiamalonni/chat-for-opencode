@@ -51,6 +51,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     saveDraft: vi.fn(async () => undefined),
     refreshSessions: vi.fn(async () => undefined),
     loadMoreSessions: vi.fn(async () => undefined),
+    setSessionLayout: vi.fn(async () => undefined),
     setAutoApprove: vi.fn(async () => undefined),
     dropFiles: vi.fn(async () => undefined),
     pickFiles: vi.fn(async () => undefined),
@@ -102,6 +103,12 @@ describe("ChatCommandHandler", () => {
     expect(hooks.postConnection).toHaveBeenCalledTimes(1);
     expect(hooks.postDrafts).toHaveBeenCalledTimes(1);
     expect(hooks.loadAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards the session list layout to the settings", async () => {
+    const { handler, hooks } = setup();
+    await handler.handle(msg({ type: "setSessionLayout", layout: "side" }));
+    expect(hooks.setSessionLayout).toHaveBeenCalledWith("side");
   });
 
   it("archives the open session, replaces it and refreshes the archive view", async () => {

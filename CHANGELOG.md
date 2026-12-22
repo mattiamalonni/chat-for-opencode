@@ -4,6 +4,13 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — Sessions in a side column:** the session list can now stay open beside the conversation.
+  The new button in the list switches between menu and column (setting `opencode.sessionListLayout`).
+  The column groups chats by date with the running ones and those waiting for you on top, can be
+  resized, and hides from the header; in a narrow view the same list opens as a drawer.
+
 ## 0.6.6 — 2026-12-22
 
 - **User — OpenCode 2.6.7:** the bundled OpenCode is now 2.6.7 (was 2.4.4). Claude models are capped

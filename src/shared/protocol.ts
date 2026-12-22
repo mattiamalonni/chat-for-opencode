@@ -83,6 +83,10 @@ export interface ExternalAttentionItem {
   question?: FormRequest;
 }
 
+/** How the session list is shown: a menu under the header, or a column beside the conversation. */
+export const SESSION_LAYOUTS = ["menu", "side"] as const;
+export type SessionLayout = (typeof SESSION_LAYOUTS)[number];
+
 export interface SessionSummary {
   id: string;
   title: string;
@@ -244,6 +248,8 @@ export type HostMessage =
       issuesUrl?: string;
       /** Whether drag & drop of files into the chat is enabled (defaults to true). */
       dropzone?: boolean;
+      /** Layout of the session list (defaults to the menu). */
+      sessionLayout?: SessionLayout;
       /** Characters of tool output shown inline before the "show all" affordance. */
       toolOutputLimit?: number;
     }
@@ -317,6 +323,8 @@ export type HostMessage =
   | { type: "autoApprove"; enabled: boolean }
   /** Dropzone setting changed at runtime; lets the webview rebind drag & drop listeners live. */
   | { type: "dropzone"; enabled: boolean }
+  /** Session list layout changed at runtime, from the settings or from another chat view. */
+  | { type: "sessionLayout"; layout: SessionLayout }
   /** Drafts restored from workspaceState on webview startup (vscode.setState alone dies on reload). */
   | { type: "drafts"; drafts: Record<string, string>; globalDraft?: string }
   /**
@@ -394,6 +402,8 @@ export type WebviewMessage =
   | { type: "updatePlugins"; targets: string[] }
   | { type: "refreshSessions" }
   | { type: "loadMoreSessions" }
+  /** Switch the session list between menu and side column; saved in the user's settings. */
+  | { type: "setSessionLayout"; layout: SessionLayout }
   | { type: "setModel"; model: ModelRef }
   | { type: "setAgent"; agent: string }
   | { type: "setAutoApprove"; enabled: boolean }

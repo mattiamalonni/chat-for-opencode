@@ -4,7 +4,7 @@ import type { FolderInfo } from "../shared/protocol";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconChevron, IconClose, IconCompact, IconDownload, IconHistory, IconPlus, IconRefresh } from "./icons";
+import { IconChevron, IconClose, IconCompact, IconDownload, IconHistory, IconPlus, IconRefresh, IconSidebar } from "./icons";
 
 import { Picker } from "./picker";
 import { post } from "./vscode";
@@ -31,6 +31,8 @@ export function Header(props: {
   title: string;
   folders: { list: FolderInfo[]; active?: string };
   showSessions: boolean;
+  /** The session list is a column: the trigger shows and hides it instead of opening a menu. */
+  sideSessions: boolean;
   onToggleSessions: () => void;
   onExport: () => void;
   onSync: () => void;
@@ -69,19 +71,19 @@ export function Header(props: {
     <header class="header">
       <button
         type="button"
-        class="session-button session-toggle"
-        aria-haspopup="true"
+        class={`session-button session-toggle${props.sideSessions ? " side" : ""}`}
+        aria-haspopup={props.sideSessions ? undefined : "true"}
         aria-expanded={props.showSessions}
         aria-label={`${t("sessions")}: ${props.title}`}
         onClick={props.onToggleSessions}
       >
-        <IconHistory />
-        <span class="session-button-label">{t("sessions")}</span>
+        {props.sideSessions ? <IconSidebar /> : <IconHistory />}
+        {!props.sideSessions && <span class="session-button-label">{t("sessions")}</span>}
         <span class="session-current">
           <span class="session-current-dot" aria-hidden="true" />
           <span class="session-title">{props.title}</span>
         </span>
-        <IconChevron class={`chevron ${props.showSessions ? "down" : ""}`} />
+        {!props.sideSessions && <IconChevron class={`chevron ${props.showSessions ? "down" : ""}`} />}
       </button>
       {props.folders.list.length > 1 && (
         <Picker

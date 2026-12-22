@@ -22,6 +22,7 @@ import type {
   HostMessage,
   PendingJob,
   PromptDefinition,
+  SessionLayout,
   SessionSummary,
   UiError,
   ArchivedSession,
@@ -41,7 +42,16 @@ import { setApplyLabel, setCopyLabel } from "./markdown";
 import { clearReplyFailures, markReplyFailed } from "./replyFeedback";
 import { SubagentNavContext, SubagentsContext, type SubagentEntry } from "./subagents";
 import { messageSearchText } from "./messages";
-import { getAsides, hydrateDrafts, onHostMessage, post, setAsides as persistAsides, setDraft } from "./vscode";
+import {
+  getAsides,
+  getSessionSide,
+  hydrateDrafts,
+  onHostMessage,
+  post,
+  setAsides as persistAsides,
+  setDraft,
+  setSessionSide,
+} from "./vscode";
 
 /** Bounded queue: a hidden webview gets no requestAnimationFrame, so SSE events cannot drain. */
 const MAX_QUEUED_EVENTS = 500;
@@ -52,7 +62,8 @@ import { conversationMarkdown, downloadFile } from "./exportConversation";
 import { Header } from "./header";
 import { InboxPanel, ChangesPanel, TodoPanel } from "./panels";
 import { Picker } from "./picker";
-import { SessionList } from "./sessionList";
+import { SessionList, type SessionListVariant } from "./sessionList";
+import { SessionSide, useWideView } from "./sessionSide";
 import { SubagentModal } from "./subagentModal";
 import { SupportPrompt } from "./supportPrompt";
 import type { UsageData } from "./usagePanel";
@@ -127,22 +138,60 @@ export function App() {
   const [asides, setAsides] = useState<AsideAnswer[]>(getAsides);
   useEffect(() => persistAsides(asides), [asides]);
   // The capture-phase shortcut listener is installed once; reach the latest toggle through a ref.
-  const showSessionsRef = useRef(showSessions);
-  showSessionsRef.current = showSessions;
+  const [sessionLayout, setSessionLayout] = useState<SessionLayout>("menu");
+  const [sideHidden, setSideHidden] = useState(() => !!getSessionSide().hidden);
+  /** Bumped to move focus to the column's filter; the column never takes it by itself. */
+  const [sideFocusToken, setSideFocusToken] = useState(0);
+  const wide = useWideView();
+  // Without room for a column the same list opens as a drawer over the chat.
+  const docked = sessionLayout === "side" && wide;
+  const sessionsOpen = docked ? !sideHidden : showSessions;
+  const sessionsOpenRef = useRef(sessionsOpen);
+  sessionsOpenRef.current = sessionsOpen;
   const focusComposer = () => setFocusToken((n) => n + 1);
+  const hideSide = (hidden: boolean) => {
+    setSideHidden(hidden);
+    setSessionSide({ hidden });
+  };
   const closeSessions = () => {
-    setShowSessions(false);
+    if (docked) hideSide(true);
+    else setShowSessions(false);
     focusComposer();
   };
   const toggleSessions = () => {
-    if (showSessionsRef.current) closeSessions();
+    if (sessionsOpenRef.current) closeSessions();
     else {
       post({ type: "refreshSessions" });
-      setShowSessions(true);
+      if (docked) {
+        hideSide(false);
+        setSideFocusToken((n) => n + 1);
+      } else setShowSessions(true);
     }
   };
-  const toggleSessionsRef = useRef(toggleSessions);
-  toggleSessionsRef.current = toggleSessions;
+  /** Cmd/Ctrl+L: a column stays on screen, so the shortcut moves focus in and out of it. */
+  const sessionsShortcut = () => {
+    if (!docked || !sessionsOpenRef.current) toggleSessions();
+    else if (document.activeElement?.closest(".session-side")) focusComposer();
+    else setSideFocusToken((n) => n + 1);
+  };
+  const sessionsShortcutRef = useRef(sessionsShortcut);
+  sessionsShortcutRef.current = sessionsShortcut;
+  const changeSessionLayout = (layout: SessionLayout) => {
+    // Apply it at once and leave the list open in its new place; the host echoes the saved setting.
+    setSessionLayout(layout);
+    post({ type: "setSessionLayout", layout });
+    if (layout === "side" && wide) {
+      hideSide(false);
+      setSideFocusToken((n) => n + 1);
+    } else setShowSessions(true);
+  };
+  useLayoutEffect(() => {
+    if (sideFocusToken > 0) document.querySelector<HTMLInputElement>(".session-side .session-filter")?.focus();
+  }, [sideFocusToken]);
+  // The menu or drawer must not come back by itself when the view is made narrow again.
+  useEffect(() => {
+    if (docked) setShowSessions(false);
+  }, [docked]);
   // Read-only drill-down into a child session. Nested children push a crumb; ancestors are kept so
   // the report stays reachable without leaving the parent conversation.
   const [subagentStack, setSubagentStack] = useState<string[]>([]);
@@ -225,6 +274,7 @@ export function App() {
           setFolders({ list: msg.folders, active: msg.activeFolder });
           setIssuesUrl(msg.issuesUrl);
           setDropzoneEnabled(msg.dropzone ?? true);
+          setSessionLayout(msg.sessionLayout ?? "menu");
           break;
         case "connection":
           setStatus({ status: msg.status, error: msg.error });
@@ -401,6 +451,9 @@ export function App() {
         case "dropzone":
           setDropzoneEnabled(msg.enabled);
           break;
+        case "sessionLayout":
+          setSessionLayout(msg.layout);
+          break;
         case "drafts":
           hydrateDrafts(msg.drafts, msg.globalDraft);
           setDraftToken((n) => n + 1);
@@ -459,7 +512,7 @@ export function App() {
     };
   }, []);
 
-  // The session list is an overlay, so a click anywhere else dismisses it. The header trigger is
+  // The menu and the drawer are overlays, so a click anywhere else dismisses it. The header trigger is
   // excluded: its own handler toggles the list, and closing it here first would swallow that click.
   useEffect(() => {
     if (!showSessions) return;
@@ -497,13 +550,16 @@ export function App() {
       for (const { el, dir } of updates) el.dataset.tipDir = dir;
     });
   });
+  // Measure every tooltip again on the next frame instead of keeping the direction picked earlier.
+  const remeasureTooltips = () => {
+    for (const el of document.querySelectorAll<HTMLElement>(".tooltip-host[data-tip-dir]")) delete el.dataset.tipDir;
+    setTooltipEpoch((n) => n + 1);
+  };
+  // Showing or hiding the column moves the whole chat sideways, like a resize.
+  useEffect(remeasureTooltips, [docked && sessionsOpen]);
   useEffect(() => {
-    // A side bar dragged narrower (or wider) changes which side has room: measure every tooltip
-    // again on the next frame instead of keeping the direction picked at the old width.
-    const onResize = () => {
-      for (const el of document.querySelectorAll<HTMLElement>(".tooltip-host[data-tip-dir]")) delete el.dataset.tipDir;
-      setTooltipEpoch((n) => n + 1);
-    };
+    // A side bar dragged narrower (or wider) changes which side has room.
+    const onResize = remeasureTooltips;
     window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("resize", onResize);
@@ -535,7 +591,7 @@ export function App() {
       } else if (isOpenSessionsKey(e, env.platform)) {
         e.preventDefault();
         e.stopPropagation();
-        toggleSessionsRef.current();
+        sessionsShortcutRef.current();
       } else if (isOpenModelsKey(e, env.platform)) {
         e.preventDefault();
         e.stopPropagation();
@@ -817,179 +873,189 @@ export function App() {
     post({ type: "setInboxDelivery", sessionId: chat.sessionId, inboxId: item.id, delivery: "steer" });
   };
 
+  const sessionList = (variant: SessionListVariant) => (
+    <SessionList
+      variant={variant}
+      onLayoutChange={changeSessionLayout}
+      sessions={sessions}
+      archived={archivedSessions}
+      currentId={chat.sessionId}
+      hasMore={sessionsHasMore}
+      onLoadMore={() => post({ type: "loadMoreSessions" })}
+      // Escape leaves the column where it is and only gives the focus back.
+      onClose={variant === "side" ? focusComposer : closeSessions}
+      onSelect={focusComposer}
+    />
+  );
+
   return (
     <StringsContext.Provider value={strings}>
       <SubagentsContext.Provider value={subagentEntries}>
         <SubagentNavContext.Provider value={openSubagent}>
           <WebviewErrorBoundary resetToken={errorResetToken}>
-            <div class="app">
-              <Header
-                title={chat.sessionId ? title : strings.untitled}
-                folders={folders}
-                showSessions={showSessions}
-                onToggleSessions={toggleSessions}
-                onExport={exportConversation}
-                onSync={syncNow}
-                onCompact={() => post({ type: "compact" })}
-                canCompact={!!chat.sessionId && !chat.busy && connected}
-                busy={chat.busy}
-                onNewSession={() => post({ type: "newSession" })}
-                syncing={syncing}
-                searchOpen={searchOpen}
-                onToggleSearch={() => setSearchOpen((open) => !open)}
-                onCloseSearch={closeSearch}
-                searchFocusToken={searchFocusToken}
-                searchQuery={searchQuery}
-                onSearchChange={(value) => {
-                  setSearchQuery(value);
-                  if (chat.sessionId) searchQueries.current.set(chat.sessionId, value);
-                  setActiveMatch(0);
-                }}
-                searchCount={searchCount}
-                activeMatch={activeMatch}
-                matchCount={matchCount}
-                onNavigateMatch={navigateMatch}
-              />
-              {showTools && <ToolsPanel data={toolsData} onClose={() => setShowTools(false)} />}
-              {showSessions && (
-                <SessionList
-                  sessions={sessions}
-                  archived={archivedSessions}
-                  currentId={chat.sessionId}
-                  hasMore={sessionsHasMore}
-                  onLoadMore={() => post({ type: "loadMoreSessions" })}
-                  onClose={closeSessions}
-                  onSelect={focusComposer}
+            <div class="shell">
+              {docked && sessionsOpen && <SessionSide>{sessionList("side")}</SessionSide>}
+              {!docked && sessionLayout === "side" && showSessions && <div class="session-backdrop">{sessionList("drawer")}</div>}
+              <div class="app">
+                <Header
+                  title={chat.sessionId ? title : strings.untitled}
+                  folders={folders}
+                  showSessions={sessionsOpen}
+                  sideSessions={sessionLayout === "side"}
+                  onToggleSessions={toggleSessions}
+                  onExport={exportConversation}
+                  onSync={syncNow}
+                  onCompact={() => post({ type: "compact" })}
+                  canCompact={!!chat.sessionId && !chat.busy && connected}
+                  busy={chat.busy}
+                  onNewSession={() => post({ type: "newSession" })}
+                  syncing={syncing}
+                  searchOpen={searchOpen}
+                  onToggleSearch={() => setSearchOpen((open) => !open)}
+                  onCloseSearch={closeSearch}
+                  searchFocusToken={searchFocusToken}
+                  searchQuery={searchQuery}
+                  onSearchChange={(value) => {
+                    setSearchQuery(value);
+                    if (chat.sessionId) searchQueries.current.set(chat.sessionId, value);
+                    setActiveMatch(0);
+                  }}
+                  searchCount={searchCount}
+                  activeMatch={activeMatch}
+                  matchCount={matchCount}
+                  onNavigateMatch={navigateMatch}
                 />
-              )}
-              <div class="timeline-picker">
-                <Picker
-                  label={t("sessionTimeline")}
-                  items={timelineItems}
-                  value=""
-                  onChange={revealTurn}
-                  onSelected={focusComposer}
-                  openToken={timelineToken}
-                  hideTrigger
-                  searchable
-                  searchPlaceholder={t("timelineSearchPlaceholder")}
-                  emptyText={t("timelineEmpty")}
-                  placement="bottom"
-                />
-              </div>
-              <StatusBanner status={status.status} error={status.error} />
-              {(compatibility.status === "untested" || compatibility.status === "unsupported") && !compatibility.dismissed && (
-                <CompatibilityBanner
-                  key={`${compatibility.status}:${compatibility.version ?? "?"}`}
-                  status={compatibility.status}
-                  version={compatibility.version}
-                  issuesUrl={issuesUrl}
-                />
-              )}
-              {contract.report.failures.length > 0 && !contract.dismissed && (
-                <ContractBanner failures={contract.report.failures} issuesUrl={issuesUrl} />
-              )}
-              {notice && <NoticeBanner error={notice} onDismiss={() => setNotice(undefined)} />}
-              {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}
-              <Conversation
-                chat={chat}
-                pendingJobs={pendingJobs.filter((job) => job.sessionID === chat.sessionId)}
-                models={catalog.models}
-                status={status.status}
-                error={status.error}
-                hasActiveFile={context.some((c) => c.kind === "file")}
-                hasSelection={context.some((c) => c.kind === "selection")}
-                scrollToken={scrollToken}
-                searchQuery={searchQuery}
-                revealMessageId={revealMessageId}
-                onRevealed={() => setRevealMessageId(undefined)}
-                onImplementPlan={() => post({ type: "implementPlan" })}
-                asides={asides.filter((a) => a.sessionId === chat.sessionId)}
-                onDismissAside={(id) => setAsides((prev) => prev.filter((a) => a.id !== id))}
-                onSuggestedPrompt={(text) => {
-                  setDraft(text, chat.sessionId ?? undefined);
-                  setDraftToken((n) => n + 1);
-                  setFocusToken((n) => n + 1);
-                  post({ type: "saveDraft", sessionId: chat.sessionId ?? undefined, text });
-                }}
-              />
-              <div class="sr-only" role="status" aria-live="polite">
-                {announcement.text + "\u200b".repeat(announcement.seq % 2)}
-              </div>
-              {todos && todos.length > 0 && <TodoPanel todos={todos} />}
-              {changedFiles.length > 0 && !changesDismissed && (
-                <ChangesPanel files={changedFiles} onDismiss={() => setDismissedChanges(changesSignature)} />
-              )}
-              {/* When the subagent modal is open it renders its own overlay; passing the child requests
-            here too would duplicate the same cards (and the same DOM ids) behind the backdrop. */}
-              <AttentionOverlay
-                key={chat.sessionId ?? "new"}
-                state={chat}
-                subagents={subagentStack.length === 0 ? subagents : undefined}
-                external={subagentStack.length === 0 ? visibleExternal : undefined}
-              />
-              {inbox.length > 0 && <InboxPanel items={inbox} onSendNow={sendQueuedNow} onEdit={editQueued} onRemove={removeQueued} />}
-              <Composer
-                sessionId={chat.sessionId ?? undefined}
-                variablesActive={templatePending}
-                draftToken={draftToken}
-                restoredDraft={restoredDraft}
-                busy={chat.busy}
-                waitingShell={pendingShells.length > 0 || pendingJobs.some((job) => job.sessionID === chat.sessionId)}
-                contextTokens={chat.contextTokens === undefined ? undefined : chat.contextTokens + attachmentTokens}
-                contextEstimated={attachmentTokens > 0}
-                disabled={!connected}
-                models={catalog.models}
-                agents={catalog.agents}
-                mentionAgents={catalog.mentionAgents}
-                skills={catalog.skills}
-                commands={catalog.commands}
-                selectedModel={catalog.selectedModel}
-                selectedAgent={catalog.selectedAgent}
-                autoApprove={autoApprove}
-                cost={chat.usage?.cost}
-                usage={usage}
-                onToggleAutoApprove={(enabled) => post({ type: "setAutoApprove", enabled })}
-                context={context}
-                prompts={prompts}
-                selectedContext={selectedContext}
-                onToggleContext={(id) =>
-                  setContextChoice((prev) => {
-                    const next = new Map(prev);
-                    const item = context.find((c) => c.id === id);
-                    next.set(id, !(prev.get(id) ?? item?.kind === "selection"));
-                    return next;
-                  })
-                }
-                attachments={attachments}
-                onRemoveAttachment={(uri) => setAttachments((prev) => prev.filter((a) => a.uri !== uri))}
-                onAddAttachment={(a) => setAttachments((prev) => (prev.some((x) => x.uri === a.uri) ? prev : [...prev, a]))}
-                fileResults={fileResults}
-                onSend={send}
-                promptHistory={promptHistory}
-                focusToken={focusToken}
-                modelPickerToken={modelPickerToken}
-                onModelSelected={focusComposer}
-                canActOnSession={!!chat.sessionId && !chat.busy && connected}
-              />
-              {dropping && (
-                <div class="drop-overlay" aria-hidden="true">
-                  <div class="drop-overlay-inner">{strings.dropFilesOverlay}</div>
+                {showTools && <ToolsPanel data={toolsData} onClose={() => setShowTools(false)} />}
+                {sessionLayout === "menu" && showSessions && sessionList("menu")}
+                <div class="timeline-picker">
+                  <Picker
+                    label={t("sessionTimeline")}
+                    items={timelineItems}
+                    value=""
+                    onChange={revealTurn}
+                    onSelected={focusComposer}
+                    openToken={timelineToken}
+                    hideTrigger
+                    searchable
+                    searchPlaceholder={t("timelineSearchPlaceholder")}
+                    emptyText={t("timelineEmpty")}
+                    placement="bottom"
+                  />
                 </div>
-              )}
-              {subagentStack.length > 0 && (
-                <SubagentModal
-                  stack={subagentStack}
-                  entries={subagentEntries}
-                  labels={subagentLabels}
-                  subagents={subagents}
-                  parentTitle={title}
+                <StatusBanner status={status.status} error={status.error} />
+                {(compatibility.status === "untested" || compatibility.status === "unsupported") && !compatibility.dismissed && (
+                  <CompatibilityBanner
+                    key={`${compatibility.status}:${compatibility.version ?? "?"}`}
+                    status={compatibility.status}
+                    version={compatibility.version}
+                    issuesUrl={issuesUrl}
+                  />
+                )}
+                {contract.report.failures.length > 0 && !contract.dismissed && (
+                  <ContractBanner failures={contract.report.failures} issuesUrl={issuesUrl} />
+                )}
+                {notice && <NoticeBanner error={notice} onDismiss={() => setNotice(undefined)} />}
+                {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}
+                <Conversation
+                  chat={chat}
+                  pendingJobs={pendingJobs.filter((job) => job.sessionID === chat.sessionId)}
                   models={catalog.models}
-                  onNavigate={(depth) => setSubagentStack((prev) => truncateSubagentStack(prev, depth))}
-                  onClose={() => setSubagentStack([])}
+                  status={status.status}
+                  error={status.error}
+                  hasActiveFile={context.some((c) => c.kind === "file")}
+                  hasSelection={context.some((c) => c.kind === "selection")}
+                  scrollToken={scrollToken}
+                  searchQuery={searchQuery}
+                  revealMessageId={revealMessageId}
+                  onRevealed={() => setRevealMessageId(undefined)}
+                  onImplementPlan={() => post({ type: "implementPlan" })}
+                  asides={asides.filter((a) => a.sessionId === chat.sessionId)}
+                  onDismissAside={(id) => setAsides((prev) => prev.filter((a) => a.id !== id))}
+                  onSuggestedPrompt={(text) => {
+                    setDraft(text, chat.sessionId ?? undefined);
+                    setDraftToken((n) => n + 1);
+                    setFocusToken((n) => n + 1);
+                    post({ type: "saveDraft", sessionId: chat.sessionId ?? undefined, text });
+                  }}
                 />
-              )}
-              {showSupport && <SupportPrompt onClose={() => setShowSupport(false)} />}
+                <div class="sr-only" role="status" aria-live="polite">
+                  {announcement.text + "\u200b".repeat(announcement.seq % 2)}
+                </div>
+                {todos && todos.length > 0 && <TodoPanel todos={todos} />}
+                {changedFiles.length > 0 && !changesDismissed && (
+                  <ChangesPanel files={changedFiles} onDismiss={() => setDismissedChanges(changesSignature)} />
+                )}
+                {/* When the subagent modal is open it renders its own overlay; passing the child requests
+            here too would duplicate the same cards (and the same DOM ids) behind the backdrop. */}
+                <AttentionOverlay
+                  key={chat.sessionId ?? "new"}
+                  state={chat}
+                  subagents={subagentStack.length === 0 ? subagents : undefined}
+                  external={subagentStack.length === 0 ? visibleExternal : undefined}
+                />
+                {inbox.length > 0 && <InboxPanel items={inbox} onSendNow={sendQueuedNow} onEdit={editQueued} onRemove={removeQueued} />}
+                <Composer
+                  sessionId={chat.sessionId ?? undefined}
+                  variablesActive={templatePending}
+                  draftToken={draftToken}
+                  restoredDraft={restoredDraft}
+                  busy={chat.busy}
+                  waitingShell={pendingShells.length > 0 || pendingJobs.some((job) => job.sessionID === chat.sessionId)}
+                  contextTokens={chat.contextTokens === undefined ? undefined : chat.contextTokens + attachmentTokens}
+                  contextEstimated={attachmentTokens > 0}
+                  disabled={!connected}
+                  models={catalog.models}
+                  agents={catalog.agents}
+                  mentionAgents={catalog.mentionAgents}
+                  skills={catalog.skills}
+                  commands={catalog.commands}
+                  selectedModel={catalog.selectedModel}
+                  selectedAgent={catalog.selectedAgent}
+                  autoApprove={autoApprove}
+                  cost={chat.usage?.cost}
+                  usage={usage}
+                  onToggleAutoApprove={(enabled) => post({ type: "setAutoApprove", enabled })}
+                  context={context}
+                  prompts={prompts}
+                  selectedContext={selectedContext}
+                  onToggleContext={(id) =>
+                    setContextChoice((prev) => {
+                      const next = new Map(prev);
+                      const item = context.find((c) => c.id === id);
+                      next.set(id, !(prev.get(id) ?? item?.kind === "selection"));
+                      return next;
+                    })
+                  }
+                  attachments={attachments}
+                  onRemoveAttachment={(uri) => setAttachments((prev) => prev.filter((a) => a.uri !== uri))}
+                  onAddAttachment={(a) => setAttachments((prev) => (prev.some((x) => x.uri === a.uri) ? prev : [...prev, a]))}
+                  fileResults={fileResults}
+                  onSend={send}
+                  promptHistory={promptHistory}
+                  focusToken={focusToken}
+                  modelPickerToken={modelPickerToken}
+                  onModelSelected={focusComposer}
+                  canActOnSession={!!chat.sessionId && !chat.busy && connected}
+                />
+                {dropping && (
+                  <div class="drop-overlay" aria-hidden="true">
+                    <div class="drop-overlay-inner">{strings.dropFilesOverlay}</div>
+                  </div>
+                )}
+                {subagentStack.length > 0 && (
+                  <SubagentModal
+                    stack={subagentStack}
+                    entries={subagentEntries}
+                    labels={subagentLabels}
+                    subagents={subagents}
+                    parentTitle={title}
+                    models={catalog.models}
+                    onNavigate={(depth) => setSubagentStack((prev) => truncateSubagentStack(prev, depth))}
+                    onClose={() => setSubagentStack([])}
+                  />
+                )}
+                {showSupport && <SupportPrompt onClose={() => setShowSupport(false)} />}
+              </div>
             </div>
           </WebviewErrorBoundary>
         </SubagentNavContext.Provider>

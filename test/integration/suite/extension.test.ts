@@ -240,6 +240,27 @@ describe("chat-for-opencode extension", () => {
     }
   });
 
+  it("saves the session list layout in the settings and tells every chat view", async () => {
+    const layout = () => vscode.workspace.getConfiguration("opencode").inspect<string>("sessionListLayout");
+    const mark = posted.length;
+    try {
+      await controller.receive({ type: "setSessionLayout", layout: "side" });
+      await waitFor(() => lastPosted("sessionLayout", mark)?.layout === "side", "layout broadcast");
+      assert.equal(layout()?.globalValue, "side");
+      // A workspace value wins over the user's: the button must change that one or it would do nothing.
+      const config = vscode.workspace.getConfiguration("opencode");
+      await config.update("sessionListLayout", "side", vscode.ConfigurationTarget.Workspace);
+      await controller.receive({ type: "setSessionLayout", layout: "menu" });
+      await waitFor(() => lastPosted("sessionLayout", mark)?.layout === "menu", "workspace layout broadcast");
+      assert.equal(layout()?.workspaceValue, "menu");
+      assert.equal(layout()?.globalValue, "side");
+    } finally {
+      const config = vscode.workspace.getConfiguration("opencode");
+      await config.update("sessionListLayout", undefined, vscode.ConfigurationTarget.Workspace);
+      await config.update("sessionListLayout", undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
   it("remembers auto-approval per workspace, overriding the global default", async () => {
     const sessionId = controller.debugState.sessionId!;
     const mark = posted.length;

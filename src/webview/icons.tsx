@@ -137,6 +137,10 @@ export const IconFork = function IconFork(props: P) {
     </svg>
   );
 };
+/** A panel with its left column marked: the session list docked beside the chat. */
+export const IconSidebar = svg("M1.5 2.5h13v11h-13zm1.2 1.2v8.6h2.8V3.7zm4 0v8.6h6.6V3.7z");
+/** A panel with a chevron: the session list as a drop-down menu. */
+export const IconMenu = svg("M1.5 2.5h13v11h-13zm1.2 1.2v8.6h10.6V3.7zM8 10.4 4.7 7.1l.85-.85L8 8.7l2.45-2.45.85.85z");
 export const IconHistory = svg(
   "M8 1a7 7 0 1 1-6.6 9.3l1.3-.4A5.6 5.6 0 1 0 3 5H5v1.3H1V2.3h1.3v1.5A7 7 0 0 1 8 1zm-.7 3h1.4v3.7l2.8 1.7-.7 1.2-3.5-2.1z",
 );

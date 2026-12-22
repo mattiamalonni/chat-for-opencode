@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { ArchivedSession, SessionSummary } from "../shared/protocol";
+import type { ArchivedSession, SessionLayout, SessionSummary } from "../shared/protocol";
+import { groupSessions, type SessionGroupId } from "../shared/sessionGroups";
+import type { Strings } from "../shared/strings";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
-import { IconArchive, IconChevron, IconEdit, IconPlus, IconRestore, IconTrash, IconWarning } from "./icons";
+import { IconArchive, IconChevron, IconEdit, IconMenu, IconPlus, IconRestore, IconSidebar, IconTrash, IconWarning } from "./icons";
 
 import { post } from "./vscode";
 import { jobKey } from "./jobs";
@@ -27,7 +29,40 @@ function relativeTime(ts: number): string {
   return rtf.format(-Math.round(hours / 24), "day");
 }
 
+const TIME_FORMATS: Partial<Record<SessionGroupId, Intl.DateTimeFormatOptions>> = {
+  yesterday: { hour: "numeric", minute: "2-digit" },
+  week: { weekday: "short", hour: "numeric", minute: "2-digit" },
+  older: { day: "numeric", month: "short", year: "numeric" },
+};
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+/** The heading already says "Yesterday": a row under it adds the detail, not the same word again. */
+function groupTime(ts: number, group: SessionGroupId | undefined): string {
+  const options = group && TIME_FORMATS[group];
+  if (!options) return relativeTime(ts);
+  const lang = document.documentElement.lang || undefined;
+  const key = `${lang}:${group}`;
+  let formatter = timeFormatters.get(key);
+  if (!formatter) timeFormatters.set(key, (formatter = new Intl.DateTimeFormat(lang, options)));
+  return formatter.format(ts);
+}
+
+const GROUP_LABELS: Record<SessionGroupId, keyof Strings> = {
+  active: "sessionsActive",
+  today: "sessionsToday",
+  yesterday: "sessionsYesterday",
+  week: "sessionsWeek",
+  older: "sessionsOlder",
+};
+
+/**
+ * `menu` is the drop-down under the header. `side` (a column) and `drawer` (its narrow-view form)
+ * share the vertical look: two-line rows grouped by date.
+ */
+export type SessionListVariant = "menu" | "side" | "drawer";
+
 export function SessionList(props: {
+  variant: SessionListVariant;
+  onLayoutChange: (layout: SessionLayout) => void;
   sessions: SessionSummary[];
   /** Archived sessions, filled by the host when the archive view asks for them. */
   archived?: ArchivedSession[];
@@ -39,6 +74,7 @@ export function SessionList(props: {
   onSelect?: () => void;
 }) {
   const t = useT();
+  const vertical = props.variant !== "menu";
   const [confirm, setConfirm] = useState<string | undefined>();
   const [renaming, setRenaming] = useState<string | undefined>();
   const [draft, setDraft] = useState("");
@@ -56,11 +92,23 @@ export function SessionList(props: {
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => setRemoved(new Set()), [props.archived]);
   const archivedRows = useMemo(() => (props.archived ?? []).filter((s) => !removed.has(s.id)), [props.archived, removed]);
-  const visible = useMemo(() => {
+  // The column stays open for hours: refresh its relative times and date sections by itself.
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    if (!vertical) return;
+    const timer = setInterval(() => setMinute((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, [vertical]);
+  const groups = useMemo((): Array<{ id?: SessionGroupId; items: Array<SessionSummary | ArchivedSession> }> => {
     const needle = filter.trim().toLowerCase();
     const rows: Array<SessionSummary | ArchivedSession> = archiveView ? archivedRows : props.sessions;
-    return rows.filter((s) => `${s.title || t("untitled")} ${"folder" in s ? (s.folder ?? "") : ""}`.toLowerCase().includes(needle));
-  }, [archiveView, archivedRows, props.sessions, filter, t]);
+    const matches = rows.filter((s) =>
+      `${s.title || t("untitled")} ${"folder" in s ? (s.folder ?? "") : ""}`.toLowerCase().includes(needle),
+    );
+    return vertical ? groupSessions(matches) : [{ items: matches }];
+  }, [archiveView, archivedRows, props.sessions, filter, t, vertical, minute]);
+  // Rows in display order, so the arrow keys follow what is on screen.
+  const visible = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   const toggleArchiveView = () => {
     const next = !archiveView;
     setArchiveView(next);
@@ -81,11 +129,16 @@ export function SessionList(props: {
   // Focus synchronously: a shortcut can reopen the list immediately after the composer took focus,
   // and a deferred effect would let Escape land in the composer instead of the filter.
   useLayoutEffect(() => {
-    filterRef.current?.focus();
+    // The column is part of the page, not something the user just opened: the app moves focus there.
+    if (props.variant !== "side") filterRef.current?.focus();
     return () => {
       if (filterTimer.current) clearTimeout(filterTimer.current);
     };
   }, []);
+  // Keep the open chat in view in the column, e.g. after switching from the palette search.
+  useEffect(() => {
+    if (vertical && props.currentId) itemRefs.current.get(props.currentId)?.scrollIntoView({ block: "nearest" });
+  }, [props.currentId, vertical]);
   // Inline forms replace their focused button; return focus to the dialog so Escape keeps working.
   const closeInline = () => {
     setRenaming(undefined);
@@ -98,17 +151,181 @@ export function SessionList(props: {
     if (title) post({ type: "renameSession", id: renaming, title });
     closeInline();
   };
+  const layoutLabel = t(vertical ? "sessionsToMenu" : "sessionsToSide");
+  // The vertical list scrolls: a CSS tooltip inside it would be cut off, so rows use the native one.
+  const rowAction = (label: string) =>
+    vertical ? { class: "icon-button", title: label } : { class: "icon-button tooltip-host tooltip-above", "data-tooltip": label };
+  const renderRow = (s: SessionSummary | ArchivedSession, i: number, group?: SessionGroupId) => (
+    <li key={s.id} class={s.id === props.currentId ? "current" : ""}>
+      {renaming === s.id ? (
+        <div class="rename" role="group" aria-label={t("renameSession")}>
+          <div class="inline-message">
+            <IconEdit class="inline-icon" />
+            <span class="inline-question">{t("renameSession")}</span>
+          </div>
+          <input
+            type="text"
+            class="rename-input"
+            aria-label={t("sessionTitle")}
+            value={draft}
+            autoFocus
+            onInput={(e) => setDraft((e.currentTarget as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              isolateKeys(e);
+              if (e.key === "Enter") {
+                e.preventDefault();
+                saveRename();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                closeInline();
+              }
+            }}
+          />
+          <div class="inline-actions">
+            <button type="button" class="secondary compact" onClick={closeInline}>
+              {t("cancel")}
+            </button>
+            <button type="button" class="primary compact" onClick={saveRename}>
+              {t("save")}
+            </button>
+          </div>
+        </div>
+      ) : confirm === s.id ? (
+        <div class="confirm" role="group" aria-label={`${t("confirmDelete")}: ${s.title || t("untitled")}`}>
+          <div class="inline-message">
+            <IconWarning class="inline-icon" />
+            <div class="inline-text">
+              <span class="inline-question">{t("confirmDelete")}</span>
+              <span class="inline-session" title={s.title || t("untitled")}>
+                {s.title || t("untitled")}
+              </span>
+            </div>
+          </div>
+          <div class="inline-actions">
+            <button type="button" class="secondary compact" onClick={closeInline} autoFocus>
+              {t("cancel")}
+            </button>
+            <button
+              type="button"
+              class="primary danger compact"
+              onClick={() => {
+                post({ type: "deleteSession", id: s.id });
+                if (archiveView) dropArchived(s.id);
+                closeInline();
+              }}
+            >
+              {t("deleteSession")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            ref={(el) => {
+              if (el) itemRefs.current.set(s.id, el);
+              else itemRefs.current.delete(s.id);
+            }}
+            class="session-item"
+            title={vertical ? `${s.title || t("untitled")}\n${new Date(s.updated).toLocaleString()}` : undefined}
+            aria-current={s.id === props.currentId}
+            onFocus={() => {
+              rowFocused.current = true;
+              setActiveIndex(i);
+            }}
+            onClick={() => {
+              post({ type: "selectSession", id: s.id });
+              props.onSelect?.();
+            }}
+          >
+            {"busy" in s && (s.busy || s.waiting || s.needsInput || s.error) && (
+              <span
+                class={`status-dot session-busy ${s.needsInput || s.waiting ? "waiting" : s.error ? "error" : "running"}`}
+                aria-hidden="true"
+              />
+            )}
+            <span class="session-name">
+              {s.title || t("untitled")}
+              {"folder" in s && s.folder && <span class="session-folder">{s.folder}</span>}
+            </span>
+            <span class="session-time">
+              {!("busy" in s)
+                ? groupTime(s.updated, group)
+                : s.needsInput
+                  ? t("needsInput")
+                  : s.error
+                    ? t(s.error === "interrupted" ? "interrupted" : "failed")
+                    : s.busy
+                      ? t("running")
+                      : s.waiting
+                        ? t(s.waitingJob ? jobKey(s.waitingJob) : "waitingForShell")
+                        : groupTime(s.updated, group)}
+            </span>
+          </button>
+          <span class="session-actions">
+            {archiveView ? (
+              <button
+                type="button"
+                {...rowAction(t("restoreSession"))}
+                aria-label={`${t("restoreSession")}: ${s.title || t("untitled")}`}
+                onClick={() => {
+                  post({ type: "archiveSession", id: s.id, archived: false });
+                  dropArchived(s.id);
+                }}
+              >
+                <IconRestore />
+              </button>
+            ) : (
+              <button
+                type="button"
+                {...rowAction(t("archiveSession"))}
+                aria-label={`${t("archiveSession")}: ${s.title || t("untitled")}`}
+                onClick={() => post({ type: "archiveSession", id: s.id, archived: true })}
+              >
+                <IconArchive />
+              </button>
+            )}
+            {!archiveView && (
+              <button
+                type="button"
+                {...rowAction(t("renameSession"))}
+                aria-label={`${t("renameSession")}: ${s.title || t("untitled")}`}
+                onClick={() => {
+                  setConfirm(undefined);
+                  setDraft(s.title);
+                  setRenaming(s.id);
+                }}
+              >
+                <IconEdit />
+              </button>
+            )}
+            <button
+              type="button"
+              {...rowAction(t("deleteSession"))}
+              aria-label={`${t("deleteSession")}: ${s.title || t("untitled")}`}
+              onClick={() => setConfirm(s.id)}
+            >
+              <IconTrash />
+            </button>
+          </span>
+        </>
+      )}
+    </li>
+  );
+  let index = 0;
   return (
     <div
-      class="session-list"
+      class={`session-list ${props.variant}`}
       ref={ref}
-      role="dialog"
+      role={props.variant === "side" ? "complementary" : "dialog"}
       tabIndex={-1}
       aria-label={t("sessions")}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
           if (renaming || confirm) closeInline();
+          // The column does not close, so Escape first undoes the filter, then leaves the list.
+          else if (props.variant === "side" && filter) setFilter("");
           else props.onClose();
           return;
         }
@@ -138,6 +355,17 @@ export function SessionList(props: {
             onClick={toggleArchiveView}
           >
             <IconArchive />
+          </button>
+        )}
+        {!archiveView && (
+          <button
+            type="button"
+            class="icon-button tooltip-host session-layout-toggle"
+            data-tooltip={layoutLabel}
+            aria-label={layoutLabel}
+            onClick={() => props.onLayoutChange(vertical ? "menu" : "side")}
+          >
+            {vertical ? <IconMenu /> : <IconSidebar />}
           </button>
         )}
         {!archiveView && props.sessions.length > 0 && (
@@ -182,172 +410,24 @@ export function SessionList(props: {
           }}
         />
       </div>
-      {visible.length === 0 && <div class="empty">{t(archiveView ? "noArchivedSessions" : "noSessions")}</div>}
-      <ul>
-        {visible.map((s, i) => (
-          <li key={s.id} class={s.id === props.currentId ? "current" : ""}>
-            {renaming === s.id ? (
-              <div class="rename" role="group" aria-label={t("renameSession")}>
-                <div class="inline-message">
-                  <IconEdit class="inline-icon" />
-                  <span class="inline-question">{t("renameSession")}</span>
-                </div>
-                <input
-                  type="text"
-                  class="rename-input"
-                  aria-label={t("sessionTitle")}
-                  value={draft}
-                  autoFocus
-                  onInput={(e) => setDraft((e.currentTarget as HTMLInputElement).value)}
-                  onKeyDown={(e) => {
-                    isolateKeys(e);
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      saveRename();
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      closeInline();
-                    }
-                  }}
-                />
-                <div class="inline-actions">
-                  <button type="button" class="secondary compact" onClick={closeInline}>
-                    {t("cancel")}
-                  </button>
-                  <button type="button" class="primary compact" onClick={saveRename}>
-                    {t("save")}
-                  </button>
-                </div>
-              </div>
-            ) : confirm === s.id ? (
-              <div class="confirm" role="group" aria-label={`${t("confirmDelete")}: ${s.title || t("untitled")}`}>
-                <div class="inline-message">
-                  <IconWarning class="inline-icon" />
-                  <div class="inline-text">
-                    <span class="inline-question">{t("confirmDelete")}</span>
-                    <span class="inline-session" title={s.title || t("untitled")}>
-                      {s.title || t("untitled")}
-                    </span>
-                  </div>
-                </div>
-                <div class="inline-actions">
-                  <button type="button" class="secondary compact" onClick={closeInline} autoFocus>
-                    {t("cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    class="primary danger compact"
-                    onClick={() => {
-                      post({ type: "deleteSession", id: s.id });
-                      if (archiveView) dropArchived(s.id);
-                      closeInline();
-                    }}
-                  >
-                    {t("deleteSession")}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  ref={(el) => {
-                    if (el) itemRefs.current.set(s.id, el);
-                    else itemRefs.current.delete(s.id);
-                  }}
-                  class="session-item"
-                  aria-current={s.id === props.currentId}
-                  onFocus={() => {
-                    rowFocused.current = true;
-                    setActiveIndex(i);
-                  }}
-                  onClick={() => {
-                    post({ type: "selectSession", id: s.id });
-                    props.onSelect?.();
-                  }}
-                >
-                  {"busy" in s && (s.busy || s.waiting || s.needsInput || s.error) && (
-                    <span
-                      class={`status-dot session-busy ${s.needsInput || s.waiting ? "waiting" : s.error ? "error" : "running"}`}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span class="session-name">
-                    {s.title || t("untitled")}
-                    {"folder" in s && s.folder && <span class="session-folder">{s.folder}</span>}
-                  </span>
-                  <span class="session-time">
-                    {!("busy" in s)
-                      ? relativeTime(s.updated)
-                      : s.needsInput
-                        ? t("needsInput")
-                        : s.error
-                          ? t(s.error === "interrupted" ? "interrupted" : "failed")
-                          : s.busy
-                            ? t("running")
-                            : s.waiting
-                              ? t(s.waitingJob ? jobKey(s.waitingJob) : "waitingForShell")
-                              : relativeTime(s.updated)}
-                  </span>
-                </button>
-                {archiveView ? (
-                  <button
-                    type="button"
-                    class="icon-button tooltip-host tooltip-above"
-                    data-tooltip={t("restoreSession")}
-                    aria-label={`${t("restoreSession")}: ${s.title || t("untitled")}`}
-                    onClick={() => {
-                      post({ type: "archiveSession", id: s.id, archived: false });
-                      dropArchived(s.id);
-                    }}
-                  >
-                    <IconRestore />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    class="icon-button tooltip-host tooltip-above"
-                    data-tooltip={t("archiveSession")}
-                    aria-label={`${t("archiveSession")}: ${s.title || t("untitled")}`}
-                    onClick={() => post({ type: "archiveSession", id: s.id, archived: true })}
-                  >
-                    <IconArchive />
-                  </button>
-                )}
-                {!archiveView && (
-                  <button
-                    type="button"
-                    class="icon-button tooltip-host tooltip-above"
-                    data-tooltip={t("renameSession")}
-                    aria-label={`${t("renameSession")}: ${s.title || t("untitled")}`}
-                    onClick={() => {
-                      setConfirm(undefined);
-                      setDraft(s.title);
-                      setRenaming(s.id);
-                    }}
-                  >
-                    <IconEdit />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  class="icon-button tooltip-host tooltip-above"
-                  data-tooltip={t("deleteSession")}
-                  aria-label={`${t("deleteSession")}: ${s.title || t("untitled")}`}
-                  onClick={() => setConfirm(s.id)}
-                >
-                  <IconTrash />
-                </button>
-              </>
+      <div class="session-scroll">
+        {visible.length === 0 && <div class="empty">{t(archiveView ? "noArchivedSessions" : "noSessions")}</div>}
+        {groups.map((group) => (
+          <section key={group.id ?? "all"} class="session-group">
+            {group.id && (
+              <h3 class="session-group-title" id={`session-group-${group.id}`}>
+                {t(GROUP_LABELS[group.id])}
+              </h3>
             )}
-          </li>
+            <ul aria-labelledby={group.id && `session-group-${group.id}`}>{group.items.map((s) => renderRow(s, index++, group.id))}</ul>
+          </section>
         ))}
-      </ul>
-      {!archiveView && props.hasMore && (
-        <button type="button" class="session-more" onClick={props.onLoadMore}>
-          {t("loadMoreSessions")}
-        </button>
-      )}
+        {!archiveView && props.hasMore && (
+          <button type="button" class="session-more" onClick={props.onLoadMore}>
+            {t("loadMoreSessions")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

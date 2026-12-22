@@ -12,7 +12,7 @@ import { checkCompatibility, compatibilityKey } from "../shared/compatibility";
 
 import { checkContract, contractSignature, type ContractObservations } from "../shared/contract";
 import { isWebviewMessage } from "../shared/protocolGuards";
-import type { ActionId, Attachment, ConnectionStatus, HostMessage, UiError, WebviewMessage } from "../shared/protocol";
+import type { ActionId, Attachment, ConnectionStatus, HostMessage, SessionLayout, UiError, WebviewMessage } from "../shared/protocol";
 
 import { AttachmentService } from "./attachmentService";
 import { SessionListService, type SessionSearchResult } from "./sessionListService";
@@ -320,6 +320,7 @@ export class ChatController implements vscode.Disposable {
       saveDraft: (sid, text) => this.draftActions.save(sid, text),
       refreshSessions: () => this.refreshSessions(),
       loadMoreSessions: () => this.loadMoreSessions(),
+      setSessionLayout: (layout) => this.setSessionLayout(layout),
       setAutoApprove: (enabled) => this.permissionActions.set(enabled),
       dropFiles: (files) => this.fileActions.dropFiles(files),
       pickFiles: () => this.fileActions.pickFiles(),
@@ -510,6 +511,9 @@ export class ChatController implements vscode.Disposable {
         }
         if (e.affectsConfiguration("opencode.dropzone")) {
           this.post({ type: "dropzone", enabled: this.dropzoneEnabled() });
+        }
+        if (e.affectsConfiguration("opencode.sessionListLayout")) {
+          this.post({ type: "sessionLayout", layout: this.sessionLayout() });
         }
         if (e.affectsConfiguration("opencode.toolOutputLimit")) this.postInit();
         if (e.affectsConfiguration("workbench.iconTheme") || e.affectsConfiguration("files.associations")) {
@@ -728,6 +732,7 @@ export class ChatController implements vscode.Disposable {
       activeFolder: this.state.folder?.uri.toString(),
       issuesUrl: (this.ctx.extension.packageJSON as { bugs?: { url?: string } }).bugs?.url,
       dropzone: this.dropzoneEnabled(),
+      sessionLayout: this.sessionLayout(),
       toolOutputLimit: vscode.workspace.getConfiguration("opencode", this.state.folder?.uri).get<number>("toolOutputLimit", 4000),
     });
     this.post({ type: "promptCatalog", items: this.prompts.catalog() });
@@ -749,6 +754,20 @@ export class ChatController implements vscode.Disposable {
 
   private dropzoneEnabled(): boolean {
     return vscode.workspace.getConfiguration("opencode", this.state.folder?.uri).get<boolean>("dropzone", true);
+  }
+
+  private sessionLayout(): SessionLayout {
+    const value = vscode.workspace.getConfiguration("opencode", this.state.folder?.uri).get<string>("sessionListLayout", "menu");
+    // A hand-edited settings.json can hold anything; the webview rejects a message with an unknown layout.
+    return value === "side" ? "side" : "menu";
+  }
+
+  private async setSessionLayout(layout: SessionLayout): Promise<void> {
+    const config = vscode.workspace.getConfiguration("opencode", this.state.folder?.uri);
+    // A workspace value would shadow the user's one and make the button look broken: change it there.
+    const inWorkspace = config.inspect("sessionListLayout")?.workspaceValue !== undefined;
+    const target = inWorkspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+    await config.update("sessionListLayout", layout, target);
   }
 
   private postConnection(status: ConnectionStatus = this.state.status, error = this.state.lastError): void {

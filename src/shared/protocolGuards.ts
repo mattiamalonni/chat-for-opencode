@@ -14,6 +14,7 @@
 
 import {
   ACTION_IDS,
+  SESSION_LAYOUTS,
   UI_ERROR_KINDS,
   type ActionId,
   type ConnectHostMessage,
@@ -282,6 +283,7 @@ const WEBVIEW_VALIDATORS: Record<string, Check> = {
   updatePlugins: shape({ targets: arr(str(MAX_LABEL)) }),
   refreshSessions: () => true,
   loadMoreSessions: () => true,
+  setSessionLayout: shape({ layout: oneOf(SESSION_LAYOUTS) }),
   setModel: shape({ model: isModelRef }),
   setAgent: shape({ agent: str() }),
   setAutoApprove: shape({ enabled: bool }),
@@ -323,6 +325,7 @@ const HOST_VALIDATORS: Record<string, Check> = {
     activeFolder: opt(str(MAX_URI)),
     issuesUrl: opt(str(MAX_URI)),
     dropzone: opt(bool),
+    sessionLayout: opt(oneOf(SESSION_LAYOUTS)),
   }),
   connection: shape({
     status: oneOf(["idle", "starting", "connected", "reconnecting", "error"] as const),
@@ -397,6 +400,7 @@ const HOST_VALIDATORS: Record<string, Check> = {
   forked: shape({ sessionId: str(), title: opt(str(MAX_TEXT)) }),
   autoApprove: shape({ enabled: bool }),
   dropzone: shape({ enabled: bool }),
+  sessionLayout: shape({ layout: oneOf(SESSION_LAYOUTS) }),
   drafts: shape({ drafts: rec(str(MAX_TEXT)), globalDraft: opt(str(MAX_TEXT)) }),
   draftRestored: shape({ sessionId: opt(str()), text: str(MAX_TEXT), force: opt(bool) }),
   focusInput: () => true,

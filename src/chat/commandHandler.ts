@@ -8,7 +8,16 @@
  */
 import type * as vscode from "vscode";
 import type { FileDiff, ModelRef, SessionInfo } from "../shared/api";
-import type { ActionId, ArchivedSession, Attachment, ContextItem, DroppedFile, HostMessage, WebviewMessage } from "../shared/protocol";
+import type {
+  ActionId,
+  ArchivedSession,
+  Attachment,
+  ContextItem,
+  DroppedFile,
+  HostMessage,
+  SessionLayout,
+  WebviewMessage,
+} from "../shared/protocol";
 import type { SupportPromptAction } from "../shared/supportPrompt";
 import type { OpenCodeClient } from "../client/http";
 import type { ExecutionStateService } from "./executionState";
@@ -45,6 +54,7 @@ export interface CommandHandlerHooks {
   saveDraft(sid: string | undefined, text: string): Promise<void>;
   refreshSessions(): Promise<void>;
   loadMoreSessions(): Promise<void>;
+  setSessionLayout(layout: SessionLayout): Promise<void>;
   setAutoApprove(enabled: boolean): Promise<void>;
   dropFiles(files: DroppedFile[]): Promise<void>;
   pickFiles(): Promise<void>;
@@ -210,6 +220,8 @@ export class ChatCommandHandler {
         return h.refreshSessions();
       case "loadMoreSessions":
         return h.loadMoreSessions();
+      case "setSessionLayout":
+        return h.setSessionLayout(msg.layout);
       case "setModel": {
         const previous = h.catalog.selectedModel;
         try {
