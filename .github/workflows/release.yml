@@ -130,6 +130,9 @@ jobs:
     needs: [prepare, package]
     runs-on: ubuntu-latest
     environment: marketplace
+    permissions:
+      contents: write # GitHub release
+      id-token: write # Marketplace trusted publishing
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -168,9 +171,7 @@ jobs:
       - name: Publish to Visual Studio Marketplace
         if: needs.prepare.outputs.publish == 'true'
         # One call publishes every platform package of this version together.
-        run: npx vsce publish --packagePath vsix/*.vsix
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish --oidc --packagePath vsix/*.vsix
 
       - name: Create GitHub release
         if: github.ref_type == 'tag'
