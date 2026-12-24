@@ -7,17 +7,12 @@ when a tag `vX.Y.Z` matching `package.json` `version` is pushed.
 
 1. **Marketplace publisher** `mattiamalonni` must exist: https://marketplace.visualstudio.com/manage
    (sign in with the same Microsoft account used for Azure DevOps).
-2. **Azure DevOps PAT** with _Organization: All accessible organizations_ and scope
-   _Marketplace → Manage_. Check it locally (the token is read from the prompt, not stored):
-   ```sh
-   npx vsce verify-pat mattiamalonni
-   ```
-3. **GitHub secret** `VSCE_PAT`, either at repository level (current setup) or in the `marketplace`
-   environment (_Settings → Environments_). Run this yourself; it prompts for the value:
-   ```sh
-   gh secret set VSCE_PAT --env marketplace --repo mattiamalonni/chat-for-opencode
-   ```
-   Optionally add _Required reviewers_ to the `marketplace` environment so every publish needs a click.
+2. **Trusted publishing policy**: in the publisher page open _Trusted Publishing_ and create a
+   policy with repository owner `mattiamalonni`, repository `chat-for-opencode`, workflow
+   `release.yml` and environment `marketplace`. The workflow then signs in with a short-lived GitHub
+   OIDC token, so no Personal Access Token or secret is stored.
+3. **GitHub environment** `marketplace` (_Settings → Environments_): limit deployments to the `main`
+   branch and `v*.*.*` tags. Optionally add _Required reviewers_ so every publish needs a click.
 
 ## Release
 
