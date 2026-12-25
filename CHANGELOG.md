@@ -4,6 +4,10 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## 0.7.2 — 2026-12-25
+
+- **Internal — Dependencies:** updated bundled libraries with security advisories (domutils, glob, minimatch, hono).
+
 ## 0.7.1 — 2026-12-25
 
 - **Internal — Release:** the extension is now published with Marketplace trusted publishing instead of a Personal Access Token.
