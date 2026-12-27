@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.7.3 — 2026-12-27
 
 - **User — Export:** the heading above the model's reasoning in an exported conversation now follows
   the display language of VS Code.
