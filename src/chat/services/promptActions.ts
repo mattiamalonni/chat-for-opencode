@@ -282,11 +282,46 @@ export class ChatPromptActions {
       if (!this.d.state.sessionId && !(await this.createSession(client))) return giveBack();
       const sid = this.d.state.sessionId;
       if (!sid) return giveBack();
-      await client.shell(sid, command);
+      const shells = async () => {
+        const messages = await client.messages(sid, 50).catch(() => []);
+        return messages.filter((m) => m.type === "shell" && m.command === command).map((m) => m.id);
+      };
+      const known = new Set(await shells());
+      const ran = async () => (await shells()).some((id) => !known.has(id));
+      // Started here but not awaited: the request lasts as long as the command, and webview messages run
+      // one at a time, so `!npm run dev` held back Stop, permission replies and every later prompt.
+      void this.followShell(client.shell(sid, command), ran, sid, original, attachments);
       this.d.output.info(`[chat] ${sid} shell command started`);
       return true;
     } catch (err) {
       return giveBack(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** Waits for a `!command` in the background and gives its text back only when it never ran. */
+  private async followShell(
+    running: Promise<void>,
+    ran: () => Promise<boolean>,
+    sid: string,
+    original: string,
+    attachments: Attachment[],
+  ): Promise<void> {
+    try {
+      await running;
+    } catch (err) {
+      const detail = describeError(err);
+      // A dropped connection ends the request, not the command: do not invite the user to run it twice.
+      if (await ran()) {
+        this.d.output.warn(`[chat] ${sid} lost track of a shell command: ${detail}`);
+        return;
+      }
+      if (sid === this.d.state.sessionId) this.d.prefillDraft(original, attachments);
+      else {
+        await this.d.draftActions.save(sid, original).catch(() => undefined);
+        this.d.post({ type: "draftRestored", sessionId: sid, text: original, ...(attachments.length > 0 ? { attachments } : {}) });
+      }
+      const message = translatedStrings()["error.shellFailed"];
+      this.d.post({ type: "notice", error: { kind: "requestFailed", message, detail, actions: [] } });
     }
   }
 

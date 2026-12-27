@@ -177,6 +177,18 @@ function NoticeView({ notice, state, filteredOut = false }: { notice: UiNotice; 
           )}
         </span>
       )}
+      {notice.code === "userShell" && notice.shellId && (
+        <span class="notice-actions">
+          <button
+            type="button"
+            class="link-button"
+            aria-label={`${t("cancelJob")}: ${notice.text}`}
+            onClick={() => post({ type: "stopShell", id: notice.shellId! })}
+          >
+            {t("cancelJob")}
+          </button>
+        </span>
+      )}
       {notice.code === "shell" && (
         <span class="notice-detail">
           {notice.command && <code title={notice.command}>{notice.command}</code>}

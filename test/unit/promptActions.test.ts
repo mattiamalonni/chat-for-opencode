@@ -41,6 +41,7 @@ function setup(sessionId: string | undefined = "s1") {
     forkSession: vi.fn(async () => ({ id: "fork", title: "Fork" })),
     getSession: vi.fn(async (id: string) => ({ id })),
     interrupt: vi.fn(async () => true),
+    messages: vi.fn(async (): Promise<unknown[]> => []),
     prompt: vi.fn(async (): Promise<unknown> => ({ id: "msg" })),
     revertClear: vi.fn(async () => undefined),
     revertCommit: vi.fn(async () => undefined),
@@ -236,8 +237,39 @@ describe("ChatPromptActions: local commands", () => {
     expect(await t.actions.send("! ls -la", [], [])).toBe(true);
     expect(t.client.shell).toHaveBeenCalledWith("s1", "ls -la");
     t.client.shell.mockRejectedValueOnce(new Error("archived"));
-    expect(await t.actions.send("!ls", FILES, [])).toBe(false);
-    expect(t.deps.prefillDraft).toHaveBeenCalledWith("!ls", FILES);
+    await t.actions.send("!ls", FILES, []);
+    await vi.waitFor(() => expect(t.deps.prefillDraft).toHaveBeenCalledWith("!ls", FILES));
+    expect(t.notices()).toHaveLength(1);
+  });
+
+  it("does not wait for a !command that keeps running", async () => {
+    const t = setup();
+    t.client.shell.mockReturnValueOnce(new Promise(() => {}));
+    const sent = t.actions.send("!npm run dev", [], []);
+    expect(await Promise.race([sent, new Promise((r) => setTimeout(() => r("still waiting"), 50))])).toBe(true);
+  });
+
+  it("does not offer a !command again when only its connection dropped", async () => {
+    const t = setup();
+    const ran = { id: "m1", type: "shell", command: "make" };
+    t.client.messages.mockResolvedValueOnce([]).mockResolvedValue([ran]);
+    t.client.shell.mockRejectedValueOnce(new Error("socket closed"));
+    await t.actions.send("!make", [], []);
+    await vi.waitFor(() => expect(t.deps.output.warn).toHaveBeenCalled());
+    expect(t.deps.prefillDraft).not.toHaveBeenCalled();
+    expect(t.notices()).toEqual([]);
+  });
+
+  it("returns a refused !command to its own chat after another one was opened", async () => {
+    const t = setup();
+    const shell = deferred<undefined>();
+    t.client.shell.mockReturnValueOnce(shell.promise);
+    await t.actions.send("!ls", [], []);
+    t.state.sessionId = "s2";
+    shell.reject(new Error("archived"));
+    await vi.waitFor(() => expect(t.notices()).toHaveLength(1));
+    expect(t.deps.prefillDraft).not.toHaveBeenCalled();
+    expect(t.deps.draftActions.save).toHaveBeenCalledWith("s1", "!ls");
   });
 });
 

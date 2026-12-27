@@ -107,7 +107,13 @@ describe("extracted controller services", () => {
     await actions.pickFiles();
     await actions.openAttachment("file:///a");
     await actions.openLink("https://example.com");
-    expect(vi.mocked((await import("vscode")).env.openExternal)).toHaveBeenCalled();
+    const openExternal = vi.mocked((await import("vscode")).env.openExternal);
+    expect(openExternal).toHaveBeenCalledWith("https://example.com/");
+    // A `Uri` would reach the browser decoded: "a&b" and "c++" would search for something else.
+    await actions.openLink("https://example.com/s?q=a%26b+c%2B%2B#x%23y");
+    expect(openExternal).toHaveBeenLastCalledWith("https://example.com/s?q=a%26b+c%2B%2B#x%23y");
+    await actions.openLink("https://example.com/caffè latte");
+    expect(openExternal).toHaveBeenLastCalledWith("https://example.com/caff%C3%A8%20latte");
   });
 
   it("ChatFileActions opens the file a link in a reply points to", async () => {

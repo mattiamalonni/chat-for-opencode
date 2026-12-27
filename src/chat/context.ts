@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { currentEditor, watchActiveEditor } from "./activeEditor";
 import type { Attachment, ContextItem } from "../shared/protocol";
 
 function fileUriWithRange(uri: vscode.Uri, start?: number, end?: number): string {
@@ -29,7 +30,10 @@ export class ContextTracker implements vscode.Disposable {
 
   constructor(private readonly onChange: (items: ContextItem[]) => void) {
     this.disposables.push(
+      watchActiveEditor(),
       vscode.window.onDidChangeActiveTextEditor(() => this.schedule()),
+      // Closing the file beside a focused chat tab changes no active editor.
+      vscode.window.onDidChangeVisibleTextEditors(() => this.schedule()),
       vscode.window.onDidChangeTextEditorSelection(() => this.schedule()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration("opencode.autoContext")) this.schedule();
@@ -44,7 +48,7 @@ export class ContextTracker implements vscode.Disposable {
 
   current(): ContextItem[] {
     if (!vscode.workspace.getConfiguration("opencode").get<boolean>("autoContext", true)) return [];
-    const editor = vscode.window.activeTextEditor;
+    const editor = currentEditor();
     if (!editor || editor.document.uri.scheme !== "file") return [];
     const uri = editor.document.uri;
     const rel = vscode.workspace.asRelativePath(uri, false);

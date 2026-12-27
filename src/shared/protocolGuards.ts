@@ -332,6 +332,7 @@ const WEBVIEW_VALIDATORS: Validators<WebviewMessage> = {
   removeSavedPermission: shape({ id: str(MAX_LABEL) }),
   setMcpConnected: shape({ server: str(MAX_LABEL), connected: bool }),
   cancelJob: shape({ id: str(MAX_LABEL) }),
+  stopShell: shape({ id: str(MAX_LABEL) }),
   reloadConfig: true,
   checkPlugins: true,
   updatePlugins: shape({ targets: arr(str(MAX_LABEL)) }),

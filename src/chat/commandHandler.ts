@@ -319,6 +319,9 @@ export class ChatCommandHandler {
         if (!h.getClient()) return;
         await h.getClient()!.cancelJob(msg.id);
         return;
+      case "stopShell":
+        await h.getClient()?.stopShell(msg.id);
+        return;
       case "usageLimits": {
         if (!h.getClient()) return;
         try {

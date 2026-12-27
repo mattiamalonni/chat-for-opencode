@@ -5,6 +5,7 @@
  */
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { currentEditor } from "../activeEditor";
 import { ApplyCodeService } from "../applyCode";
 import type { DiffService } from "../diff";
 import { FileIconThemeService, type LanguageContribution } from "../fileIconTheme";
@@ -17,7 +18,10 @@ type FolderGetter = () => vscode.WorkspaceFolder | undefined;
 /** Enough for a large repository while the picker stays quick to open. */
 const MAX_PICK_FILES = 5000;
 
-async function readUri(uri: vscode.Uri): Promise<string | undefined> {
+/** The file as the user sees it: writing a proposal replaces the whole document, unsaved edits included. */
+export async function readUri(uri: vscode.Uri): Promise<string | undefined> {
+  const unsaved = vscode.workspace.textDocuments.find((d) => d.isDirty && d.uri.toString() === uri.toString());
+  if (unsaved) return unsaved.getText();
   try {
     return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
   } catch {
@@ -60,7 +64,7 @@ export function createApplyCodeService(d: ApplyCodeAdapterDeps): ApplyCodeServic
     t: (message, ...args) => vscode.l10n.t(message, ...args),
     folder: () => d.getFolder()?.uri.fsPath,
     activePath: () => {
-      const editor = vscode.window.activeTextEditor;
+      const editor = currentEditor();
       return editor?.document.uri.scheme === "file" ? editor.document.uri.fsPath : undefined;
     },
     resolve: (targetPath) => d.resolve(targetPath),
@@ -95,11 +99,11 @@ export function createPromptLibraryService(d: PromptLibraryAdapterDeps): PromptL
         .getConfiguration("opencode", d.getFolder()?.uri)
         .get<Array<{ id?: unknown; title?: unknown; description?: unknown; text?: unknown }>>("promptLibrary", []),
     selection: () => {
-      const editor = vscode.window.activeTextEditor;
+      const editor = currentEditor();
       return editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
     },
     filePath: () => {
-      const editor = vscode.window.activeTextEditor;
+      const editor = currentEditor();
       return editor?.document.uri.scheme === "file" ? vscode.workspace.asRelativePath(editor.document.uri, false) : undefined;
     },
     diff: async () => {
@@ -111,7 +115,7 @@ export function createPromptLibraryService(d: PromptLibraryAdapterDeps): PromptL
       return diff ? formatPromptDiff(diff) : "";
     },
     problems: async () => {
-      const file = vscode.window.activeTextEditor?.document.uri.toString();
+      const file = currentEditor()?.document.uri.toString();
       const items = vscode.languages
         .getDiagnostics()
         .flatMap(([uri, list]) =>

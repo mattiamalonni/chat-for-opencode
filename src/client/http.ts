@@ -264,6 +264,11 @@ export class OpenCodeClient {
     await this.call(() => this.api.session.shell({ sessionID: id, command }));
   }
 
+  /** Stops a `!command` that is still running; interrupting its session does not. */
+  async stopShell(id: string): Promise<void> {
+    await this.call(() => this.api.shell.remove({ id, location: this.location() }));
+  }
+
   async compact(id: string): Promise<void> {
     await this.call(() => this.api.session.compact({ sessionID: id }));
   }

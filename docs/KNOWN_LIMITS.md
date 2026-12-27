@@ -185,7 +185,8 @@ test or a manual probe actually ran.
   and only the five most recent are kept.
 - **`!command` output** is the merged stdout/stderr that OpenCode returns when the command ends; it
   is not streamed while the command runs. There is no interactive input, so a command that waits for
-  a prompt hangs until OpenCode's shell timeout. `/new`, `/rename` and `/undo` are local to the
+  a prompt hangs until OpenCode's shell timeout or until you stop it from its card, and OpenCode does
+  not keep the output of a command you stop. `/new`, `/rename` and `/undo` are local to the
   extension: a server command or skill with the same name is shadowed in the `/` picker.
 - **Translations** cover the extension's own UI. Text that comes from OpenCode (tool output, error
   messages, agent and model names) and the release notes in What's New stay as OpenCode and the

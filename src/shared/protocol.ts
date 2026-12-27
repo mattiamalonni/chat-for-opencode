@@ -397,6 +397,8 @@ export type WebviewMessage =
   | { type: "setMcpConnected"; server: string; connected: boolean }
   /** Stop a running background job (subagent, shell, image or video generation). */
   | { type: "cancelJob"; id: string }
+  /** Stop a running `!command`. */
+  | { type: "stopShell"; id: string }
   /** Rebuild OpenCode's configuration (opencode.json, .opencode/, global config) without a restart. */
   | { type: "reloadConfig" }
   | { type: "checkPlugins" }

@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 
 import { loadBundle } from "./chat/viewProvider";
+import { openUrl } from "./openUrl";
 import { WHATS_NEW_SEEN_KEY } from "./chat/storageKeys";
 import type { AboutInfo, WhatsNewHostMessage, WhatsNewTab, WhatsNewText, WhatsNewWebviewMessage } from "./shared/protocol";
 import { projectLinks } from "./shared/projectLinks";
@@ -129,7 +130,7 @@ export class WhatsNewPanel implements vscode.Disposable {
         } catch {
           return;
         }
-        if (uri.scheme === "http" || uri.scheme === "https") await vscode.env.openExternal(uri);
+        if (uri.scheme === "http" || uri.scheme === "https") await openUrl(msg.href);
         return;
       }
     }
