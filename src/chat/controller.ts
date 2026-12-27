@@ -1021,7 +1021,7 @@ export class ChatController implements vscode.Disposable {
       status: this.state.status,
       sessionId: this.state.sessionId,
       storedSession,
-      folder: this.state.folder?.uri.fsPath,
+      folder: this.state.folder && folderPath(this.state.folder),
       baseUrl: this.client?.conn.baseUrl,
       livePolling: this.lifecycle.hasInterval("livePoll"),
     };

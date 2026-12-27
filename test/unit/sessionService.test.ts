@@ -240,6 +240,19 @@ describe("ChatSessionService request failures", () => {
     t.service.stopLivePoll();
   });
 
+  it("does not count messages as shown when their load is dropped", async () => {
+    const t = open();
+    t.client.messages.mockResolvedValue([{ id: "msg_2", type: "user", text: "from the tui", time: { created: 2 } }] as never);
+    // A prompt is sent while the chat is being read again.
+    let checks = 0;
+    await t.service.loadSession(info, () => ++checks > 1);
+    expect(shown(t.posted)).toEqual([]);
+    expect(t.state.lastKnownMessage?.id).toBe("msg_1");
+    await t.service.loadSession(info);
+    expect(t.state.lastKnownMessage?.id).toBe("msg_2");
+    t.service.stopLivePoll();
+  });
+
   it("keeps the queued prompts when they cannot be read", async () => {
     const t = open();
     t.client.inbox.mockRejectedValue(new Error("timeout"));
