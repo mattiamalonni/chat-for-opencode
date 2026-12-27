@@ -4,6 +4,17 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — Turn state:** a chat opened while its turn is already running elsewhere, or a turn that started or
+  ended while the connection was down, now shows the right state everywhere: Stop, `/compact`, `/fork` and
+  `/undo` are no longer allowed or refused by mistake.
+- **User — After a reconnection:** subagents and the requests of other chats are read again, instead of
+  staying on what they showed before the connection dropped.
+- **User — Diffs:** the header of a second file no longer shows up as a changed line when a patch has wrong counts.
+- **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
+  local scripted model, and the provider-backed tests say why a turn failed.
+
 ## 0.7.3 — 2026-12-27
 
 - **User — Export:** the heading above the model's reasoning in an exported conversation now follows

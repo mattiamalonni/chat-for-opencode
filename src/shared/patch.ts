@@ -25,9 +25,11 @@ function parseFiles(patch: string): Hunk[][] {
   if (source.at(-1) === "") source.pop();
   for (const [i, line] of source.entries()) {
     // The header of the next file. A removed `-- x` line looks like one, so inside a hunk that
-    // still misses lines it is content.
+    // still misses lines it is content, unless a new hunk follows and those two lines would not
+    // complete this one: then it is the count that is wrong.
     const header = line.startsWith("--- ") && !!source[i + 1]?.startsWith("+++ ");
-    if (/^(?:diff --git |Index: )/.test(line) || (header && (!current || isComplete(current)))) {
+    const next = header && (!current || isComplete(current) || (HUNK_RE.test(source[i + 2] ?? "") && !missesOnePair(current)));
+    if (/^(?:diff --git |Index: )/.test(line) || next) {
       hunks = undefined;
       current = undefined;
       continue;
@@ -67,6 +69,11 @@ function parseFiles(patch: string): Hunk[][] {
 
 function isComplete(h: Hunk): boolean {
   return countSide(h, "old") >= h.oldLines && countSide(h, "new") >= h.newLines;
+}
+
+/** One removed and one added line short of its declared counts. */
+function missesOnePair(h: Hunk): boolean {
+  return h.oldLines - countSide(h, "old") === 1 && h.newLines - countSide(h, "new") === 1;
 }
 
 function countSide(h: Hunk, side: "old" | "new"): number {

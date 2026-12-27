@@ -16,6 +16,7 @@ import type { ChatPermissionActions } from "./permissionActions";
 import type { PermissionService } from "../permissionService";
 import type { ChatRefreshActions } from "./refreshActions";
 import type { ExecutionStateService } from "../executionState";
+import type { TurnLog } from "../../log/turnLog";
 import type { ChatLifecycle } from "../lifecycle";
 import type { SubagentTracker } from "../subagentTracker";
 import { SESSION_KEY } from "../storageKeys";
@@ -27,6 +28,7 @@ export interface SessionServiceDeps {
   output: Log;
   lifecycle: ChatLifecycle;
   execution: ExecutionStateService;
+  turns: Pick<TurnLog, "stopped">;
   catalog: CatalogService;
   context: ContextTracker;
   subagents: SubagentTracker;
@@ -177,6 +179,7 @@ export class ChatSessionService {
     sid: string,
     rawInfo: SessionInfo,
     stale: () => boolean,
+    mark: number,
     busyOverride?: boolean,
     prefetched?: SessionMessage[],
   ): Promise<boolean> {
@@ -193,8 +196,12 @@ export class ChatSessionService {
     if (stale() || signal?.aborted) return true;
     const info = normalizeSessionInfo(rawInfo) ?? rawInfo;
     const newer = normalizeList(rawNewer, normalizeSessionMessage);
-    const pending = await this.d.permissions.filterPending(client, sid, normalizeList(rawPermissions, normalizePermission));
+    const forms = normalizeList(rawForms, normalizeForm);
+    const permissions = normalizeList(rawPermissions, normalizePermission);
+    this.syncExecution(sid, mark, busyOverride ?? sessionIsBusy(info.time, newer), info, permissions, forms);
+    const pending = await this.d.permissions.filterPending(client, sid, permissions);
     if (stale()) return true;
+    this.noteUnapproved(sid, pending);
     const last = newer.at(-1);
     if (last) this.d.state.lastKnownMessage = { sessionId: sid, id: last.id };
     this.d.permissionActions.post();
@@ -204,9 +211,10 @@ export class ChatSessionService {
         sessionId: sid,
         messages: newer,
         permissions: pending,
-        forms: normalizeList(rawForms, normalizeForm),
+        forms,
         usage: info.tokens ? { cost: info.cost ?? 0, tokens: info.tokens } : undefined,
-        busy: busyOverride ?? sessionIsBusy(info.time, newer),
+        // One answer for the chat and for the commands: events seen meanwhile are already in it.
+        busy: this.d.execution.turnOpen,
         title: info.title,
         agent: info.agent,
         model: info.model,
@@ -215,6 +223,27 @@ export class ChatSessionService {
     void this.d.refreshActions.refreshChanges().catch(() => {});
     void this.d.refreshActions.refreshInbox(sid).catch(() => {});
     return true;
+  }
+
+  /** The turn's state as the server reports it: see `ExecutionStateService.sync`. */
+  private syncExecution(
+    sid: string,
+    mark: number,
+    busy: boolean,
+    info: SessionInfo,
+    permissions: PermissionRequest[],
+    forms: FormRequest[],
+  ): void {
+    // With auto-approval on, only the permissions it fails to grant wait for the user.
+    const asked = this.d.permissions.enabled() ? [] : permissions;
+    const requests = [...asked, ...forms].map((request) => request.id);
+    if (this.d.execution.sync(sid, mark, { busy, idleAt: info.time.idle, requests })) this.d.turns.stopped(sid);
+  }
+
+  /** Permissions auto-approval could not grant: the turn waits for the user after all. */
+  private noteUnapproved(sid: string, pending: PermissionRequest[]): void {
+    if (!this.d.permissions.enabled()) return;
+    for (const request of pending) this.d.execution.observe("permission.asked", sid, sid, request.id);
   }
 
   /** The chat now shows another session or uses another connection than the one a request started with. */
@@ -234,11 +263,12 @@ export class ChatSessionService {
       const sid = this.d.state.sessionId;
       await this.d.refreshSessions();
       if (sid && sid === this.d.state.sessionId && client && client === this.d.getClient()) {
+        const mark = this.d.execution.mark();
         const info = await client.getSession(sid);
         if (!this.d.lifecycle.generations.load.is(generation) || this.moved(client, sid)) return;
         const busyOverride = this.d.execution.isLocallyIdle(sid) ? false : undefined;
         const stale = () => !this.d.lifecycle.generations.load.is(generation) || this.moved(client, sid);
-        if (!(await this.resyncTail(sid, info, stale, busyOverride))) {
+        if (!(await this.resyncTail(sid, info, stale, mark, busyOverride))) {
           await this.loadSession(info, stale, busyOverride);
         }
       }
@@ -300,6 +330,7 @@ export class ChatSessionService {
       // on a coarse clock, or move for changes we do not render, which hides real messages.
       // A failed request throws into the catch below and the next tick retries. Mapping it to
       // `undefined` read as "no overlap" and rebuilt the whole session on every tick.
+      const mark = this.d.execution.mark();
       const newer = await client.messagesNewerThan(sid, head.id);
       if (stale()) return;
       if (newer === undefined) {
@@ -317,7 +348,7 @@ export class ChatSessionService {
       const info = await client.getSession(sid);
       if (stale()) return;
       const busyOverride = this.d.execution.isLocallyIdle(sid) ? false : undefined;
-      if (!(await this.resyncTail(sid, info, stale, busyOverride, newer))) {
+      if (!(await this.resyncTail(sid, info, stale, mark, busyOverride, newer))) {
         await this.loadSession(info, stale, busyOverride);
       }
       void this.d.refreshSessions().catch(() => {});
@@ -359,6 +390,7 @@ export class ChatSessionService {
     const client = this.d.getClient();
     if (!client || sid !== this.d.state.sessionId) return;
     try {
+      const mark = this.d.execution.mark();
       const info = await client.getSession(sid, this.d.state.connectionAbort?.signal);
       const stale = () => this.moved(client, sid) || !this.d.execution.generation.is(generation);
       if (stale()) return;
@@ -366,7 +398,7 @@ export class ChatSessionService {
       // are stale (a dismissed question can leave `busy` newer than `idle` with no idle message).
       // Keep it unlocked instead of re-syncing back to "stop".
       const busyOverride = this.d.execution.isLocallyIdle(sid) ? false : undefined;
-      if (!(await this.resyncTail(sid, info, stale, busyOverride))) {
+      if (!(await this.resyncTail(sid, info, stale, mark, busyOverride))) {
         await this.loadSession(info, stale, busyOverride);
       }
     } catch (err) {
@@ -384,6 +416,7 @@ export class ChatSessionService {
     const client = this.d.getClient();
     if (!client || !this.d.state.folder) return;
     const signal = this.d.state.connectionAbort?.signal;
+    let mark = this.d.execution.mark();
     let historyFailed = false;
     const [rawMessages, rawPermissions, rawForms, rawInbox] = await Promise.all([
       // The other fetches degrade to empty lists; history must too. `send()` awaits loadSession
@@ -417,16 +450,25 @@ export class ChatSessionService {
     if (changed) {
       this.d.output.info(`[chat] session ${info.id} ${fast ? "created" : `open (${messages.length} messages)`}`);
       this.d.subagents.reset();
+    }
+    // Not only on a switch: a reconnect also resets the turn while the same session stays open.
+    if (this.d.execution.state.sessionId !== info.id) {
       // Terminal events of the previous session cannot close its turn any more.
       this.d.execution.ensureSession(info.id);
+      // Until here the events of this session were not followed: the snapshot is the latest news.
+      mark = this.d.execution.mark();
     }
+    const permissions = normalizeList(rawPermissions, normalizePermission);
+    const busy = busyOverride ?? sessionIsBusy(info.time, messages);
+    this.syncExecution(info.id, mark, busy, info, permissions, forms);
     const newest = messages.at(-1);
     this.d.state.lastKnownMessage = newest ? { sessionId: info.id, id: newest.id } : undefined;
     // Requests granted automatically must not linger as cards when the chat's toggle is on.
-    const pending = await this.d.permissions.filterPending(client, info.id, normalizeList(rawPermissions, normalizePermission));
+    const pending = await this.d.permissions.filterPending(client, info.id, permissions);
     // `filterPending` performs real HTTP calls (auto-approve). A session switch while it is in
     // flight bumps `loadGen`; without a second guard we would persist and post the stale session.
     if (stale?.()) return;
+    this.noteUnapproved(info.id, pending);
     await this.d.ctx.workspaceState.update(SESSION_KEY(this.d.state.folder.uri.toString()), info.id);
     // Persist the selection carried by the open session, so a reload without a session uses the
     // same model/agent. These are accepted values from the server, not an optimistic local choice.
@@ -446,7 +488,7 @@ export class ChatSessionService {
         title: info.title,
         agent: info.agent,
         model: info.model,
-        busy: busyOverride ?? sessionIsBusy(info.time, messages),
+        busy: this.d.execution.turnOpen,
         messages,
         permissions: pending,
         forms,

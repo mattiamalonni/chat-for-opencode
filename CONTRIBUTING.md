@@ -52,17 +52,18 @@ This is the single list of test commands. Other docs link here instead of repeat
 
 ### Deterministic — run locally, enforced at release
 
-| Command                             | Covers                                 | Notes                                                                         |
-| ----------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------- |
-| `npm run test:unit`                 | Pure/host logic with mocks             | Fastest feedback; use for reducers, services, guards, parsers                 |
-| `npm run test:ui`                   | Webview in Chromium                    | Uses the recorded 2.2.7 SSE fixtures; no server or provider                   |
-| `npm run test:integration`          | Extension inside VS Code + mock server | Needs a downloaded VS Code (`.vscode-test/`), no credentials                  |
-| `npm run test:coverage`             | Unit coverage                          | Thresholds in `vitest.config.mts`                                             |
-| `npm run test:coverage:ui`          | UI suite + webview line coverage       | Maps Chromium V8 ranges through the source map; gate via `OC_UI_COVERAGE_MIN` |
-| `npm run test:ui:prod`              | Minified production bundle             | Smoke test for the artefact that actually ships                               |
-| `npm test`                          | The three deterministic suites         | `pretest` also runs lint, formatting and typecheck                            |
-| `npm run verify`                    | Everything above plus audit            | The full local equivalent of CI                                               |
-| `npm run test:integration:embedded` | Embedded-host code path                | Uses an injected bridge over the mock API                                     |
+| Command                             | Covers                                                          | Notes                                                                         |
+| ----------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `npm run test:unit`                 | Pure/host logic with mocks                                      | Fastest feedback; use for reducers, services, guards, parsers                 |
+| `npm run test:ui`                   | Webview in Chromium                                             | Uses the recorded 2.2.7 SSE fixtures; no server or provider                   |
+| `npm run test:host`                 | Turns, permissions, interruptions on the real embedded OpenCode | Model scripted on localhost; no provider                                      |
+| `npm run test:integration`          | Extension inside VS Code + mock server                          | Needs a downloaded VS Code (`.vscode-test/`), no credentials                  |
+| `npm run test:coverage`             | Unit coverage                                                   | Thresholds in `vitest.config.mts`                                             |
+| `npm run test:coverage:ui`          | UI suite + webview line coverage                                | Maps Chromium V8 ranges through the source map; gate via `OC_UI_COVERAGE_MIN` |
+| `npm run test:ui:prod`              | Minified production bundle                                      | Smoke test for the artefact that actually ships                               |
+| `npm test`                          | The deterministic suites                                        | `pretest` also runs lint, formatting and typecheck                            |
+| `npm run verify`                    | Everything above plus audit                                     | The full local equivalent of CI                                               |
+| `npm run test:integration:embedded` | Embedded-host code path                                         | Uses an injected bridge over the mock API                                     |
 
 ### Provider-backed — opt-in, needs a provider
 

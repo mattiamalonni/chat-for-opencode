@@ -50,6 +50,8 @@ jobs:
       - run: npm run test:unit
         # `test:unit` already runs test/unit/contractSnapshot.test.ts (vitest.config.mts includes
         # test/unit/**/*.test.ts); a separate gate step only reran the same file on all 3 runners.
+      # The real embedded OpenCode with a model scripted on localhost: turns, permissions, events.
+      - run: npm run test:host
       - name: Coverage thresholds
         # Enforce the configured floors on one runner; the other two keep the faster unit-only run.
         if: runner.os == 'Linux'

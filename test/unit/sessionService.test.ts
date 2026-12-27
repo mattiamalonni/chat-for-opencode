@@ -8,7 +8,7 @@ vi.mock("vscode", () => ({
 import type { ConnectionStatus, HostMessage, UiError } from "../../src/shared/protocol";
 import { BoundedSet } from "../../src/shared/boundedSet";
 import { CatalogService } from "../../src/chat/catalogService";
-import { Generation } from "../../src/chat/generation";
+import { ExecutionStateService } from "../../src/chat/executionState";
 import { ChatLifecycle } from "../../src/chat/lifecycle";
 import { createControllerState } from "../../src/chat/services/controllerState";
 import { ChatSessionService, type SessionServiceDeps } from "../../src/chat/services/sessionService";
@@ -18,7 +18,8 @@ const flush = async () => {
   await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
-function setup(initialModels: unknown[]) {
+function setup(initialModels: unknown[], autoApprove = false) {
+  const execution = new ExecutionStateService();
   let models = initialModels;
   const scheduled: Array<() => void> = [];
   const statuses: Array<{ status: ConnectionStatus; error?: UiError }> = [];
@@ -46,8 +47,8 @@ function setup(initialModels: unknown[]) {
     messages: vi.fn(async (): Promise<unknown[]> => []),
     messagesNewerThan: vi.fn(async (): Promise<unknown[] | undefined> => []),
     getSession: vi.fn(async (id: string) => ({ id, title: "Chat", time: { created: 1, updated: 1 } })),
-    permissions: vi.fn(async () => []),
-    forms: vi.fn(async () => []),
+    permissions: vi.fn(async (): Promise<unknown[]> => []),
+    forms: vi.fn(async (): Promise<unknown[]> => []),
     inbox: vi.fn(async () => []),
   };
   let current: unknown = client;
@@ -60,11 +61,12 @@ function setup(initialModels: unknown[]) {
     ctx,
     output: { warn: vi.fn(), info: vi.fn() } as never,
     lifecycle,
-    execution: { ensureSession: vi.fn(), isLocallyIdle: () => false, generation: new Generation() } as never,
+    execution,
+    turns: { stopped: vi.fn() },
     catalog,
     context: { current: () => [] } as never,
     subagents: { reset: vi.fn(), track: vi.fn(), discover: vi.fn(async () => undefined) } as never,
-    permissions: { filterPending: async (_client: unknown, _sid: string, pending: unknown[]) => pending } as never,
+    permissions: { enabled: () => autoApprove, filterPending: async (_c: unknown, _sid: string, pending: unknown[]) => pending } as never,
     attention: new BoundedSet<string>(10),
     permissionActions: { post: vi.fn() } as never,
     refreshActions: {
@@ -86,6 +88,8 @@ function setup(initialModels: unknown[]) {
     service: new ChatSessionService(deps),
     output: deps.output as unknown as { warn: ReturnType<typeof vi.fn> },
     client,
+    execution,
+    turns: deps.turns,
     catalog,
     state,
     statuses,
@@ -226,5 +230,124 @@ describe("ChatSessionService connection changes", () => {
     });
     await t.service.loadAll().catch(() => undefined);
     expect(t.statuses).toEqual([]);
+  });
+});
+
+describe("the turn's state follows the session read from the server", () => {
+  const info = (busy: boolean, idle = busy ? 1 : 9) => ({ id: "s1", title: "Chat", time: { created: 1, updated: 5, busy: 5, idle } });
+  const PROMPT = { id: "m1", type: "user", text: "go", time: { created: 2 } };
+  const RUNNING = [PROMPT, { id: "m2", type: "assistant", content: [], time: { created: 3 } }];
+  const FINISHED = [
+    PROMPT,
+    { id: "m2", type: "assistant", content: [], time: { created: 3, completed: 4 } },
+    { id: "m3", type: "idle", time: { created: 9 } },
+  ];
+  const PERMISSION = { id: "p1", sessionID: "s1", action: "edit", resources: ["a.txt"], save: [], metadata: {} };
+  const chatBusy = (posted: HostMessage[]) =>
+    posted.flatMap((m) => (m.type === "session" ? [m.session?.busy] : m.type === "sessionDelta" ? [m.delta.busy] : []));
+
+  function serve(t: ReturnType<typeof setup>, busy: boolean, idle?: number) {
+    const messages = busy ? RUNNING : FINISHED;
+    t.client.getSession.mockResolvedValue(info(busy, idle));
+    t.client.messages.mockResolvedValue(messages);
+    t.client.messagesNewerThan.mockResolvedValue(messages.slice(1));
+  }
+  function open(t: ReturnType<typeof setup>) {
+    t.state.sessionId = "s1";
+    t.state.lastKnownMessage = { sessionId: "s1", id: "m1" };
+    t.execution.ensureSession("s1");
+  }
+
+  it("opens a session whose turn is already running", async () => {
+    const t = setup([MODEL]);
+    serve(t, true);
+    await t.service.loadSession(info(true) as never);
+    expect(t.execution.state).toEqual({ status: "running", sessionId: "s1" });
+    expect(chatBusy(t.posted)).toEqual([true]);
+    t.execution.observe("permission.asked", "s1", "s1", "p1");
+    expect(t.execution.state.status).toBe("needsInput");
+    t.service.stopLivePoll();
+  });
+
+  it("waits for the requests that were already open, until the last one is answered", async () => {
+    const t = setup([MODEL]);
+    serve(t, true);
+    t.client.permissions.mockResolvedValue([PERMISSION, { ...PERMISSION, id: "p2" }]);
+    await t.service.loadSession(info(true) as never);
+    expect(t.execution.state.status).toBe("needsInput");
+    t.execution.observe("permission.replied", "s1", "s1", "p1");
+    expect(t.execution.state.status).toBe("needsInput");
+    t.execution.observe("permission.replied", "s1", "s1", "p2");
+    expect(t.execution.state.status).toBe("running");
+    t.service.stopLivePoll();
+  });
+
+  it("waits only for the permissions auto-approval could not grant", async () => {
+    const t = setup([MODEL], true);
+    serve(t, true);
+    await t.service.loadSession(info(true) as never);
+    expect(t.execution.state.status).toBe("running");
+    t.client.permissions.mockResolvedValue([PERMISSION]);
+    await t.service.loadSession(info(true) as never);
+    expect(t.execution.state.status).toBe("needsInput");
+    t.service.stopLivePoll();
+  });
+
+  it("follows the open session again after a reconnect", async () => {
+    const t = setup([MODEL]);
+    open(t);
+    t.service.invalidateSessionState();
+    serve(t, true);
+    await t.service.loadSession(info(true) as never);
+    expect(t.execution.state).toEqual({ status: "running", sessionId: "s1" });
+    t.service.stopLivePoll();
+  });
+
+  it("notices a turn that started while the stream was down", async () => {
+    const t = setup([MODEL]);
+    open(t);
+    serve(t, true);
+    await t.service.resync();
+    expect(t.execution.turnOpen).toBe(true);
+    expect(chatBusy(t.posted)).toEqual([true]);
+  });
+
+  it("closes a turn that ended while the stream was down", async () => {
+    const t = setup([MODEL]);
+    open(t);
+    t.execution.observe("session.execution.started", "s1", "s1");
+    serve(t, false);
+    await t.service.resync();
+    expect(t.execution.state.status).toBe("idle");
+    expect(t.turns.stopped).toHaveBeenCalledWith("s1");
+    expect(chatBusy(t.posted)).toEqual([false]);
+  });
+
+  it("does not close a prompt the server has not received yet", async () => {
+    const t = setup([MODEL]);
+    open(t);
+    t.execution.start("s1");
+    serve(t, false);
+    await t.service.resync();
+    expect(t.execution.state.status).toBe("running");
+    expect(chatBusy(t.posted)).toEqual([true]);
+    // The same prompt, sent and finished while the stream was down.
+    serve(t, false, Date.now() + 1000);
+    await t.service.resync();
+    expect(t.execution.state.status).toBe("idle");
+  });
+
+  it("lets the events received during the read win over it", async () => {
+    const t = setup([MODEL]);
+    open(t);
+    t.execution.observe("session.execution.started", "s1", "s1");
+    serve(t, true);
+    t.client.permissions.mockImplementationOnce(async () => {
+      t.execution.observe("session.execution.succeeded", "s1", "s1");
+      return [];
+    });
+    await t.service.resync();
+    expect(t.execution.state.status).toBe("succeeded");
+    expect(chatBusy(t.posted)).toEqual([false]);
   });
 });

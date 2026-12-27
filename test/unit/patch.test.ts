@@ -114,4 +114,18 @@ describe("patch", () => {
   it("derives both sides from the patch alone", () => {
     expect(sidesFromPatch(TOOL_PATCH)).toEqual({ before: "a", after: "b" });
   });
+
+  it("tells the files of a patch apart even when the first one's counts are wrong", () => {
+    const second = "--- a/y\n+++ b/y\n@@ -1 +1 @@\n-one\n+uno\n";
+    for (const counts of ["-1,9 +1,9", "-1,2 +1,2", "-1 +1"]) {
+      const patch = `--- a/x\n+++ b/x\n@@ ${counts} @@\n ctx\n-old\n+new\n${second}`;
+      expect(diffRows(patch).map((row) => row.text)).toEqual(["ctx", "old", "new", "", "one", "uno"]);
+      expect(applyPatch("ctx\nold\none\n", patch)).toBeUndefined();
+    }
+  });
+
+  it("keeps a changed line that only looks like a file header", () => {
+    const patch = "--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,2 @@\n a\n--- old\n+++ new\n@@ -4 +4 @@\n-d\n+D\n";
+    expect(applyPatch("a\n-- old\nc\nd\n", patch)).toBe("a\n++ new\nc\nD\n");
+  });
 });

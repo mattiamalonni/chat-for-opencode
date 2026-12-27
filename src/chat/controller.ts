@@ -172,7 +172,10 @@ export class ChatController implements vscode.Disposable {
       },
       onStreamReconnect: () => {
         void this.sessionService.resync();
-        // Jobs that started or ended while the stream was down never sent us their update.
+        // Subagents, requests of other chats and jobs that moved on while the stream was down never
+        // sent us their update.
+        void this.subagents.refresh();
+        void this.recoverExternalRequests();
         void this.recoverJobs();
       },
       onDetached: () => {
@@ -423,6 +426,7 @@ export class ChatController implements vscode.Disposable {
       output,
       lifecycle: this.lifecycle,
       execution: this.execution,
+      turns: this.turns,
       catalog: this.catalog,
       context: this.context,
       subagents: this.subagents,
@@ -741,6 +745,29 @@ export class ChatController implements vscode.Disposable {
       this.jobs.replace(jobs);
     } catch (err) {
       this.output.debug(`[chat] job list unavailable, relying on live updates: ${describeError(err)}`);
+    }
+  }
+
+  /** The requests of other chats, as the server lists them now: see `ExternalAttentionService.reconcile`. */
+  private async recoverExternalRequests(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    const held = this.externalAttention.ids();
+    try {
+      const { permissions, forms } = await client.pendingRequests(this.state.connectionAbort?.signal);
+      if (client !== this.client) return;
+      const pending = new Map<string, ServerEvent>();
+      const add = (raw: unknown, event: ServerEvent) => {
+        const { id, sessionID } = raw as { id?: unknown; sessionID?: unknown };
+        // The open chat and its subagents are read again on their own.
+        if (typeof id !== "string" || typeof sessionID !== "string" || this.subagents.isTracked(sessionID)) return;
+        pending.set(id, event);
+      };
+      for (const raw of permissions) add(raw, { type: "permission.asked", data: raw } as ServerEvent);
+      for (const form of forms) add(form, { type: "form.created", data: { form } } as ServerEvent);
+      for (const event of this.externalAttention.reconcile(held, pending)) this.eventRouter.route(event);
+    } catch (err) {
+      this.output.debug(`[chat] requests of other chats unavailable, relying on live updates: ${describeError(err)}`);
     }
   }
 

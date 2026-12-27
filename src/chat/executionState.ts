@@ -37,6 +37,9 @@ export class ExecutionStateService {
   private sessionId: string | undefined;
   /** Permission requests and questions of the open turn still waiting for an answer. */
   private readonly pending = new Set<string>();
+  /** When a turn was started here, until the server confirms it: an older "idle" says nothing about it. */
+  private unconfirmedSince: number | undefined;
+  private revision = 0;
   private localIdle: { sid: string; generation: number } | undefined;
   private readonly listeners = new Set<(state: ExecutionState) => void>();
 
@@ -56,7 +59,11 @@ export class ExecutionStateService {
   }
 
   publish(status: ExecutionStatus, sid: string | undefined = this.sessionId): void {
-    if (status !== "running" && status !== "needsInput") this.pending.clear();
+    this.revision++;
+    if (status !== "running" && status !== "needsInput") {
+      this.pending.clear();
+      this.unconfirmedSince = undefined;
+    }
     this.status = status;
     this.sessionId = sid;
     const state = this.state;
@@ -76,8 +83,37 @@ export class ExecutionStateService {
     const token = this.generation.bump();
     this.localIdle = undefined;
     this.pending.clear();
+    this.unconfirmedSince = Date.now();
     this.publish("running", sid);
     return token;
+  }
+
+  /** Take it before reading a session from the server, and pass it to `sync` with what was read. */
+  mark(): number {
+    return this.revision;
+  }
+
+  /**
+   * Align with a session read from the server. The event stream has no replay, so a turn that was
+   * already running when the chat opened, or that started or ended while the stream was down, is only
+   * visible here. Whatever happened after `mark` is newer than the snapshot and wins.
+   * Returns true when it closed a turn whose end was missed.
+   */
+  sync(sid: string, mark: number, snapshot: { busy: boolean; idleAt?: number; requests: readonly string[] }): boolean {
+    if (sid !== this.sessionId || mark !== this.revision) return false;
+    if (snapshot.busy) {
+      this.unconfirmedSince = undefined;
+      this.pending.clear();
+      for (const id of snapshot.requests) this.pending.add(id);
+      const status = this.pending.size > 0 ? "needsInput" : "running";
+      if (status !== this.status) this.publish(status, sid);
+      return false;
+    }
+    if (!this.turnOpen) return false;
+    // The prompt may not have reached the server yet (attachments are read first).
+    if (this.unconfirmedSince !== undefined && (snapshot.idleAt ?? 0) < this.unconfirmedSince) return false;
+    this.publish("idle", sid);
+    return true;
   }
 
   /**
@@ -96,6 +132,7 @@ export class ExecutionStateService {
     if (type === "session.execution.started") {
       this.generation.bump();
       this.localIdle = undefined;
+      this.unconfirmedSince = undefined;
       this.pending.clear();
       this.publish("running", sid);
       return undefined;
@@ -109,7 +146,7 @@ export class ExecutionStateService {
       return undefined;
     }
     if (type === "permission.replied" || type === "form.replied" || type === "form.cancelled") {
-      if (requestId) this.pending.delete(requestId);
+      if (requestId && this.pending.delete(requestId)) this.revision++;
       if (this.status === "needsInput" && this.pending.size === 0) this.publish("running", sid);
       return undefined;
     }
