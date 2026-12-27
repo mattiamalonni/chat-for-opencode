@@ -187,6 +187,34 @@ describe("EventStream over SDK subscriptions", () => {
     expect(connections).toBe(1);
   });
 
+  it("restarts after close() with a fresh backoff and status", async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const times: number[] = [];
+      const statuses: string[] = [];
+      const subscribe: EventSubscriber = (_onEvent, onClose) => {
+        times.push(Date.now());
+        onClose(new Error("unreachable"));
+      };
+      stream = new EventStream({ subscribe, onEvent: () => {}, onStatus: (s) => statuses.push(s), minBackoffMs: 100 });
+      stream.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      stream.close();
+      times.length = 0;
+      statuses.length = 0;
+      stream.start();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(statuses[0]).toBe("connecting");
+      expect(times).toHaveLength(2);
+      expect(times[1] - times[0]).toBe(100);
+    } finally {
+      stream?.close();
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("passes an abort signal so a closed subscription can be cancelled", async () => {
     const seen: AbortSignal[] = [];
     const subscribe: EventSubscriber = (_onEvent, _onClose, signal) => {

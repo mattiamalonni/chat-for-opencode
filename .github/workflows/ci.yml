@@ -212,11 +212,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh label create contract-drift --description "Scheduled OpenCode contract check failed" --color b60205 || true
+          gh label create contract-drift --description "Provider-backed OpenCode contract check failed" --color b60205 || true
           existing=$(gh issue list --label contract-drift --state open --json number --jq '.[0].number' || true)
-          body="The scheduled OpenCode 2.6.7 contract check failed. Review the run: $RUN_URL"
+          body="The provider-backed OpenCode 2.6.7 contract check failed. Review the run: $RUN_URL"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
           else
-            gh issue create --title "OpenCode contract drift (scheduled check)" --label contract-drift --body "$body"
+            gh issue create --title "OpenCode contract drift (manual check)" --label contract-drift --body "$body"
           fi

@@ -1,7 +1,6 @@
 /**
  * English UI strings for the webview. The host translates each value with `vscode.l10n.t`
- * (keyed by the English source text; no translation bundles are shipped) and sends the result in
- * `init`.
+ * (keyed by the English source text, translations in `l10n/`) and sends the result in `init`.
  */
 export const STRINGS = {
   appName: "OpenCode",

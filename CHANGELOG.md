@@ -4,6 +4,13 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — Export:** the heading above the model's reasoning in an exported conversation now follows
+  the display language of VS Code.
+- **Internal — Robustness and tests:** every session refresh now ignores answers from a replaced
+  connection, a restarted event stream starts with a fresh backoff, and the coverage floors are higher.
+
 ## 0.7.2 — 2026-12-25
 
 - **Internal — Dependencies:** updated bundled libraries with security advisories (domutils, glob, minimatch, hono).

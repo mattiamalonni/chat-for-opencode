@@ -215,6 +215,11 @@ export class ChatSessionService {
     return true;
   }
 
+  /** The chat now shows another session or uses another connection than the one a request started with. */
+  private moved(client: OpenCodeClient, sid: string): boolean {
+    return sid !== this.d.state.sessionId || client !== this.d.getClient();
+  }
+
   /** Live stream has no replay: re-fetch the current session after a reconnect. */
   async resync(): Promise<void> {
     try {
@@ -228,10 +233,9 @@ export class ChatSessionService {
       await this.d.refreshSessions();
       if (sid && sid === this.d.state.sessionId && client && client === this.d.getClient()) {
         const info = await client.getSession(sid);
-        if (!this.d.lifecycle.generations.load.is(generation) || sid !== this.d.state.sessionId || client !== this.d.getClient()) return;
+        if (!this.d.lifecycle.generations.load.is(generation) || this.moved(client, sid)) return;
         const busyOverride = this.d.execution.isLocallyIdle(sid) ? false : undefined;
-        const stale = () =>
-          !this.d.lifecycle.generations.load.is(generation) || sid !== this.d.state.sessionId || client !== this.d.getClient();
+        const stale = () => !this.d.lifecycle.generations.load.is(generation) || this.moved(client, sid);
         if (!(await this.resyncTail(sid, info, stale, busyOverride))) {
           await this.loadSession(info, stale, busyOverride);
         }
@@ -255,8 +259,9 @@ export class ChatSessionService {
       if (!client || !sid) return;
       const generation = this.d.lifecycle.generations.load.bump();
       const info = await client.getSession(sid);
-      if (!this.d.lifecycle.generations.load.is(generation) || sid !== this.d.state.sessionId) return;
-      await this.loadSession(info, () => !this.d.lifecycle.generations.load.is(generation) || sid !== this.d.state.sessionId);
+      const stale = () => !this.d.lifecycle.generations.load.is(generation) || this.moved(client, sid);
+      if (stale()) return;
+      await this.loadSession(info, stale);
     } finally {
       this.d.post({ type: "synced" });
     }
@@ -288,7 +293,7 @@ export class ChatSessionService {
     if (!head || head.sessionId !== sid) return;
     try {
       const generation = this.d.lifecycle.generations.load.current();
-      const stale = () => !this.d.lifecycle.generations.load.is(generation) || sid !== this.d.state.sessionId;
+      const stale = () => !this.d.lifecycle.generations.load.is(generation) || this.moved(client, sid);
       // The tail itself is authoritative. `time.updated` is not a reliable gate: it can stay equal
       // on a coarse clock, or move for changes we do not render, which hides real messages.
       // A failed request throws into the catch below and the next tick retries. Mapping it to
@@ -348,12 +353,12 @@ export class ChatSessionService {
     if (!client || sid !== this.d.state.sessionId) return;
     try {
       const info = await client.getSession(sid, this.d.state.connectionAbort?.signal);
-      if (sid !== this.d.state.sessionId || !this.d.execution.generation.is(generation)) return;
+      const stale = () => this.moved(client, sid) || !this.d.execution.generation.is(generation);
+      if (stale()) return;
       // If the composer was cleared locally and no new turn has started, the server's timestamps
       // are stale (a dismissed question can leave `busy` newer than `idle` with no idle message).
       // Keep it unlocked instead of re-syncing back to "stop".
       const busyOverride = this.d.execution.isLocallyIdle(sid) ? false : undefined;
-      const stale = () => sid !== this.d.state.sessionId || !this.d.execution.generation.is(generation);
       if (!(await this.resyncTail(sid, info, stale, busyOverride))) {
         await this.loadSession(info, stale, busyOverride);
       }

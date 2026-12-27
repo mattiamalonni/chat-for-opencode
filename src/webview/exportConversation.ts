@@ -34,22 +34,10 @@ export function conversationMarkdown(messages: ReturnType<typeof chatReducer>["m
       } else if (p.kind === "text") {
         lines.push(p.text, "");
       } else if (p.text.trim()) {
-        lines.push("<details><summary>Thoughts</summary>", "", p.text, "", "</details>", "");
+        lines.push(`<details><summary>${text("thoughts")}</summary>`, "", p.text, "", "</details>", "");
       }
     }
     if (m.error?.message) lines.push(`> **${text("error")}:** ${m.error.message}`, "");
   }
   return `${lines.join("\n").trimEnd()}\n`;
-}
-
-/** Blob + anchor download: works under the webview CSP (no `connect-src` needed) and sends nothing to the host. */
-export function downloadFile(text: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
 }

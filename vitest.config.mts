@@ -13,14 +13,15 @@ export default defineConfig({
         "src/**/*.d.ts", // type-only declarations, no executable statements
         "src/**/*.generated.ts", // produced by `npm run gen:types`, not hand-written logic
       ],
-      // Enforced on one CI runner (`npm run test:coverage`). Floors track the ~53% actual and are
-      // ratcheted as suites are added; controller.ts and extension.ts still need the VS Code host,
-      // while the webview is measured by Playwright. Raise these together with new tests.
+      // Enforced on one CI runner (`npm run test:coverage`). Floors sit just below the actual values
+      // (~66% lines, ~55% functions) and are ratcheted as suites are added; controller.ts and
+      // extension.ts still need the VS Code host, while the webview is measured by Playwright.
+      // Raise these together with new tests.
       thresholds: {
-        lines: 50,
-        statements: 50,
-        functions: 50,
-        branches: 45,
+        lines: 64,
+        statements: 62,
+        functions: 53,
+        branches: 60,
       },
     },
   },

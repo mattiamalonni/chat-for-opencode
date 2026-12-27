@@ -8,6 +8,7 @@ vi.mock("vscode", () => ({
 import type { ConnectionStatus, HostMessage, UiError } from "../../src/shared/protocol";
 import { BoundedSet } from "../../src/shared/boundedSet";
 import { CatalogService } from "../../src/chat/catalogService";
+import { Generation } from "../../src/chat/generation";
 import { ChatLifecycle } from "../../src/chat/lifecycle";
 import { createControllerState } from "../../src/chat/services/controllerState";
 import { ChatSessionService, type SessionServiceDeps } from "../../src/chat/services/sessionService";
@@ -49,6 +50,7 @@ function setup(initialModels: unknown[]) {
     forms: vi.fn(async () => []),
     inbox: vi.fn(async () => []),
   };
+  let current: unknown = client;
   const lifecycle = new ChatLifecycle();
   vi.spyOn(lifecycle, "schedule").mockImplementation((_name, fn) => {
     scheduled.push(fn);
@@ -58,7 +60,7 @@ function setup(initialModels: unknown[]) {
     ctx,
     output: { warn: vi.fn(), info: vi.fn() } as never,
     lifecycle,
-    execution: { ensureSession: vi.fn(), isLocallyIdle: () => false } as never,
+    execution: { ensureSession: vi.fn(), isLocallyIdle: () => false, generation: new Generation() } as never,
     catalog,
     context: { current: () => [] } as never,
     subagents: { reset: vi.fn(), track: vi.fn(), discover: vi.fn(async () => undefined) } as never,
@@ -70,7 +72,7 @@ function setup(initialModels: unknown[]) {
       refreshChanges: vi.fn(async () => []),
       refreshInbox: vi.fn(async () => undefined),
     } as never,
-    getClient: () => client as never,
+    getClient: () => current as never,
     isVisible: () => true,
     abortConnectionRequests: vi.fn(),
     clearTimers: vi.fn(),
@@ -89,6 +91,9 @@ function setup(initialModels: unknown[]) {
     statuses,
     scheduled,
     posted,
+    replaceClient: () => {
+      current = { ...client };
+    },
     setModels: (value: unknown[]) => {
       models = value;
     },
@@ -183,6 +188,32 @@ describe("ChatSessionService history failures", () => {
     expect(t.client.messages).toHaveBeenCalledTimes(1);
     expect(sessions(t.posted)).toHaveLength(1);
     expect(t.state.lastKnownMessage).toEqual({ sessionId: "s1", id: "msg_2" });
+    t.service.stopLivePoll();
+  });
+});
+
+describe("ChatSessionService connection changes", () => {
+  const paths: Array<[string, (service: ChatSessionService) => Promise<void>]> = [
+    ["live poll", (service) => service.pollNow()],
+    ["reconcile", (service) => service.reconcileSession("s1", 0)],
+    ["manual sync", (service) => service.syncNow()],
+    ["resync", (service) => service.resyncNow()],
+  ];
+
+  it.each(paths)("drops a %s answered by a replaced connection", async (_name, run) => {
+    const t = setup([MODEL]);
+    t.state.sessionId = "s1";
+    t.state.status = "connected";
+    t.state.lastKnownMessage = { sessionId: "s1", id: "msg_1" };
+    t.client.messagesNewerThan.mockResolvedValue([{ id: "msg_2", type: "user", text: "hi", time: { created: 2 } }]);
+    t.client.getSession.mockImplementationOnce(async (id: string) => {
+      t.replaceClient();
+      return { id, title: "Chat", time: { created: 1, updated: 1 } };
+    });
+    await run(t.service);
+    expect(t.client.getSession).toHaveBeenCalledTimes(1);
+    expect(t.client.messages).not.toHaveBeenCalled();
+    expect(t.posted.filter((m) => m.type === "session" || m.type === "sessionDelta")).toHaveLength(0);
     t.service.stopLivePoll();
   });
 });

@@ -32,6 +32,9 @@ export class EventStream {
     if (this.started && !this.closed) return;
     this.started = true;
     this.closed = false;
+    // A restart after close() is a new stream: it must not inherit the old backoff or "closed".
+    this.attempt = 0;
+    this.setStatus("connecting");
     ++this.generation;
     this.connect(this.generation);
   }

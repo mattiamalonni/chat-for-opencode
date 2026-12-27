@@ -57,7 +57,6 @@ export class ChatPromptActions {
     this.d.prefillDraft(text, [], hasPromptVariables(text));
   }
 
-  /** Compact the open session; returns false when it was refused or the server rejected it. */
   /** Answers `question` from the session's context and posts it as an aside card, outside the history. */
   async askAside(sessionId: string, question: string): Promise<boolean> {
     if (!this.d.getClient()) await this.d.connect();
@@ -79,6 +78,7 @@ export class ChatPromptActions {
     }
   }
 
+  /** Compact the open session; returns false when it was refused or the server rejected it. */
   async compact(): Promise<boolean> {
     const s = translatedStrings();
     const sid = this.d.state.sessionId;
