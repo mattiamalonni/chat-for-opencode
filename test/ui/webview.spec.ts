@@ -4215,6 +4215,16 @@ test("a subagent card opens a conversation modal with breadcrumbs", async ({ pag
     await page.keyboard.press("Tab");
     expect(await modal.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
+  // While a word is being chosen with an input method, Escape and Enter belong to it.
+  const input = modal.locator(".subagent-composer-input");
+  await input.fill("にほん");
+  await input.evaluate((el) => {
+    const press = (init: KeyboardEventInit) => el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    press({ key: "Escape", isComposing: true });
+    press({ key: "Enter", keyCode: 229 } as KeyboardEventInit);
+  });
+  await expect(modal).toBeVisible();
+  await expect(input).toHaveValue("にほん");
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
   await expect(trigger).toBeFocused();

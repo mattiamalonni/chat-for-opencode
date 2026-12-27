@@ -85,6 +85,13 @@ describe("ChatEventRouter", () => {
     expect(hooks.scheduleChanges).toHaveBeenCalledTimes(1);
   });
 
+  it("reads the changes and the queue again when the chat is rolled back, here or elsewhere", () => {
+    const { router, hooks } = setup();
+    router.route(event("session.revert.committed", { sessionID: "s1", to: "msg_1" }));
+    expect(hooks.scheduleChanges).toHaveBeenCalledTimes(1);
+    expect(hooks.scheduleInbox).toHaveBeenCalledTimes(1);
+  });
+
   it("routes a request that arrived while its session was still unknown", () => {
     const waiting: Array<() => void> = [];
     let known = false;

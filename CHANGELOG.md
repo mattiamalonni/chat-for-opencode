@@ -45,6 +45,13 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Opening files:** steps on files with very long paths, images and other binary files now open.
 - **User — Background results:** a command containing quotes no longer shows raw XML.
 - **User — Skills:** every `/skill` in a prompt is recognised, not only the first one.
+- **User — The same chat after a reload:** background results and notices that arrive close together are all kept,
+  the files changed by a shell command stay in the list of changes, a retry in progress is shown, an interrupted
+  turn says so once, and a compaction whose end was missed no longer stays "in progress".
+- **User — Failed steps:** what a failed step spent now counts in the turn's tokens and cost.
+- **User — Rolled back elsewhere:** messages removed by another client leave the open chat at once.
+- **User — Typing with an input method:** in a subagent's window, Escape and Enter while choosing a word no longer
+  close the window or send the text.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 

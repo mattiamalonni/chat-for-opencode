@@ -87,6 +87,10 @@ export interface AssistantMessage extends MessageBase {
   content: AssistantContent[];
   finish?: string;
   error?: StructuredError;
+  /** Set while the server waits to try the step again. */
+  retry?: { attempt: number; error?: StructuredError };
+  /** Paths the step changed, by whatever means: a shell command reports none in its metadata. */
+  files?: string[];
   cost?: number;
   tokens?: TokenUsage;
 }
@@ -118,6 +122,7 @@ export interface OtherMessage extends MessageBase {
   type: OtherMessageType;
   text?: string;
   description?: string;
+  metadata?: Record<string, unknown>;
   agent?: string;
   model?: ModelRef;
   command?: string;

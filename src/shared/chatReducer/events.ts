@@ -1,13 +1,12 @@
 import type { ServerEvent, StructuredError, TokenUsage, ToolContent } from "../api";
-import { parseBackgroundResult } from "../backgroundResult";
 import { parseSubagentReport } from "../subagentReport";
-import { syntheticNotice } from "../synthetic";
-import type { ChatState, TextPart, ToolPart, UiAssistantMessage, UiMessage, UiPart, UiUserMessage } from "./types";
+import type { ChatState, TextPart, ToolPart, UiAssistantMessage, UiMessage, UiPart, UiUserMessage, TurnStats } from "./types";
 import { asForm, asModelRef, asPermission, contextTokensOf, eventSessionId, str, usableModel, type Data } from "./helpers";
 import { addTokens, closeOpenTurns, endTurn, openTurn, withLiveFileChanges, withOpenTurn } from "./turns";
 import { applyPendingSubagentLinks } from "./subagentLinks";
 import { withTouchedFiles } from "./selectors";
-import { backgroundNotice, notice, shellNotice, syntheticNoticeMessage } from "./history";
+import { notice, partsFromContent, shellNotice, syntheticCard } from "./history";
+import { normalizeAssistantContent, normalizeList } from "../adapter";
 
 function updateAssistant(
   state: ChatState,
@@ -53,6 +52,20 @@ function deliverQueued(state: ChatState, id: string, at?: number): ChatState {
   return { ...state, messages: insertSorted(state.messages, message), queuedMessages };
 }
 
+/** The id the server gives to the message an event creates: a resync must find the same card, not add another. */
+function messageIdOf(event: ServerEvent, fallback: string): string {
+  return event.id?.replace(/^evt_/, "msg_") ?? fallback;
+}
+
+/** The turns with what a step spent added to the open one. */
+function spend(state: ChatState, d: Data): TurnStats[] {
+  return withOpenTurn(state, (t) => ({
+    ...t,
+    tokens: addTokens(t.tokens, d.tokens as TokenUsage | undefined),
+    cost: typeof d.cost === "number" ? (t.cost ?? 0) + d.cost : t.cost,
+  }));
+}
+
 function updatePart(m: UiAssistantMessage, key: string, update: (p: UiPart | undefined) => UiPart): UiAssistantMessage {
   const idx = m.parts.findIndex((p) => p.key === key);
   const parts = m.parts.slice();
@@ -90,6 +103,31 @@ const ASSISTANT_PART_EVENTS = new Set([
   "session.retry.scheduled",
 ]);
 
+/** Puts how a compaction ended in place of its progress line, as the server does with its message. */
+function settleCompaction(
+  state: ChatState,
+  event: ServerEvent,
+  created: number,
+  code: "compaction" | "compactionFailed",
+  text: string,
+): ChatState {
+  const running = state.messages.find((m) => m.kind === "notice" && m.code === "compacting");
+  const ended = notice(
+    running?.id ?? messageIdOf(event, `cmp-${created}`),
+    running?.created ?? created,
+    code === "compaction" ? "info" : "error",
+    code,
+    text,
+  );
+  return {
+    ...state,
+    messages: insertSorted(
+      state.messages.filter((m) => m !== running),
+      ended,
+    ),
+  };
+}
+
 export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
   const d = (event.data ?? {}) as Data;
   const sid = eventSessionId(event);
@@ -103,31 +141,22 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       const item = d.item as {
         type?: string;
         delivery?: string;
-        payload?: { text?: string; description?: string; files?: { uri?: string; name?: string; source?: { uri?: string } }[] };
+        payload?: {
+          text?: string;
+          description?: string;
+          metadata?: Data;
+          files?: { uri?: string; name?: string; source?: { uri?: string } }[];
+        };
       };
       if (item?.type === "synthetic") {
         const parsed = parseSubagentReport(item.payload?.text);
         if (parsed) {
           return { ...state, subagentReports: { ...(state.subagentReports ?? {}), [parsed.sessionId]: parsed.report } };
         }
-        // A background shell/script result wakes the session after its turn ended. Render it live
-        // instead of dropping it, so the chat shows what the notification was about.
-        const background = parseBackgroundResult(item.payload?.text, item.payload?.description);
-        if (background) {
-          return {
-            ...state,
-            messages: insertSorted(state.messages, backgroundNotice(event.id ?? `bg-${created}`, created, background)),
-          };
-        }
-        const note = syntheticNotice(
-          item.payload?.text || item.payload?.description,
-          item.payload?.description,
-          item.payload as Record<string, unknown> | undefined,
-        );
-        return {
-          ...state,
-          messages: insertSorted(state.messages, syntheticNoticeMessage(event.id ?? `syn-${created}`, created, note)),
-        };
+        // Such a message wakes the session after its turn ended: show what the notification was about.
+        const metadata = { ...item.payload, ...item.payload?.metadata };
+        const card = syntheticCard(str(d, "inboxID") || messageIdOf(event, `syn-${created}`), created, { ...item.payload, metadata });
+        return { ...state, messages: insertSorted(state.messages, card) };
       }
       if (item?.type !== "user") return state;
       const id = str(d, "inboxID");
@@ -181,15 +210,10 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       };
     }
     case "session.synthetic": {
-      const note = syntheticNotice(
-        str(d, "text") || str(d, "description"),
-        str(d, "description"),
-        d.metadata as Record<string, unknown> | undefined,
-      );
-      return {
-        ...state,
-        messages: insertSorted(state.messages, syntheticNoticeMessage(event.id ?? `syn-${created}`, created, note)),
-      };
+      const message = { text: str(d, "text"), description: str(d, "description"), metadata: d.metadata as Data | undefined };
+      const parsed = parseSubagentReport(message.description || message.text);
+      if (parsed) return { ...state, subagentReports: { ...(state.subagentReports ?? {}), [parsed.sessionId]: parsed.report } };
+      return { ...state, messages: insertSorted(state.messages, syntheticCard(messageIdOf(event, `syn-${created}`), created, message)) };
     }
     case "session.execution.started": {
       const [nextId, ...remaining] = state.queuedTurnIds ?? [];
@@ -246,7 +270,8 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
         ...base,
         turns: withOpenTurn(base, (t) => ({
           ...t,
-          steps: (t.steps ?? 0) + 1,
+          // The server starts a step again under the same message when it retries it.
+          steps: (t.steps ?? 0) + (state.messages.some((m) => m.id === msgId) ? 0 : 1),
           // First step wins, even if this turn was opened before the first event arrived.
           model: usableModel(t.model) ? t.model : usableModel(stepModel) ? stepModel : t.model,
         })),
@@ -254,7 +279,15 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       return updateAssistant(
         counted,
         msgId,
-        (m) => ({ ...m, agent: str(d, "agent") || m.agent, model: asModelRef(d.model) ?? m.model, done: false }),
+        (m) => ({
+          ...m,
+          agent: str(d, "agent") || m.agent,
+          model: asModelRef(d.model) ?? m.model,
+          done: false,
+          finish: undefined,
+          error: undefined,
+          retry: undefined,
+        }),
         () => ({ kind: "assistant", id: msgId, created, agent: str(d, "agent"), parts: [], done: false }),
       );
     }
@@ -357,18 +390,15 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       }));
       const withTurns: ChatState = {
         ...withMessage,
-        turns: withOpenTurn(state, (t) => ({
-          ...t,
-          tokens: addTokens(t.tokens, tokens),
-          cost: typeof d.cost === "number" ? (t.cost ?? 0) + d.cost : t.cost,
-        })),
+        turns: spend(state, d),
       };
       return withTouchedFiles(withTurns, d.files);
     }
     case "session.step.failed": {
+      const spent = contextTokensOf(d.tokens as TokenUsage | undefined);
       const error = d.error as StructuredError | undefined;
       return withTouchedFiles(
-        updateAssistant(state, msgId, (m) => ({
+        updateAssistant({ ...state, contextTokens: spent ?? state.contextTokens, turns: spend(state, d) }, msgId, (m) => ({
           ...m,
           done: true,
           retry: undefined,
@@ -383,6 +413,24 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
         })),
         d.files,
       );
+    }
+    case "session.message.content.updated": {
+      // The server rewrote what a reply contains.
+      const id = str(d, "messageID");
+      if (!state.messages.some((m) => m.id === id)) return state;
+      return updateAssistant(state, id, (m) => ({ ...m, parts: partsFromContent(normalizeList(d.content, normalizeAssistantContent)) }));
+    }
+    case "session.revert.committed": {
+      // Rolled back, possibly from another client: this message and all that follow are gone.
+      const at = state.messages.findIndex((m) => m.id === str(d, "to"));
+      if (at === -1) return state;
+      const removed = state.messages[at].created;
+      return {
+        ...state,
+        contextTokens: undefined,
+        messages: state.messages.slice(0, at),
+        turns: state.turns.filter((t) => t.started < removed),
+      };
     }
     case "session.retry.scheduled": {
       const error = d.error as StructuredError | undefined;
@@ -402,7 +450,7 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
         retry: undefined,
         lastError: error,
         turns: endTurn(state, created),
-        messages: insertSorted(s.messages, notice(event.id ?? `err-${created}`, created, "error", "failed", error.message)),
+        messages: insertSorted(s.messages, notice(messageIdOf(event, `err-${created}`), created, "error", "failed", error.message)),
       };
     }
     case "session.execution.interrupted": {
@@ -412,7 +460,10 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
         busy: false,
         retry: undefined,
         turns: endTurn(state, created),
-        messages: insertSorted(s.messages, notice(event.id ?? `int-${created}`, created, "warning", "interrupted", str(d, "reason"))),
+        messages: insertSorted(
+          s.messages,
+          notice(messageIdOf(event, `int-${created}`), created, "warning", "interrupted", str(d, "reason")),
+        ),
       };
     }
     case "session.usage.updated": {
@@ -436,35 +487,23 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       if (state.messages.some((m) => m.kind === "notice" && m.code === "compacting")) return state;
       return {
         ...state,
-        messages: insertSorted(state.messages, notice(event.id ?? `cmp-${created}`, created, "info", "compacting", str(d, "reason"))),
+        messages: insertSorted(
+          state.messages,
+          notice(str(d, "inputID") || messageIdOf(event, `cmp-${created}`), created, "info", "compacting", str(d, "reason")),
+        ),
       };
     }
     case "session.compaction.delta":
       // Progress details do not change the one-line marker; the ended/failed event settles it.
       return state;
-    case "session.compaction.failed": {
-      const error = (d.error as StructuredError | undefined)?.message ?? "";
-      return {
-        ...state,
-        messages: insertSorted(
-          state.messages.filter((m) => !(m.kind === "notice" && m.code === "compacting")),
-          notice(event.id ?? `cmpfail-${created}`, created, "error", "compactionFailed", error),
-        ),
-      };
-    }
+    case "session.compaction.failed":
+      return settleCompaction(state, event, created, "compactionFailed", (d.error as StructuredError | undefined)?.message ?? "");
     case "session.compaction.ended":
-      return {
-        ...state,
-        contextTokens: undefined,
-        messages: insertSorted(
-          state.messages.filter((m) => !(m.kind === "notice" && m.code === "compacting")),
-          notice(event.id ?? `cmp-${created}`, created, "info", "compaction", ""),
-        ),
-      };
+      return settleCompaction({ ...state, contextTokens: undefined }, event, created, "compaction", "");
     case "session.shell.started": {
       const shell = (d.shell as { id?: unknown; command?: unknown } | undefined) ?? {};
       const note = notice(
-        event.id ?? `shell-${created}`,
+        messageIdOf(event, `shell-${created}`),
         created,
         "info",
         "userShell",
@@ -481,7 +520,7 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
       const rest = state.messages.filter((m) => m !== running);
       const command = typeof shell.command === "string" ? shell.command : running?.kind === "notice" ? running.text : "";
       // Keep the card where the command started, now with how it ended and its output.
-      const finished = shellNotice(event.id ?? `shell-${created}`, running?.created ?? created, {
+      const finished = shellNotice(messageIdOf(event, `shell-${created}`), running?.created ?? created, {
         id,
         command,
         status: typeof shell.status === "string" ? shell.status : undefined,
@@ -539,9 +578,9 @@ export function applyEvent(state: ChatState, event: ServerEvent): ChatState {
 function finishAll(state: ChatState): ChatState {
   let changed = false;
   const messages = state.messages.map((m) => {
-    if (m.kind !== "assistant" || m.done) return m;
+    if (m.kind !== "assistant" || (m.done && !m.retry)) return m;
     changed = true;
-    return { ...m, done: true };
+    return { ...m, done: true, retry: undefined };
   });
   return changed ? { ...state, messages } : state;
 }

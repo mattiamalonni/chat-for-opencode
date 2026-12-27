@@ -42,7 +42,8 @@ describe("embedded OpenCode SDK", () => {
   const events: ServerEvent[] = [];
 
   beforeAll(async () => {
-    dir = realpathSync(mkdtempSync(join(tmpdir(), "oc-e2e-")));
+    // `.native` also expands a Windows short name (`RUNNER~1`): Node aborts when it watches such a folder.
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), "oc-e2e-")));
     execFileSync("git", ["init", "-q"], { cwd: dir });
     if (process.env.OC_E2E_LOCAL) {
       local = await startLocalModel();
