@@ -8,6 +8,7 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 - **User — Export:** the heading above the model's reasoning in an exported conversation now follows
   the display language of VS Code.
+- **User — Support prompt:** pressing Escape as soon as the prompt appears now always closes it.
 - **Internal — Robustness and tests:** every session refresh now ignores answers from a replaced
   connection, a restarted event stream starts with a fresh backoff, and the coverage floors are higher.
 

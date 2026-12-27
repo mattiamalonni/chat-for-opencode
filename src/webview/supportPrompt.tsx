@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { SupportPromptAction } from "../shared/supportPrompt";
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
@@ -26,7 +26,8 @@ export function SupportPrompt({ onClose }: { onClose: () => void }) {
   const dismissRef = useRef(dismiss);
   dismissRef.current = dismiss;
 
-  useEffect(() => {
+  // Before paint: an Escape pressed as soon as the dialog shows must not be lost.
+  useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>(".support-action")?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
