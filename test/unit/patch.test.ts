@@ -79,6 +79,34 @@ describe("patch", () => {
     expect(applyPatch("a\r\nz\r\n", "@@ -1,1 +1,1 @@\n-a\n+b\n")).toBe("b\r\nz\r\n");
   });
 
+  it("applies the CRLF patches a Windows checkout produces, in both directions", () => {
+    const patch = "--- f\n+++ f\n@@ -1,3 +1,3 @@\n a\r\n-b\r\n+B\r\n c\r\n";
+    expect(applyPatch("a\r\nb\r\nc\r\n", patch)).toBe("a\r\nB\r\nc\r\n");
+    expect(applyPatch("a\r\nB\r\nc\r\n", patch, { reverse: true })).toBe("a\r\nb\r\nc\r\n");
+    // A patch saved with CRLF throughout must not bring those endings into an LF file.
+    expect(applyPatch("a\nb\nc\n", patch.replace(/\r?\n/g, "\r\n"))).toBe("a\nB\nc\n");
+  });
+
+  it("leaves the endings of untouched lines alone in a file that mixes them", () => {
+    expect(applyPatch("a\r\nb\nc\r\n", "@@ -2 +2 @@\n-b\n+B\n")).toBe("a\r\nB\nc\r\n");
+    expect(applyPatch("a\r\nb", "@@ -2 +2,2 @@\n b\n+c\n")).toBe("a\r\nb\r\nc\r\n");
+  });
+
+  it("accepts the wrong line numbers and counts models write", () => {
+    const hunk = (header: string) => `--- f\n+++ f\n${header}\n a\n-b\n+B\n c\n`;
+    for (const header of ["@@ -1,2 +1,2 @@", "@@ -1,9 +1,9 @@", "@@ -1 +1 @@", "@@ -40,3 +40,3 @@"])
+      expect(applyPatch("a\nb\nc\nd\n", hunk(header))).toBe("a\nB\nc\nd\n");
+  });
+
+  it("keeps the files of a multi-file patch apart and never applies it to one of them", () => {
+    const two = `${TOOL_PATCH}--- b.txt\n+++ b.txt\n@@ -1 +1 @@\n-c\n+d\n`;
+    expect(diffRows(two).map((row) => row.text)).toEqual(["a", "b", "", "c", "d"]);
+    expect(applyPatch("a\nc\n", two)).toBeUndefined();
+    // A removed `-- x` line is not the header of a file.
+    expect(applyPatch("-- old\nx\n", "--- f\n+++ f\n@@ -1,2 +1,2 @@\n--- old\n+-- new\n x\n")).toBe("-- new\nx\n");
+    expect(applyPatch("-- a\nx\n", "@@ -1,2 +1,2 @@\n--- a\n+++ b\n x\n")).toBe("++ b\nx\n");
+  });
+
   it("returns undefined when the content does not match", () => {
     expect(applyPatch("something else\n", TOOL_PATCH)).toBeUndefined();
   });
