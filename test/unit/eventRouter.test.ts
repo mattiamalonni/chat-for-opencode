@@ -30,7 +30,8 @@ function setup(overrides: Partial<EventRouterHooks> = {}) {
     postSessionEvent: vi.fn(),
     subagents,
     permissions: { forgetRequest: vi.fn(), enabled: vi.fn(() => false) },
-    ownership: { owns: vi.fn(() => true), learn: vi.fn(), forget: vi.fn() },
+    ownership: { owns: vi.fn(() => true), whenResolved: vi.fn(), learn: vi.fn(), forget: vi.fn() },
+    forgetListed: vi.fn(),
     external: { observe: vi.fn(), forget: vi.fn() },
     postExternalCard: vi.fn(),
     execution: new ExecutionStateService(),
@@ -82,6 +83,30 @@ describe("ChatEventRouter", () => {
     expect(hooks.scheduleChanges).toHaveBeenCalledTimes(1);
     router.route(event("session.step.ended", { sessionID: "s1", files: [] }));
     expect(hooks.scheduleChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes a request that arrived while its session was still unknown", () => {
+    const waiting: Array<() => void> = [];
+    let known = false;
+    const { router, hooks } = setup({
+      ownership: { owns: () => known, whenResolved: (_id, then) => waiting.push(then), learn: vi.fn(), forget: vi.fn() },
+    });
+    router.route(event("permission.asked", { sessionID: "old", id: "req-1" }));
+    router.route(event("session.text.delta", { sessionID: "old", delta: "x" }));
+    expect(hooks.external.observe).not.toHaveBeenCalled();
+    // The text of a session that is not open is not worth keeping.
+    expect(waiting).toHaveLength(1);
+    known = true;
+    waiting.forEach((then) => then());
+    expect(hooks.external.observe).toHaveBeenCalledWith(expect.objectContaining({ type: "permission.asked" }), "old", false, false);
+  });
+
+  it("takes a session deleted or archived elsewhere off the list", () => {
+    const { router, hooks } = setup();
+    router.route(event("session.deleted", { sessionID: "a" }));
+    router.route(event("session.archived", { sessionID: "b" }));
+    expect(vi.mocked(hooks.forgetListed).mock.calls).toEqual([["a"], ["b"]]);
+    expect(hooks.scheduleSessions).toHaveBeenCalledTimes(2);
   });
 
   it("forwards job events to the job registry", () => {
@@ -175,7 +200,10 @@ describe("ChatEventRouter", () => {
 
 it("logs turns of this workspace only, and names subagents without mistaking the open chat for one", () => {
   const turns = { observe: vi.fn() };
-  const { router, subagents } = setup({ turns, ownership: { owns: (id) => id !== "other", learn: vi.fn(), forget: vi.fn() } });
+  const { router, subagents } = setup({
+    turns,
+    ownership: { owns: (id) => id !== "other", whenResolved: vi.fn(), learn: vi.fn(), forget: vi.fn() },
+  });
   subagents.isTracked.mockReturnValue(true);
   for (const id of ["s1", "child", "other"]) router.route(event("session.execution.started", { sessionID: id }));
   expect(turns.observe.mock.calls.map(([, sid, child]) => [sid, child])).toEqual([

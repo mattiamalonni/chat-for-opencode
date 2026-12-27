@@ -100,6 +100,18 @@ export class ChatFileActions {
       await vscode.env.openExternal(vscode.Uri.parse(href));
       return;
     }
-    await this.openFile(href.replace(/^\.\//, "").replace(/#L(\d+).*$/, ":$1"));
+    // A link in a reply is a URL: spaces and accents are encoded, and a fragment is not part of the path.
+    let file = href
+      .replace(/^\.\//, "")
+      .replace(/#L(\d+).*$/, ":$1")
+      .replace(/#.*$/, "");
+    if (!file) return;
+    try {
+      // `file:` URIs are decoded when they are parsed.
+      if (!file.startsWith("file:")) file = decodeURIComponent(file);
+    } catch {
+      // A stray `%` is part of the name.
+    }
+    await this.openFile(file);
   }
 }

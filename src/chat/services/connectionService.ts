@@ -5,7 +5,6 @@ import type { HostMessage } from "../../shared/protocol";
 import type { CatalogService } from "../catalogService";
 import type { ControllerState } from "./controllerState";
 import { SESSION_KEY } from "../storageKeys";
-import { FileIndex } from "../context";
 import type { ChatViews } from "../views";
 import type { Generation } from "../generation";
 import type { ChatLifecycle } from "../lifecycle";
@@ -32,8 +31,7 @@ export interface ConnectionServiceDeps {
   sessionService: ChatSessionService;
   permissionActions: ChatPermissionActions;
   refreshActions: ChatRefreshActions;
-  getFileIndex(): FileIndex | undefined;
-  setFileIndex(index: FileIndex | undefined): void;
+  rebuildFileIndex(): void;
   postInit(): void;
   post(msg: HostMessage): void;
   onEvent(event: ServerEvent): void;
@@ -88,9 +86,7 @@ export class ChatConnectionService {
     this.abortConnectionRequests();
     this.d.state.connectionAbort = new AbortController();
     this.d.catalog.resetWarmUp();
-    this.d.getFileIndex()?.dispose();
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    this.d.setFileIndex(folders.length > 0 ? new FileIndex(folders, this.d.ctx.workspaceState) : undefined);
+    this.d.rebuildFileIndex();
     this.d.supervisor.openStream(
       conn,
       (event) => this.d.onEvent(event as ServerEvent),

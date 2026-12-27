@@ -36,6 +36,8 @@ export interface EventRouterHooks {
   /** Only sessions of this window's workspace are routed; the event stream itself is shared. */
   ownership: {
     owns(id: string): boolean;
+    /** Runs `then` when the directory of a session `owns()` did not know yet has been read. */
+    whenResolved(id: string, then: () => void): void;
     learn(raw: unknown): void;
     forget(id: string): void;
   };
@@ -44,6 +46,8 @@ export interface EventRouterHooks {
     observe(event: ServerEvent, sid: string | undefined, isCurrent: boolean, isChild: boolean): void;
     forget(sid: string): void;
   };
+  /** A session was deleted or archived, here or by another client: its row leaves the list. */
+  forgetListed(sid: string): void;
   /** Pending background jobs; optional so unit tests can drive the router without the registry. */
   jobs?: { observe(event: ServerEvent): void };
   /** Follows every turn in the log; optional for the same reason. */
@@ -64,6 +68,8 @@ const LIST_REFRESH_EVENTS = new Set([
   "session.created",
   "session.renamed",
   "session.deleted",
+  "session.archived",
+  "session.unarchived",
   "session.execution.started",
   "session.execution.succeeded",
   "session.execution.failed",
@@ -110,7 +116,12 @@ export class ChatEventRouter {
     }
     // The endpoint is shared across windows: drop events belonging to another workspace before
     // they can create cards, notifications or state changes here.
-    if (sid && !lifecycleEvent && !h.ownership.owns(sid)) return;
+    if (sid && !lifecycleEvent && !h.ownership.owns(sid)) {
+      // Not known yet, rather than foreign: a request or a turn's end must not be lost while its
+      // directory is read. The text of a turn is not needed for a session that is not open.
+      if (LIST_REFRESH_EVENTS.has(event.type)) h.ownership.whenResolved(sid, () => this.route(incoming));
+      return;
+    }
     const isCurrent = sid === h.getSessionId();
     const isChild = !!sid && h.subagents.isTracked(sid);
     if (sid && isCurrent) h.noteSessionEvent();
@@ -184,6 +195,7 @@ export class ChatEventRouter {
       h.ownership.forget(sid);
       if (h.subagents.hasChild(sid)) h.subagents.forget(sid);
     }
+    if ((event.type === "session.deleted" || event.type === "session.archived") && sid) h.forgetListed(sid);
 
     if (event.type === "permission.replied") {
       const requestId = (event.data as { requestID?: string }).requestID;

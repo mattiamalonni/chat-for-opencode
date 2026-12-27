@@ -82,6 +82,9 @@ describe("extracted controller services", () => {
     expect(updates).toEqual([{ drafts: { s1: "new" }, globalDraft: "g" }]);
     await actions.save(undefined, "global");
     expect(updates.at(-1)).toEqual({ drafts: { s1: "new" }, globalDraft: "global" });
+    // Sending clears the draft: nothing is left behind for that chat.
+    await actions.save("s1", "");
+    expect(updates.at(-1)).toEqual({ drafts: {}, globalDraft: "global" });
   });
 
   it("ChatFileActions posts attachments and notices and opens external links", async () => {
@@ -105,6 +108,23 @@ describe("extracted controller services", () => {
     await actions.openAttachment("file:///a");
     await actions.openLink("https://example.com");
     expect(vi.mocked((await import("vscode")).env.openExternal)).toHaveBeenCalled();
+  });
+
+  it("ChatFileActions opens the file a link in a reply points to", async () => {
+    const opened: string[] = [];
+    const actions = new ChatFileActions({
+      state: createControllerState(),
+      attachments: {} as never,
+      post: () => {},
+      logWarn: () => {},
+      isWithinWorkspace: vi.fn(async () => true),
+    });
+    vi.spyOn(actions, "openFile").mockImplementation(async (file) => void opened.push(file));
+    // As the renderer writes them: a link is a URL, so its spaces and accents are encoded.
+    for (const href of ["src/perch%C3%A9.ts", "./my%20file.md#L12-L20", "README.md#usage", "#usage", "100%.md", "file:///w/a%20b.ts"]) {
+      await actions.openLink(href);
+    }
+    expect(opened).toEqual(["src/perché.ts", "my file.md:12", "README.md", "100%.md", "file:///w/a%20b.ts"]);
   });
 
   it("ChatFileActions opens a clicked tool file even outside the workspace", async () => {
@@ -181,6 +201,56 @@ describe("extracted controller services", () => {
         items: [{ id: "u1", sessionID: "s1", time: { created: 2 }, type: "user", delivery: "queue", payload: { text: "queued" } }],
       },
     ]);
+  });
+
+  it("ChatRefreshActions keeps the queue and the changed files when they cannot be read", async () => {
+    const posted: unknown[] = [];
+    const failing = { inbox: vi.fn().mockRejectedValue(new Error("timeout")), diff: vi.fn().mockRejectedValue(new Error("timeout")) };
+    const actions = new ChatRefreshActions({
+      state: { ...createControllerState(), sessionId: "s1" },
+      lifecycle: { schedule: () => {} } as never,
+      getClient: () => failing as never,
+      post: (msg) => posted.push(msg),
+      refreshSessions: vi.fn(async () => {}),
+    });
+    await actions.refreshInbox();
+    await actions.refreshChanges();
+    expect(failing.inbox).toHaveBeenCalled();
+    expect(failing.diff).toHaveBeenCalled();
+    expect(posted).toEqual([]);
+  });
+
+  it("ChatPermissionActions reads the pending requests of the folder with one call", async () => {
+    const request = (id: string, sessionID: string) => ({ id, sessionID, action: "shell", resources: [] });
+    const approveOnce = vi.fn(async () => true);
+    const client = {
+      pendingRequests: vi.fn(async () => ({ permissions: [request("p1", "s1"), request("p2", "old")], forms: [] })),
+      listSessions: vi.fn(async () => [{ id: "s1" }, { id: "s2" }]),
+      permissions: vi.fn(async (id: string) => (id === "s2" ? [request("p3", "s2")] : [])),
+    };
+    const actions = new ChatPermissionActions({
+      state: { ...createControllerState(), sessionId: "s1" },
+      permissions: { enabled: () => true, approveOnce } as never,
+      subagents: { ids: () => [], isTracked: () => false } as never,
+      getClient: () => client as never,
+      getDirectory: () => "/w",
+      post: () => {},
+      postSessionEvent: () => {},
+      postExternal: () => {},
+      forgetExternalRequest: () => {},
+      log: () => {},
+    });
+    await actions.approvePending();
+    expect(approveOnce.mock.calls.map((call: unknown[]) => call.slice(1))).toEqual([
+      ["s1", "p1"],
+      ["old", "p2"],
+    ]);
+    expect(client.permissions).not.toHaveBeenCalled();
+
+    // A server without the list is still asked chat by chat.
+    client.pendingRequests.mockRejectedValue(new Error("404"));
+    await actions.approvePending();
+    expect(approveOnce.mock.calls.at(-1)?.slice(1)).toEqual(["s2", "p3"]);
   });
 
   it("ChatRefreshActions schedules refreshes and publishes inert results", async () => {

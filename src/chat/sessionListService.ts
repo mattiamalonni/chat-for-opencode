@@ -16,13 +16,18 @@ export interface SessionSearchResult {
   updated: number;
 }
 
+/** Fields the user never reads: a search for "assistant" or "build" would match every conversation. */
+const UNREADABLE_FIELDS = new Set(["id", "type", "status", "outcome", "agent", "model", "finish", "rawFinish", "snapshot", "mime"]);
+
 /** Collect all readable text out of an unknown wire value, for cross-session search snippets. */
 function searchableText(value: unknown): string {
-  if (typeof value === "string") return value;
+  // An inline attachment is its bytes in base64, where any short word can turn up.
+  if (typeof value === "string") return value.startsWith("data:") ? "" : value;
   if (Array.isArray(value)) return value.map(searchableText).join(" ");
   if (value && typeof value === "object") {
+    const isTool = (value as { type?: unknown }).type === "tool";
     return Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => key !== "id" && key !== "sessionID")
+      .filter(([key]) => !UNREADABLE_FIELDS.has(key) && !key.endsWith("ID") && !(isTool && key === "name"))
       .map(([, v]) => searchableText(v))
       .join(" ");
   }
@@ -41,14 +46,13 @@ export class SessionListService {
   private loadingMore = false;
   private readonly forks = new Set<string>();
   /**
-   * Deep state (busy/error from history, needsInput from the live endpoints) needs HTTP calls per
-   * session. Event bursts refresh the list many times per second, so reuse a short-lived result
-   * while `time.updated` is unchanged.
-   * The open session is always fetched: it is the one the user is looking at.
+   * Busy, waiting and error come from the history, which is read whole for every session. A settled
+   * one cannot change without moving its timestamps, so it is read once; one that is still working
+   * is read again after a moment, and at every refresh when it is the open chat.
    */
   private readonly summaryCache = new Map<
     string,
-    { updated: number; expires: number; busy: boolean; waiting: boolean; needsInput: boolean; error?: SessionSummary["error"] }
+    { stamp: string; expires: number; busy: boolean; waiting: boolean; needsInput: boolean; error?: SessionSummary["error"] }
   >();
   private readonly forkInfoCache = new Map<string, { info: SessionInfo; expires: number }>();
   /**
@@ -120,6 +124,8 @@ export class SessionListService {
     this.cursor = undefined;
     this.hasMore = false;
     this.forks.clear();
+    this.summaryCache.clear();
+    this.forkInfoCache.clear();
     this.postSessions();
   }
 
@@ -160,8 +166,16 @@ export class SessionListService {
     const pending = await client?.pendingInputSessions?.(signal).catch(() => undefined);
     return mapWithConcurrency(sessions, 6, async (info) => {
       const safe = normalizeSessionInfo(info) ?? info;
+      const isOpen = info.id === this.sessionId();
+      // A finished turn moves `idle` but not `updated`: every timestamp counts.
+      const stamp = `${safe.time.updated}:${safe.time.busy ?? ""}:${safe.time.idle ?? ""}`;
+      // Auto-approved permissions never reach the user, so they must not mark the row as waiting.
+      // Questions always do: they are answered by the user even with auto-approval enabled.
+      const waitsForUser = (hasPermission: boolean, hasForm: boolean) => hasForm || (hasPermission && !this.autoApproves?.(info.id));
       const cached = this.summaryCache.get(info.id);
-      if (cached && cached.updated === safe.time.updated && cached.expires > now && info.id !== this.sessionId()) {
+      if (cached && cached.stamp === stamp && (isOpen ? cached.expires === Infinity : cached.expires > now)) {
+        // Requests are not part of the history: use the list just read.
+        if (pending) cached.needsInput = waitsForUser(pending.permissions.has(info.id), pending.forms.has(info.id));
         const summary: SessionSummary = {
           ...toSessionSummary(safe),
           busy: cached.busy,
@@ -176,7 +190,7 @@ export class SessionListService {
       // ones whose busy/idle timestamps look settled (a failed turn can leave them stale). Without
       // the location-wide lists, the per-session endpoints are probed only for sessions that can
       // have a pending request.
-      const deep = !pending && (sessionLooksBusy(safe.time) || info.id === this.sessionId());
+      const deep = !pending && (sessionLooksBusy(safe.time) || isOpen);
       const [messages, permissions, forms] = await Promise.all([
         client.messages(info.id, 2000, signal).catch(() => undefined),
         deep ? client.permissions(info.id, signal).catch(() => []) : [],
@@ -184,14 +198,12 @@ export class SessionListService {
       ]);
       const hasForm = pending ? pending.forms.has(info.id) : forms.length > 0;
       const hasPermission = pending ? pending.permissions.has(info.id) : permissions.length > 0;
-      // Auto-approved permissions never reach the user, so they must not mark the row as waiting.
-      // Questions always do: they are answered by the user even with auto-approval enabled.
-      const needsInput = hasForm || (hasPermission && !this.autoApproves?.(info.id));
-      const summary = toSessionSummary(safe, messages && messages, needsInput);
+      const summary = toSessionSummary(safe, messages, waitsForUser(hasPermission, hasForm));
+      const settled = !!pending && !!messages && !summary.busy && !summary.waiting;
       if (this.summaryCache.size > 200) this.summaryCache.delete(this.summaryCache.keys().next().value as string);
       this.summaryCache.set(info.id, {
-        updated: safe.time.updated,
-        expires: Date.now() + 3000,
+        stamp,
+        expires: settled ? Infinity : Date.now() + 3000,
         busy: summary.busy,
         waiting: summary.waiting ?? false,
         needsInput: summary.needsInput,
@@ -213,7 +225,7 @@ export class SessionListService {
     const signal = abort.signal;
     const token = this.generation.bump();
     try {
-      const { items, next } = await client.listSessionsPage(directory, this.pageSize(), undefined, signal);
+      const { items, next } = await client.listSessionsPage(directory, this.pageSize(), undefined, signal, false);
       // A server that omits `time` must not abort the whole refresh (caller would see an empty picker).
       const sessions = items.map((s) => normalizeSessionInfo(s) ?? s).filter((s) => !s.parentID && !s.time.archived);
       // Forks are child sessions, so they never appear in the parent-only page. Keep the ones this
@@ -281,7 +293,9 @@ export class SessionListService {
       }
       const summaries = await this.toSummaries(fresh, abort.signal);
       if (!this.pagingGeneration.is(token) || abort.signal.aborted) return;
-      this.items.push(...summaries);
+      // A refresh may have run meanwhile: a chat used just now has moved to the first page.
+      const listed = new Set(this.items.map((s) => s.id));
+      this.items = [...this.items, ...summaries.filter((s) => !listed.has(s.id))];
       this.cursor = next;
       this.hasMore = !!next;
       this.postSessions();
@@ -316,7 +330,7 @@ export class SessionListService {
         if (cursor && cursors.has(cursor)) break;
         if (cursor) cursors.add(cursor);
         const page = await client
-          .listSessionsPage(directory, 100, cursor, signal)
+          .listSessionsPage(directory, 100, cursor, signal, false)
           .catch(() => ({ items: [] as SessionInfo[], next: undefined as string | undefined }));
         if (signal.aborted) return [];
         const candidates = page.items

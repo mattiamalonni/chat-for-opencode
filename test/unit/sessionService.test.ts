@@ -5,6 +5,7 @@ vi.mock("vscode", () => ({
   workspace: { getConfiguration: () => ({ get: (_key: string, fallback?: unknown) => fallback }) },
 }));
 
+import { ApiError } from "../../src/client/http";
 import type { ConnectionStatus, HostMessage, UiError } from "../../src/shared/protocol";
 import { BoundedSet } from "../../src/shared/boundedSet";
 import { CatalogService } from "../../src/chat/catalogService";
@@ -90,6 +91,7 @@ function setup(initialModels: unknown[], autoApprove = false) {
     client,
     execution,
     turns: deps.turns,
+    publishInbox: deps.refreshActions.publishInbox,
     catalog,
     state,
     statuses,
@@ -192,6 +194,45 @@ describe("ChatSessionService history failures", () => {
     expect(t.client.messages).toHaveBeenCalledTimes(1);
     expect(sessions(t.posted)).toHaveLength(1);
     expect(t.state.lastKnownMessage).toEqual({ sessionId: "s1", id: "msg_2" });
+    t.service.stopLivePoll();
+  });
+});
+
+describe("ChatSessionService request failures", () => {
+  const info = { id: "s1", title: "Chat", time: { created: 1, updated: 1 } } as never;
+  const shown = (posted: HostMessage[]) => posted.filter((m) => m.type === "session" || m.type === "sessionDelta");
+
+  function open() {
+    const t = setup([MODEL]);
+    t.state.sessionId = "s1";
+    t.state.status = "connected";
+    t.state.lastKnownMessage = { sessionId: "s1", id: "msg_1" };
+    return t;
+  }
+
+  it.each(["permissions", "forms"] as const)("keeps the open cards when the %s cannot be read", async (endpoint) => {
+    const t = open();
+    t.client[endpoint].mockRejectedValue(new Error("timeout"));
+    await t.service.loadSession(info);
+    await t.service.resyncNow();
+    // An empty list here removed the card of a request the turn was still waiting for.
+    expect(shown(t.posted)).toEqual([]);
+    t.service.stopLivePoll();
+  });
+
+  it("goes on without the lists a server does not have", async () => {
+    const t = open();
+    t.client.permissions.mockRejectedValue(new ApiError("Not found", 404));
+    await t.service.loadSession(info);
+    expect(shown(t.posted)).toHaveLength(1);
+    t.service.stopLivePoll();
+  });
+
+  it("keeps the queued prompts when they cannot be read", async () => {
+    const t = open();
+    t.client.inbox.mockRejectedValue(new Error("timeout"));
+    await t.service.loadSession(info);
+    expect(t.publishInbox).not.toHaveBeenCalled();
     t.service.stopLivePoll();
   });
 });

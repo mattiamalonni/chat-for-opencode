@@ -26,7 +26,7 @@ function asSessionLike(raw: unknown): SessionLike | undefined {
 
 export class SessionOwnershipService {
   private readonly dirById = new Map<string, string>();
-  private readonly resolving = new Set<string>();
+  private readonly resolving = new Map<string, Promise<void>>();
   private lastPrime = 0;
   private priming: Promise<void> | undefined;
 
@@ -88,12 +88,25 @@ export class SessionOwnershipService {
     if (this.resolving.has(id)) return;
     const client = this.client();
     if (!client) return;
-    this.resolving.add(id);
-    void client
+    const lookup = client
       .getSession(id)
       .then((info) => this.learn(info))
       .catch((err: unknown) => this.log(`[chat] session ownership lookup failed for ${id}: ${describeError(err)}`))
-      .finally(() => this.resolving.delete(id));
+      .finally(() => {
+        if (this.resolving.get(id) === lookup) this.resolving.delete(id);
+      });
+    this.resolving.set(id, lookup);
+  }
+
+  /**
+   * Runs `then` once the lookup started by `owns(id)` has found the session's directory. The stream
+   * has no replay, so an event that arrived meanwhile would otherwise be lost.
+   */
+  whenResolved(id: string, then: () => void): void {
+    const client = this.client();
+    void this.resolving.get(id)?.then(() => {
+      if (client === this.client() && this.dirById.has(id)) then();
+    });
   }
 
   /**

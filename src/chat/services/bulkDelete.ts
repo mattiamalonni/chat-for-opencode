@@ -82,6 +82,4 @@ export class ChatBulkDelete {
       if (this.d.state.deleteAllAbort === abort) this.d.state.deleteAllAbort = undefined;
     }
   }
-
-  /** Ask the server to compact the current session (runs at the next step boundary). */
 }
