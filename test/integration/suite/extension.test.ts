@@ -176,20 +176,18 @@ describe("chat-for-opencode extension", () => {
     // Drive one poll explicitly: the 2s timer is timing-sensitive on slow CI runners. This still
     // exercises the exact host path used by the timer (history tail -> sessionDelta).
     await controller.pollNow();
-    // Any delta since the mark counts, not just the newest one: a reconnect resync can post an
-    // empty delta afterwards and hide the update that actually folded the external prompt in.
-    const delta = await waitFor(
+    // Any update since the mark counts, not just the newest one: a reconnect resync can post an
+    // empty delta afterwards, and the reload that follows a turn can bring the prompt in first.
+    const shown = await waitFor(
       () =>
         posted
           .slice(mark)
-          .find(
-            (m): m is Extract<HostMessage, { type: "sessionDelta" }> =>
-              m.type === "sessionDelta" && m.delta.messages.some((x) => x.type === "user" && x.text === "from the tui"),
-          ),
+          .flatMap((m) => (m.type === "sessionDelta" ? m.delta.messages : m.type === "session" ? (m.session?.messages ?? []) : []))
+          .find((x) => x.type === "user" && x.text === "from the tui"),
       "external prompt folded into the conversation",
       12_000,
     );
-    assert.ok(delta);
+    assert.ok(shown);
   });
 
   it("asks for permission in the overlay and only proceeds after the reply, then lists changed files", async () => {

@@ -479,8 +479,6 @@ export class ChatSessionService {
     const permissions = normalizeList(rawPermissions ?? [], normalizePermission);
     const busy = busyOverride ?? sessionIsBusy(info.time, messages);
     this.syncExecution(info.id, mark, busy, info, permissions, forms);
-    const newest = messages.at(-1);
-    this.d.state.lastKnownMessage = newest ? { sessionId: info.id, id: newest.id } : undefined;
     // Requests granted automatically must not linger as cards when the chat's toggle is on.
     const pending = await this.d.permissions.filterPending(client, info.id, permissions);
     // `filterPending` performs real HTTP calls (auto-approve). A session switch while it is in
@@ -499,6 +497,9 @@ export class ChatSessionService {
       if (stale?.()) return;
     }
     this.d.catalog.publish();
+    // Only now that they are shown: marked before a load that is then dropped, they would never be read again.
+    const newest = messages.at(-1);
+    this.d.state.lastKnownMessage = newest ? { sessionId: info.id, id: newest.id } : undefined;
     this.d.post({
       type: "session",
       session: {
