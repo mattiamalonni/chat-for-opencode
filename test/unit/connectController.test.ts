@@ -10,6 +10,7 @@ vi.mock("vscode", () => ({
 import type * as vscode from "vscode";
 import { ConnectController, type ConnectControllerDeps } from "../../src/connect/controller";
 import type { ConnectHostMessage, ConnectWebviewMessage } from "../../src/shared/protocol";
+import { isConnectHostMessage } from "../../src/shared/protocolGuards";
 import { STRINGS } from "../../src/shared/strings";
 
 function setup(onChanged: ConnectControllerDeps["onChanged"]) {
@@ -85,6 +86,26 @@ describe("Connect panel after a credential change", () => {
       await vi.advanceTimersByTimeAsync(1500);
       expect(t.posted.some((m) => m.type === "attemptClosed")).toBe(true);
       expect(t.notices()).toEqual([{ type: "notice", kind: "error", message: STRINGS.connectRefreshFailed }]);
+      t.controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting for a sign-in that expired, and says so", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup(async () => undefined);
+      const client = t.client as typeof t.client & { startOAuth: ReturnType<typeof vi.fn> };
+      client.startOAuth = vi.fn(async () => ({ attemptID: "a1", url: "https://example.test/login", mode: "auto" }));
+      client.oauthStatus.mockResolvedValue({ status: "expired" });
+      await t.send({ type: "startOAuth", integrationID: "copilot", methodID: "oauth", answer: {} });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(client.oauthStatus).toHaveBeenCalledTimes(1);
+      expect(t.posted.some((m) => m.type === "attemptClosed")).toBe(true);
+      expect(t.notices()).toEqual([{ type: "notice", kind: "error", message: STRINGS.connectExpired }]);
+      // The panel checks every message it receives: one it refuses would never be shown.
+      for (const msg of t.posted) expect(isConnectHostMessage(msg)).toBe(true);
       t.controller.dispose();
     } finally {
       vi.useRealTimers();

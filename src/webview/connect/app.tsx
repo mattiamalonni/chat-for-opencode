@@ -147,7 +147,7 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
         case "attemptStatus":
           setStatus({ status: msg.status, message: msg.message });
           // Fallback for a host that reports the terminal state without closing the attempt.
-          if (msg.status === "complete" || msg.status === "failed") {
+          if (msg.status === "complete" || msg.status === "failed" || msg.status === "expired") {
             setAttempt(null);
             setCode("");
             setView({ kind: "list" });

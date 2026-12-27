@@ -29,6 +29,11 @@ describe("webview → host boundary", () => {
     expect(isWebviewMessage("ready")).toBe(false);
     expect(isWebviewMessage({})).toBe(false);
     expect(isWebviewMessage({ type: "notAProtocolMessage" })).toBe(false);
+    // Names every object inherits are not message types either.
+    for (const type of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
+      expect(isWebviewMessage({ type })).toBe(false);
+      expect(isHostMessage({ type })).toBe(false);
+    }
     expect(isWebviewMessage({ type: "send", text: 42, attachments: [], context: [] })).toBe(false);
     expect(isWebviewMessage({ type: "send", text: "x", attachments: [{}], context: [] })).toBe(false);
     expect(isWebviewMessage({ type: "send", text: "x", attachments: [], context: [], delivery: "steer-now" })).toBe(false);
