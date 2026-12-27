@@ -94,7 +94,7 @@ describe("host-side execution state", () => {
     ] as unknown as (
       this: {
         d: {
-          state: { failedPrompt: unknown };
+          state: { failedPrompt: unknown; sessionId: string };
           draftActions: { save: (sid: string, text: string) => Promise<void> };
           execution: ExecutionStateService;
           post: (msg: unknown) => void;
@@ -113,7 +113,7 @@ describe("host-side execution state", () => {
     execution.onDidChange((state) => published.push(state));
     const token = execution.generation.bump();
     const c = {
-      state: { failedPrompt: undefined },
+      state: { failedPrompt: undefined, sessionId: "s1" },
       draftActions: { save: vi.fn(async () => undefined) },
       execution,
       post: vi.fn(),

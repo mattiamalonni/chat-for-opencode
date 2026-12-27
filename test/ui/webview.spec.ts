@@ -4503,6 +4503,20 @@ test("a failed prompt returns to the composer without overwriting newer typing",
   await expect(input).toHaveValue("");
 });
 
+test("files of a prompt that failed in another chat wait in that chat", async ({ page }) => {
+  await boot(page);
+  const open = (id: string) => host(page, { type: "session", session: { id, busy: false, messages: [], permissions: [], forms: [] } });
+  const file = page.getByText("notes.md");
+  await open("s2");
+  const attachments = [{ uri: "file:///work/notes.md", name: "notes.md", kind: "file" as const }];
+  await host(page, { type: "draftRestored", sessionId: S1, text: "for the first chat", attachments });
+  await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toHaveValue("");
+  await expect(file).toHaveCount(0);
+  await open(S1);
+  await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toHaveValue("for the first chat");
+  await expect(file).toBeVisible();
+});
+
 test("the composer forks and the header compacts the current session only while idle", async ({ page }) => {
   await boot(page);
   await host(page, { type: "session", session: { id: S1, busy: false, messages: [], permissions: [], forms: [] } });

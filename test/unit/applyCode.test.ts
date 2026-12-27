@@ -44,6 +44,17 @@ describe("code proposals", () => {
   });
 });
 
+describe("patch detection", () => {
+  it.each(["# Title\n\n--- note\n\ntext\n", "--- users\nselect 1;\n", "+++ \nfront matter\n"])("treats %j as a full file", (text) => {
+    expect(buildProposal("old\n", text)).toEqual({ mode: "file", content: text });
+  });
+
+  it("refuses a patch without usable hunks instead of proposing no change", () => {
+    expect(buildProposal("old\n", "--- a.txt\n+++ b.txt\n@@ @@\n-old\n+new\n")).toBeUndefined();
+    expect(buildProposal("old\n", "@@ ... @@\n-old\n+new\n")).toBeUndefined();
+  });
+});
+
 describe("ApplyCodeService", () => {
   it("previews first and writes only after Accept", async () => {
     const h = hooks({ confirm: vi.fn(async () => false) });

@@ -53,7 +53,9 @@ export class ChatSessionService {
     const client = this.d.getClient();
     if (!client || !this.d.state.folder) return;
     const generation = this.d.lifecycle.generations.load.bump();
-    const stale = () => !this.d.lifecycle.generations.load.is(generation);
+    // A server that fails during the load drops the client and reports its error: this load must not
+    // replace that with "connected".
+    const stale = () => !this.d.lifecycle.generations.load.is(generation) || client !== this.d.getClient();
     this.d.state.contractObservations = {};
     this.d.state.contract = emptyContract;
     let catalogError: string | undefined;
@@ -335,6 +337,11 @@ export class ChatSessionService {
     return this.resync();
   }
 
+  /**
+   * The event stream is live-only, so a missed terminal event can leave the webview showing an
+   * incomplete turn forever. After each turn, re-read the session and replace the webview state.
+   * Skipped when another prompt starts meanwhile, since its live events are newer than the snapshot.
+   */
   scheduleReconcile(): void {
     const sid = this.d.state.sessionId;
     const generation = this.d.execution.generation.current();

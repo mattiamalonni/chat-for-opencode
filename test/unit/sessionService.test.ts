@@ -216,4 +216,15 @@ describe("ChatSessionService connection changes", () => {
     expect(t.posted.filter((m) => m.type === "session" || m.type === "sessionDelta")).toHaveLength(0);
     t.service.stopLivePoll();
   });
+
+  it("does not report connected when the server fails during the initial load", async () => {
+    const t = setup([MODEL]);
+    t.state.sessionId = "s1";
+    t.client.getSession.mockImplementationOnce(async () => {
+      t.replaceClient();
+      throw new Error("server gone");
+    });
+    await t.service.loadAll().catch(() => undefined);
+    expect(t.statuses).toEqual([]);
+  });
 });

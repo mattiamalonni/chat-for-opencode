@@ -1,4 +1,4 @@
-import { applyPatch } from "../shared/patch";
+import { applyPatch, parseHunks } from "../shared/patch";
 
 /**
  * Turns a code block from a reply into a reviewable file proposal.
@@ -13,16 +13,18 @@ export interface CodeProposal {
   content: string;
 }
 
-const PATCH_START = /^(?:diff --git |@@ |--- |\+\+\+ )/m;
+/** A header alone also counts, so a patch with broken hunks is refused instead of replacing the file. */
+const PATCH_HEADER = /^\s*(?:diff --git |@@ )|^--- .*\r?\n\+\+\+ /m;
 
+/** One `--- ` line is not enough: Markdown rules and SQL comments start like that too. */
 export function looksLikePatch(text: string): boolean {
-  return PATCH_START.test(text);
+  return PATCH_HEADER.test(text) || parseHunks(text).length > 0;
 }
 
 /** Full-file blocks are written verbatim; unified diffs are applied to the current file. */
 export function buildProposal(current: string, text: string): CodeProposal | undefined {
   if (looksLikePatch(text)) {
-    const applied = applyPatch(current, text);
+    const applied = parseHunks(text).length > 0 ? applyPatch(current, text) : undefined;
     return applied === undefined ? undefined : { mode: "patch", content: applied };
   }
   return { mode: "file", content: text };

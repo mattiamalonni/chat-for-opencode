@@ -14,6 +14,9 @@ import { PromptLibraryService } from "../promptLibrary";
 
 type FolderGetter = () => vscode.WorkspaceFolder | undefined;
 
+/** Enough for a large repository while the picker stays quick to open. */
+const MAX_PICK_FILES = 5000;
+
 async function readUri(uri: vscode.Uri): Promise<string | undefined> {
   try {
     return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
@@ -62,7 +65,7 @@ export function createApplyCodeService(d: ApplyCodeAdapterDeps): ApplyCodeServic
     },
     resolve: (targetPath) => d.resolve(targetPath),
     pickPath: async (candidates) => {
-      const files = await vscode.workspace.findFiles("**/*", "**/node_modules/**", 200);
+      const files = await vscode.workspace.findFiles("**/*", "**/node_modules/**", MAX_PICK_FILES);
       const items = [...new Set([...candidates, ...files.map((uri) => vscode.workspace.asRelativePath(uri, false))])];
       return vscode.window.showQuickPick(items, { placeHolder: vscode.l10n.t("Choose a file to apply this code to") });
     },

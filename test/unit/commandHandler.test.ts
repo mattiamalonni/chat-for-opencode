@@ -352,4 +352,23 @@ describe("ChatCommandHandler", () => {
     await selected.handler.handle(msg({ type: "selectFolder", uri: "file:///ws" }));
     expect(selected.hooks.switchFolder).toHaveBeenCalledWith(folder);
   });
+
+  it("/undo waits for a turn that is asking for permission", async () => {
+    const { handler, hooks } = setup();
+    hooks.execution.start("s1");
+    hooks.execution.observe("permission.asked", "s1", "s1", "p1");
+    await handler.handle(msg({ type: "send", text: "/undo", attachments: [], context: [] }));
+    expect(hooks.prefillDraft).toHaveBeenCalledWith("/undo", []);
+    expect(hooks.confirmDanger).not.toHaveBeenCalled();
+  });
+
+  it("/rename and /undo leave attached files in the composer", async () => {
+    const files = [{ uri: "file:///a.png", name: "a.png" }] as never;
+    const { handler, hooks, client } = setup();
+    client.messages.mockResolvedValue([{ id: "m1", type: "user", text: "hi" }]);
+    await handler.handle(msg({ type: "send", text: "/rename New title", attachments: files, context: [] }));
+    await handler.handle(msg({ type: "send", text: "/undo", attachments: files, context: [] }));
+    expect(hooks.prefillDraft).toHaveBeenCalledTimes(2);
+    expect(hooks.prefillDraft).toHaveBeenCalledWith("", files);
+  });
 });
