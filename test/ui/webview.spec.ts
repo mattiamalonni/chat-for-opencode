@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import type { ServerEvent, SessionMessage } from "../../src/shared/api";
 import type { HostMessage, WebviewMessage } from "../../src/shared/protocol";
@@ -5427,4 +5427,46 @@ test("a step on a file with a long path opens that file, and the filter finds wh
   await page.locator(".conversation .file-open").first().click();
   expect(await lastPosted(page, "openToolFile")).toMatchObject({ path });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("while an input method composes a word, Enter and Escape act on the word only", async ({ page }) => {
+  await boot(page);
+  const compose = (locator: Locator, key: string) =>
+    locator.evaluate((el, k) => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, isComposing: true }));
+    }, key);
+
+  // Renaming a chat: Enter picks the candidate, it does not save half a title.
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
+  const dialog = page.getByRole("dialog", { name: STRINGS.sessions });
+  await dialog.getByRole("button", { name: `${STRINGS.renameSession}: Hello world reply` }).click();
+  const title = dialog.getByRole("textbox", { name: STRINGS.sessionTitle });
+  await title.fill("にほん");
+  await compose(title, "Enter");
+  await compose(title, "Escape");
+  await expect(title).toHaveValue("にほん");
+  expect(await lastPosted(page, "renameSession")).toBeUndefined();
+  // Outside a word, Escape cancels the rename first and closes the list only the next time.
+  await title.press("Escape");
+  await expect(title).toHaveCount(0);
+  await dialog.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // Searching: Escape cancels the word, the search stays.
+  await page.getByRole("button", { name: STRINGS.searchMessages }).click();
+  const search = page.getByRole("searchbox", { name: STRINGS.searchMessages });
+  await search.fill("にほん");
+  await compose(search, "Escape");
+  await expect(search).toHaveValue("にほん");
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
+
+  // Writing the next prompt: Escape does not stop the reply in progress.
+  await host(page, { type: "session", session: { id: S1, busy: true, messages: [], permissions: [], forms: [] } });
+  const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
+  await expect(page.getByRole("log")).toHaveAttribute("aria-busy", "true");
+  await compose(input, "Escape");
+  expect(await lastPosted(page, "abort")).toBeUndefined();
+  await input.press("Escape");
+  expect(await lastPosted(page, "abort")).toBeDefined();
 });

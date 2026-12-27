@@ -1,3 +1,4 @@
+import { folderPath } from "../folderPath";
 import * as vscode from "vscode";
 import { ApiError } from "../../client/http";
 import type { SessionMessage } from "../../shared/api";
@@ -58,7 +59,7 @@ export class ServerRegistry implements vscode.Disposable {
       const endpoint = normalizeEndpoint(cfg.get<string>("endpoint", "").trim());
       server = endpoint.baseUrl
         ? new ExternalServer({
-            folder: folder.uri.fsPath,
+            folder: folderPath(folder),
             endpoint: endpoint.baseUrl,
             // Credentials in userinfo are a fallback; an explicitly stored password wins.
             getPassword: async () => (await this.secrets.get(PASSWORD_KEY(endpoint.baseUrl))) ?? endpoint.password,
@@ -66,7 +67,7 @@ export class ServerRegistry implements vscode.Disposable {
             onInsecurePassword: (url) => this.warnInsecure(url),
           })
         : new ManagedServer({
-            folder: folder.uri.fsPath,
+            folder: folderPath(folder),
             log: this.log,
           });
       this.servers.set(key, server);

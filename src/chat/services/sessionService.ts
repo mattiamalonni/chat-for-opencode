@@ -1,3 +1,4 @@
+import { folderPath } from "../folderPath";
 import * as vscode from "vscode";
 import { ApiError, type OpenCodeClient } from "../../client/http";
 import type { AgentInfo, FormRequest, ModelInfo, PermissionRequest, SessionInfo, SessionMessage } from "../../shared/api";
@@ -91,7 +92,7 @@ export class ChatSessionService {
     if (!session && !this.d.catalog.isWarmedUp) {
       const tmp = await this.d.bestEffort(
         "create warm-up session",
-        client.createSession({ directory: this.d.state.folder.uri.fsPath }),
+        client.createSession({ directory: folderPath(this.d.state.folder) }),
         undefined,
       );
       if (tmp) {

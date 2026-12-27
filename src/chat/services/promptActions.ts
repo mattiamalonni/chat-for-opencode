@@ -1,3 +1,4 @@
+import { folderPath } from "../folderPath";
 import { hasPromptVariables } from "../../shared/promptVariables";
 import { resolveAgentMentions } from "../../shared/agentMentions";
 import * as vscode from "vscode";
@@ -281,7 +282,7 @@ export class ChatPromptActions {
       .get<PermissionRule[]>("sessionPermissions", DEFAULT_SESSION_PERMISSIONS);
     const loadGeneration = this.d.lifecycle.generations.load.bump();
     const info = await client.createSession({
-      directory: folder.uri.fsPath,
+      directory: folderPath(folder),
       agent: this.d.catalog.selectedAgent,
       model: this.d.catalog.selectedModel,
       permissions,

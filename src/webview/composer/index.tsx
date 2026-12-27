@@ -1,7 +1,7 @@
 import type { VNode } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { AgentInfo, CommandSuggestion, ModelInfo, ModelRef, SkillSuggestion } from "../../shared/api";
-import { composerAction } from "../../shared/keys";
+import { composerAction, isImeKey } from "../../shared/keys";
 import type { Attachment, ContextItem, PromptDefinition } from "../../shared/protocol";
 import { isolateKeys } from "../env";
 import { caretEdgeLines } from "./caretLine";
@@ -415,6 +415,8 @@ export function Composer(props: ComposerProps) {
         return;
       }
     }
+    // Escape first cancels the word an input method is composing: it must not stop the reply too.
+    if (e.key === "Escape" && (composing.current || isImeKey(e))) return;
     if (mention && e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();

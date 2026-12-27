@@ -38,8 +38,9 @@ export class SessionOwnershipService {
   ) {}
 
   private normalize(dir: string): string {
-    const trimmed = dir.replace(/\/+$/, "");
-    return process.platform === "win32" ? trimmed.toLowerCase() : trimmed;
+    // Windows writes the same folder with either slash and either case.
+    const path = process.platform === "win32" ? dir.replace(/\\/g, "/").toLowerCase() : dir;
+    return path.replace(/\/+$/, "");
   }
 
   /**

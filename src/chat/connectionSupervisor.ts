@@ -238,8 +238,10 @@ export class ConnectionSupervisor {
       if (this.hooks.getStatus() === "connected") this.hooks.setStatus("reconnecting");
       this.wasDisconnected = true;
       if (this.isExternal) {
-        void this.client?.info().catch((err: unknown) => {
-          if (this.hooks.getStatus() !== "error") {
+        const client = this.client;
+        void client?.info().catch((err: unknown) => {
+          // This answer can come late: by then the stream may be back, or the connection closed or replaced.
+          if (client === this.client && this.hooks.getStatus() === "reconnecting") {
             this.hooks.setStatus("reconnecting", {
               kind: "connectionLost",
               message: vscode.l10n.t(STRINGS["error.connectionLost"]),

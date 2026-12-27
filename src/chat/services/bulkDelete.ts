@@ -1,3 +1,4 @@
+import { folderPath } from "../folderPath";
 import type * as vscode from "vscode";
 import type { OpenCodeClient } from "../../client/http";
 import type { ControllerState } from "./controllerState";
@@ -26,7 +27,7 @@ export class ChatBulkDelete {
     const client = this.d.getClient();
     const folder = this.d.state.folder;
     if (!client || !folder) return;
-    const directory = folder.uri.fsPath;
+    const directory = folderPath(folder);
     this.d.state.deleteAllAbort?.abort();
     const abort = new AbortController();
     this.d.state.deleteAllAbort = abort;

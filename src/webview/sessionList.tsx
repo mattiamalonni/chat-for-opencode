@@ -1,3 +1,4 @@
+import { isImeKey } from "../shared/keys";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { ArchivedSession, SessionLayout, SessionSummary } from "../shared/protocol";
@@ -183,11 +184,15 @@ export function SessionList(props: {
             onInput={(e) => setDraft((e.currentTarget as HTMLInputElement).value)}
             onKeyDown={(e) => {
               isolateKeys(e);
+              // Enter and Escape belong to the input method while it composes a word.
+              if (isImeKey(e)) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 saveRename();
               } else if (e.key === "Escape") {
                 e.preventDefault();
+                // The list is drawn again before the key reaches it: it would find nothing open and close.
+                e.stopPropagation();
                 closeInline();
               }
             }}
@@ -369,7 +374,7 @@ export function SessionList(props: {
       }}
       onKeyDown={(e) => {
         // `isolateKeys` would swallow ↑/↓ here and the dialog handler would never see them.
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!isImeKey(e) && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
           e.preventDefault();
           e.stopPropagation();
           focusRow(rowFocused.current ? activeIndex + (e.key === "ArrowDown" ? 1 : -1) : activeIndex);
@@ -388,6 +393,7 @@ export function SessionList(props: {
       tabIndex={-1}
       aria-label={t("sessions")}
       onKeyDown={(e) => {
+        if (isImeKey(e)) return;
         if (e.key === "Escape") {
           e.stopPropagation();
           if (renaming || confirm) closeInline();

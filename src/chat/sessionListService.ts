@@ -329,9 +329,11 @@ export class SessionListService {
       while (seen.size < maxSessions && !signal.aborted) {
         if (cursor && cursors.has(cursor)) break;
         if (cursor) cursors.add(cursor);
-        const page = await client
-          .listSessionsPage(directory, 100, cursor, signal, false)
-          .catch(() => ({ items: [] as SessionInfo[], next: undefined as string | undefined }));
+        const page = await client.listSessionsPage(directory, 100, cursor, signal, false).catch((err: unknown) => {
+          // Nothing was searched: "no match" would be wrong. After the first page, show what was found.
+          if (seen.size === 0 && !signal.aborted) throw err;
+          return { items: [] as SessionInfo[], next: undefined as string | undefined };
+        });
         if (signal.aborted) return [];
         const candidates = page.items
           .map((raw) => normalizeSessionInfo(raw) ?? raw)

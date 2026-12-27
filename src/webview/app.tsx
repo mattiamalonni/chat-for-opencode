@@ -11,8 +11,8 @@ import {
 } from "../shared/chatReducer";
 import { type Compatibility } from "../shared/compatibility";
 import { estimateDataUrlTokens, formatTokens } from "../shared/format";
-import { isFindKey, isNewSessionKey, isOpenModelsKey, isOpenSessionsKey, isSyncKey, isTimelineKey } from "../shared/keys";
-import { emptyContract, type ContractReport } from "../shared/contract";
+import { isFindKey, isImeKey, isNewSessionKey, isOpenModelsKey, isOpenSessionsKey, isSyncKey, isTimelineKey } from "../shared/keys";
+import { contractSignature, emptyContract, type ContractReport } from "../shared/contract";
 import type {
   Attachment,
   ConnectionStatus,
@@ -664,7 +664,7 @@ export function App() {
         e.preventDefault();
         e.stopPropagation();
         navigateMatchRef.current(e.shiftKey ? -1 : 1);
-      } else if (e.key === "Escape" && searchOpenRef.current) {
+      } else if (e.key === "Escape" && !isImeKey(e) && searchOpenRef.current) {
         // Escape closes the search *and* clears it: leaving the query would keep every non-match
         // dimmed after the search bar disappeared.
         e.preventDefault();
@@ -1031,7 +1031,7 @@ export function App() {
                   />
                 )}
                 {contract.report.failures.length > 0 && !contract.dismissed && (
-                  <ContractBanner failures={contract.report.failures} issuesUrl={issuesUrl} />
+                  <ContractBanner key={contractSignature(contract.report)} failures={contract.report.failures} issuesUrl={issuesUrl} />
                 )}
                 {notice && <NoticeBanner error={notice} onDismiss={() => setNotice(undefined)} />}
                 {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}

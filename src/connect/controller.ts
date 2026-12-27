@@ -1,3 +1,4 @@
+import { folderPath } from "../chat/folderPath";
 import * as vscode from "vscode";
 import type { OpenCodeClient } from "../client/http";
 import { loadBundle } from "../chat/viewProvider";
@@ -126,7 +127,8 @@ export class ConnectController implements vscode.Disposable {
   }
 
   private get directory(): string | undefined {
-    return this.d.getFolder()?.fsPath;
+    const uri = this.d.getFolder();
+    return uri && folderPath({ uri });
   }
 
   private async client(): Promise<OpenCodeClient> {
