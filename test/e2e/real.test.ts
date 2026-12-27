@@ -194,12 +194,12 @@ describe("embedded OpenCode SDK", () => {
   it("shows a finished shell command the same way live and after a reload", async () => {
     const session = await client.createSession({ directory: dir });
     const mark = events.length;
-    await client.shell(session.id, `echo "it's" done`);
+    await client.shell(session.id, `echo "it's done"`);
     await waitForEvent(session.id, ["session.shell.ended"], mark, 30_000);
     const card = (state: ChatState) => state.messages.find((m) => m.kind === "notice" && m.code === "shell");
     const messages = await client.messages(session.id);
     const restored = chatReducer(initialChatState, { type: "load", sessionId: session.id, messages, permissions: [], forms: [] });
-    expect(card(restored)).toMatchObject({ command: `echo "it's" done`, detail: expect.stringContaining("it's done") });
+    expect(card(restored)).toMatchObject({ command: `echo "it's done"`, detail: expect.stringContaining("it's done") });
     const { command, detail, shellId, text } = card(fold(session.id, mark)) as UiNotice;
     expect(card(restored)).toMatchObject({ command, detail, shellId, text });
   });
