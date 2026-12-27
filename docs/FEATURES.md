@@ -19,8 +19,9 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Shell commands**: `!command` runs one command in the session's folder, as in OpenCode's TUI,
   without starting a turn. A card follows it while it runs and then shows its exit code (red when it
   failed, timed out or was stopped) with the output behind an **Output** expander. The command and
-  its output join the session, so the agent sees them in its context on the next prompt. Without an
-  open session, one is created first.
+  its output join the session, so the agent sees them in its context on the next prompt. The chat
+  stays usable while it runs, and the card has a button to stop it. Without an open session, one is
+  created first.
 - **Session commands**: `/new [prompt]` opens a new session and sends the optional prompt there,
   `/rename <title>` renames the open session, and `/undo` rolls back its last turn with the same
   confirmation as the turn's rollback button (its prompt returns to the composer). A command that

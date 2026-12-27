@@ -111,4 +111,32 @@ describe("Connect panel after a credential change", () => {
       vi.useRealTimers();
     }
   });
+
+  it("brings back a sign-in in progress when its tab is shown again", async () => {
+    const t = setup(async () => undefined);
+    const client = t.client as typeof t.client & { startOAuth: ReturnType<typeof vi.fn> };
+    client.startOAuth = vi.fn(async () => ({ attemptID: "a1", url: "https://example.test/login", mode: "code" }));
+    await t.send({ type: "startOAuth", integrationID: "copilot", methodID: "oauth", answer: {} });
+    t.posted.length = 0;
+    // VS Code destroys the page of a hidden tab: the new one starts from nothing.
+    await t.send({ type: "ready" });
+    const attempt = t.posted.find((m) => m.type === "attempt");
+    expect(attempt).toMatchObject({ attempt: { attemptID: "a1", url: "https://example.test/login" } });
+    t.controller.dispose();
+  });
+
+  it("lists the providers of a page rebuilt while something else is running", async () => {
+    const t = setup(async () => undefined);
+    let finish!: () => void;
+    t.client.connectKey.mockImplementation(() => new Promise((r) => (finish = () => r(undefined))));
+    void t.send({ type: "connectKey", integrationID: "openai", key: "sk-test", answer: {} });
+    await vi.waitFor(() => expect(t.client.connectKey).toHaveBeenCalled());
+    t.posted.length = 0;
+    void t.send({ type: "ready" });
+    await vi.waitFor(() => expect(t.posted.some((m) => m.type === "integrations")).toBe(true));
+    expect(t.posted.filter((m) => m.type === "busy").at(-1)).toEqual({ type: "busy", busy: true });
+    finish();
+    await vi.waitFor(() => expect(t.posted.filter((m) => m.type === "busy").at(-1)).toEqual({ type: "busy", busy: false }));
+    t.controller.dispose();
+  });
 });

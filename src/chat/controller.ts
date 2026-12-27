@@ -59,6 +59,7 @@ import { ChatViewProvider } from "./viewProvider";
 
 export { ServerRegistry, translatedStrings } from "./services/controllerSupport";
 import { quietModelHint } from "../log/environment";
+import { openUrl } from "../openUrl";
 import { clip, describeError, stackOf, type OutputLog } from "../log/log";
 import { TurnLog } from "../log/turnLog";
 
@@ -306,7 +307,7 @@ export class ChatController implements vscode.Disposable {
       post: (msg) => this.post(msg),
       isVisible: () => this.chatViews.isVisible,
       openExternal: async (url) => {
-        await vscode.env.openExternal(vscode.Uri.parse(url));
+        await openUrl(url);
       },
     });
     const supportSub = this.execution.onDidChange((state) => this.supportPrompt.onExecution(state));
@@ -363,7 +364,11 @@ export class ChatController implements vscode.Disposable {
       subagents: this.subagents,
       execution: this.execution,
       generation: this.lifecycle.generations.load,
-      getFileIndex: () => this.fileIndex,
+      getFileIndex: () => {
+        // `@` works while OpenCode is still starting: the list needs no server.
+        if (!this.fileIndex) this.rebuildFileIndex();
+        return this.fileIndex;
+      },
       applyCode: (text, targetPath) => this.applyCode.apply(text, targetPath),
       usePrompt: (id) => this.promptActions.usePrompt(id),
       fileIcons: this.fileIcons,

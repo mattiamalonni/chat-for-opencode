@@ -273,4 +273,17 @@ describe("embedded OpenCode SDK", () => {
     expect(reads.mock.calls.length).toBe(first);
     reads.mockRestore();
   });
+
+  it("stops a shell command that would run forever, and the chat goes on meanwhile", async () => {
+    const session = await client.createSession({ directory: dir, agent: "build", model });
+    const mark = events.length;
+    const running = client.shell(session.id, "echo up; sleep 30");
+    const started = await waitForEvent(session.id, ["session.shell.started"], mark);
+    await client.prompt(session.id, "hello");
+    await waitForEvent(session.id, ["session.execution.succeeded"], mark);
+    await client.stopShell((started.data as { shell: { id: string } }).shell.id);
+    await running;
+    const ended = await waitForEvent(session.id, ["session.shell.ended"], mark);
+    expect((ended.data as { shell: { status: string } }).shell.status).toBe("killed");
+  });
 });

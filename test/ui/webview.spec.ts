@@ -5253,6 +5253,10 @@ test("a finished !command keeps its card with the exit code and its output", asy
     { type: "session.shell.started", created: 1000, data: { ...base, shell: { id: "sh_1", status: "running", command: "npm test" } } },
   ]);
   await expect(page.locator(".notice")).toContainText(`${STRINGS.userShell}: npm test`);
+  // A command such as a dev server never ends by itself.
+  const stop = page.locator(".notice").getByRole("button", { name: `${STRINGS.cancelJob}: npm test` });
+  await stop.click();
+  expect((await posted(page)).filter((m) => m.type === "stopShell")).toEqual([{ type: "stopShell", id: "sh_1" }]);
   await host(page, {
     type: "event",
     event: {
@@ -5261,6 +5265,7 @@ test("a finished !command keeps its card with the exit code and its output", asy
       data: { ...base, shell: { id: "sh_1", status: "exited", exit: 1, command: "npm test" }, output: { output: "1 failing\n" } },
     },
   });
+  await expect(stop).toHaveCount(0);
   const card = page.locator(".notice.error");
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(STRINGS.shellExited.replace("{0}", "1"));

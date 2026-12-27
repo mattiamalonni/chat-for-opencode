@@ -5,6 +5,7 @@ import { commandLine, shellSyntax } from "../chat/shell";
 import { isConnectWebviewMessage } from "../shared/protocolGuards";
 import type { ConnectAttemptView, ConnectHostMessage, ConnectWebviewMessage } from "../shared/protocol";
 import { STRINGS, type Strings } from "../shared/strings";
+import { openUrl } from "../openUrl";
 import { describeError, type Log } from "../log/log";
 
 export interface ConnectControllerDeps {
@@ -89,8 +90,7 @@ export class ConnectController implements vscode.Disposable {
 
   private post(msg: ConnectHostMessage): void {
     // The sign-in address and codes stay out of the log: they carry one-time secrets.
-    if (msg.type === "attempt") this.d.output.info(`[connect] sign-in to ${msg.attempt.integrationID} started (${msg.attempt.kind})`);
-    else if (msg.type === "notice" && msg.kind === "success") this.d.output.info(`[connect] ${msg.message}`);
+    if (msg.type === "notice" && msg.kind === "success") this.d.output.info(`[connect] ${msg.message}`);
     else if (msg.type === "attemptStatus" && msg.status !== "pending") {
       const failed = msg.status === "failed" || msg.status === "expired";
       this.d.output[failed ? "warn" : "info"](`[connect] sign-in ${msg.status}${msg.message ? `: ${msg.message}` : ""}`);
@@ -175,6 +175,7 @@ export class ConnectController implements vscode.Disposable {
     this.clearAttempt();
     this.attempt = attempt;
     this.pollFailures = 0;
+    this.d.output.info(`[connect] sign-in to ${attempt.integrationID} started (${attempt.kind})`);
     this.post({ type: "attempt", attempt });
     this.post({ type: "attemptStatus", status: "pending" });
     this.schedulePoll();
@@ -275,7 +276,16 @@ export class ConnectController implements vscode.Disposable {
     if (msg.type === "ready") {
       const platform = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "mac" : "linux";
       this.post({ type: "init", strings: this.localStrings(), platform });
-      await this.withBusy(() => this.refresh());
+      // The page is rebuilt every time its tab is shown again: bring back the sign-in it was waiting for,
+      // or coming back from the browser finds no place for the code.
+      if (this.attempt) {
+        this.post({ type: "attempt", attempt: this.attempt });
+        this.post({ type: "attemptStatus", status: "pending" });
+      }
+      if (this.busy) {
+        this.post({ type: "busy", busy: true });
+        await this.load().catch((err) => this.error(err));
+      } else await this.withBusy(() => this.refresh());
       return;
     }
     switch (msg.type) {
@@ -385,16 +395,9 @@ export class ConnectController implements vscode.Disposable {
         return;
       }
       case "openLink": {
-        let uri: vscode.Uri;
+        if (!/^https?:\/\//i.test(msg.href)) return;
         try {
-          uri = vscode.Uri.parse(msg.href);
-        } catch {
-          this.post({ type: "notice", kind: "error", message: "Invalid URL" });
-          return;
-        }
-        if (uri.scheme !== "http" && uri.scheme !== "https") return;
-        try {
-          await vscode.env.openExternal(uri);
+          await openUrl(msg.href);
         } catch (err) {
           this.error(err);
         }

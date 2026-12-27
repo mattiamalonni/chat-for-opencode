@@ -1,15 +1,15 @@
 import type { WebviewMessage } from "../shared/protocol";
 
 /**
- * Messages that open, copy or look something up for the user, or manage plugins, and never touch
- * chat state.
+ * Messages that open, copy or look something up for the user, manage plugins and MCP servers or stop a
+ * background command, and never touch chat state.
  * They skip the queue, so a link or a file opens at once even while a connect or a session load
  * is still running.
  *
  * Everything else stays strictly ordered. That ordering is deliberate: a "stop" queued after a
  * "send" must interrupt the turn that send started, not an idle session before the prompt was
- * accepted, and `searchFiles` answers must arrive in request order because the composer shows
- * the latest one it received.
+ * accepted. `searchFiles` answers must arrive in request order too, because the composer shows the
+ * latest one it received, but only among themselves: they have a queue of their own.
  */
 export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new Set<WebviewMessage["type"]>([
   // Waits on a diff review and an Accept/Reject notification for as long as the user takes. Queued,
@@ -18,6 +18,13 @@ export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new
   // The registry and package installs can take minutes; Stop must not wait for them.
   "checkPlugins",
   "updatePlugins",
+  // An MCP server can take half a minute to start, and a provider to report its limits.
+  "setMcpConnected",
+  "toolsPanel",
+  "usageLimits",
+  "usageStats",
+  "cancelJob",
+  "stopShell",
   "copy",
   "fileIcons",
   "openAttachment",
@@ -30,13 +37,14 @@ export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new
 
 /** Runs webview messages one at a time, except the {@link CONCURRENT_MESSAGE_TYPES}. */
 export class WebviewMessageQueue {
-  private tail: Promise<unknown> = Promise.resolve();
+  private readonly tails = { chat: Promise.resolve() as Promise<unknown>, files: Promise.resolve() as Promise<unknown> };
 
   run(msg: WebviewMessage, handle: (msg: WebviewMessage) => Promise<void>): Promise<void> {
     if (CONCURRENT_MESSAGE_TYPES.has(msg.type)) return handle(msg);
-    const run = this.tail.then(() => handle(msg));
+    const lane = msg.type === "searchFiles" ? "files" : "chat";
+    const run = this.tails[lane].then(() => handle(msg));
     // Keep the chain alive after a failed message so later ones are still processed.
-    this.tail = run.catch(() => undefined);
+    this.tails[lane] = run.catch(() => undefined);
     return run;
   }
 }

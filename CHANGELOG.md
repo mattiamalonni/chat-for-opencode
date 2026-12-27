@@ -22,6 +22,15 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Links and files:** links in a reply to files with spaces or accents, or to a section of a file, now
   open. The `@` file list is always up to date, follows `files.exclude` and `search.exclude` as they change, and
   recovers after a failed scan. Accented file names reach the model as they are in `$diff`.
+- **User — `!commands`:** a command that keeps running, such as `!npm run dev`, no longer blocks the chat until it
+  ends: you can go on writing, and its card has a button to stop it.
+- **User — Stop does not wait:** starting an MCP server, reading usage limits or statistics and the first scan of the
+  `@` file list no longer hold back Stop, permission replies and new prompts. `@` also works while OpenCode starts.
+- **User — Chat in a tab:** with the chat open in an editor tab, the file beside it and its selection are offered as
+  context again, and fill `$file`, `$selection` and `$problems`.
+- **User — Apply to file:** the proposal starts from the file with its unsaved edits, instead of discarding them.
+- **User — Web links:** addresses with an encoded `&`, `+` or `#` open as written, sign-in pages included.
+- **User — Sign-in:** a sign-in in progress is still there when you come back to the Accounts tab.
 - **User — Lighter list:** the history of a chat that has not changed is read once instead of at every refresh.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.

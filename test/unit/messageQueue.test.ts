@@ -61,6 +61,25 @@ describe("WebviewMessageQueue", () => {
     expect(order).toEqual(["abort", "apply"]);
   });
 
+  it.each(["setMcpConnected", "toolsPanel", "usageLimits", "usageStats", "searchFiles"])(
+    "does not hold back a stop while %s waits",
+    async (type) => {
+      const queue = new WebviewMessageQueue();
+      const slow = deferred();
+      const waiting = queue.run({ type } as WebviewMessage, () => slow.promise);
+      let stopped = false;
+      await Promise.race([
+        queue.run({ type: "abort" }, async () => {
+          stopped = true;
+        }),
+        new Promise((r) => setTimeout(r, 20)),
+      ]);
+      expect(stopped).toBe(true);
+      slow.resolve();
+      await waiting;
+    },
+  );
+
   it("keeps file searches ordered so the latest answer arrives last", async () => {
     const queue = new WebviewMessageQueue();
     const order: string[] = [];

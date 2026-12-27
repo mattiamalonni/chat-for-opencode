@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { Attachment, DroppedFile, HostMessage } from "../../shared/protocol";
+import { openUrl } from "../../openUrl";
 import type { AttachmentService } from "../attachmentService";
 import { translatedStrings } from "./controllerSupport";
 import type { ControllerState } from "./controllerState";
@@ -97,7 +98,7 @@ export class ChatFileActions {
 
   async openLink(href: string): Promise<void> {
     if (/^https?:\/\//i.test(href) || href.startsWith("mailto:")) {
-      await vscode.env.openExternal(vscode.Uri.parse(href));
+      await openUrl(href);
       return;
     }
     // A link in a reply is a URL: spaces and accents are encoded, and a fragment is not part of the path.

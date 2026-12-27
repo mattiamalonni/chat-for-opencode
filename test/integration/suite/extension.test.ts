@@ -3,6 +3,7 @@ import { readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import type { ChatController, ExecutionState } from "../../../src/chat/controller";
+import { readUri } from "../../../src/chat/services/hostAdapters";
 import type { HostMessage } from "../../../src/shared/protocol";
 import { normalizeFsPath } from "./paths";
 
@@ -1178,6 +1179,47 @@ describe("chat-for-opencode extension", () => {
     );
     assert.doesNotMatch(JSON.stringify(posted.slice(sent)), /\$file/);
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  });
+
+  it("still knows the file beside it while the chat tab has the focus", async () => {
+    const document = await vscode.workspace.openTextDocument(path.join(workspace, "src", "app.ts"));
+    const editor = await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+    editor.selection = new vscode.Selection(1, 0, 1, 24);
+    try {
+      controller.openChatInEditor();
+      await waitFor(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputWebview, "chat tab focused");
+      await new Promise((r) => setTimeout(r, 500));
+      const mark = posted.length;
+      await controller.receive({
+        type: "send",
+        text: "Look at $file: $selection",
+        attachments: [],
+        context: [],
+        resolveVariables: true,
+      });
+      await waitFor(
+        () => (/Look at src[\\/]+app\.ts: export const two = 2;/.test(JSON.stringify(posted.slice(mark))) ? true : undefined),
+        "prompt filled from the editor beside the chat",
+        5_000,
+      );
+      assert.equal(lastPosted("context")?.items.length, 2, "the file and its selection stay on offer");
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    }
+  });
+
+  it("proposes code against unsaved edits instead of discarding them", async () => {
+    const uri = vscode.Uri.file(path.join(workspace, "src", "dirty.ts"));
+    await vscode.workspace.fs.writeFile(uri, Buffer.from("const saved = 1;\n"));
+    const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+    await editor.edit((e) => e.insert(new vscode.Position(1, 0), "const unsaved = 2;\n"));
+    try {
+      assert.equal(await readUri(uri), "const saved = 1;\nconst unsaved = 2;\n");
+      assert.equal(await readUri(vscode.Uri.file(path.join(workspace, "src", "missing.ts"))), undefined);
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+      await vscode.workspace.fs.delete(uri);
+    }
   });
 
   it("publishes session usage that feeds the status bar meter", async () => {
