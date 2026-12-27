@@ -12,6 +12,17 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — After a reconnection:** subagents and the requests of other chats are read again, instead of
   staying on what they showed before the connection dropped.
 - **User — Diffs:** the header of a second file no longer shows up as a changed line when a patch has wrong counts.
+- **User — Requests stay visible:** when a read fails for a moment, an open permission request, question, queued
+  prompt or list of changed files stays on screen instead of disappearing while OpenCode still waits. A request
+  from an older chat this window did not know yet is no longer lost.
+- **User — Chat list:** chats deleted or archived from another client leave the list, a turn that ended no longer
+  looks as if it were running, archived chats no longer take up its pages, and a chat is never listed twice.
+- **User — Search:** searching all conversations looks at what you can read; words such as "build" or "assistant"
+  no longer match every chat.
+- **User — Links and files:** links in a reply to files with spaces or accents, or to a section of a file, now
+  open. The `@` file list is always up to date, follows `files.exclude` and `search.exclude` as they change, and
+  recovers after a failed scan. Accented file names reach the model as they are in `$diff`.
+- **User — Lighter list:** the history of a chat that has not changed is read once instead of at every refresh.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 

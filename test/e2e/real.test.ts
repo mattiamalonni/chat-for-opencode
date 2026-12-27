@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { OpenCodeClient } from "../../src/client/http";
 import { EventStream } from "../../src/client/sse";
 import { createHost, makeNetworkApi } from "../../src/sdk/bridge";
@@ -16,6 +16,8 @@ import { setSdkBridge } from "../../src/sdk/loader";
 import { ManagedServer } from "../../src/server/server";
 import type { ModelRef, ServerEvent } from "../../src/shared/api";
 import { ExecutionStateService } from "../../src/chat/executionState";
+import { Generation } from "../../src/chat/generation";
+import { SessionListService } from "../../src/chat/sessionListService";
 import { chatReducer, initialChatState, sessionIsBusy, type ChatState, type UiAssistantMessage } from "../../src/shared/chatReducer";
 import { applyPatch } from "../../src/shared/patch";
 import { fakeLog } from "../unit/fakeLog";
@@ -238,5 +240,37 @@ describe("embedded OpenCode SDK", () => {
     } finally {
       await second.close?.();
     }
+  });
+
+  it("lists the chats in use, and reads a settled history once", async () => {
+    const kept = await client.createSession({ directory: dir, agent: "build", model });
+    const archived = await client.createSession({ directory: dir, agent: "build", model });
+    const mark = events.length;
+    await client.prompt(kept.id, "Reply pong");
+    await waitForEvent(kept.id, ["session.execution.succeeded"], mark);
+    await client.archiveSession(archived.id, true);
+    // The router takes the row of a chat archived elsewhere off the list when it sees this event.
+    await waitForEvent(archived.id, ["session.archived"], mark);
+
+    const page = await client.listSessionsPage(dir, 50, undefined, undefined, false);
+    expect(page.items.map((s) => s.id)).toContain(kept.id);
+    expect(page.items.map((s) => s.id)).not.toContain(archived.id);
+
+    const reads = vi.spyOn(client, "messages");
+    const list = new SessionListService(
+      () => client,
+      () => dir,
+      () => kept.id,
+      new Generation(),
+      () => {},
+      () => {},
+      () => 50,
+    );
+    await list.refresh();
+    const first = reads.mock.calls.length;
+    await list.refresh();
+    expect(first).toBeGreaterThan(0);
+    expect(reads.mock.calls.length).toBe(first);
+    reads.mockRestore();
   });
 });

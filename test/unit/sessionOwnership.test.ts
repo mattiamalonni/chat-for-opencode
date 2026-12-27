@@ -50,4 +50,20 @@ describe("SessionOwnershipService", () => {
     expect(service.owns("s2")).toBe(true);
     expect(service.owns("other")).toBe(false);
   });
+
+  it("tells when an unknown session has been found, and stays silent when it cannot be", async () => {
+    const { service, getSession } = setup();
+    const found = vi.fn();
+    service.owns("late");
+    service.whenResolved("late", found);
+    await new Promise((r) => setImmediate(r));
+    expect(found).toHaveBeenCalledTimes(1);
+
+    getSession.mockRejectedValueOnce(new Error("404"));
+    const missing = vi.fn();
+    service.owns("gone");
+    service.whenResolved("gone", missing);
+    await new Promise((r) => setImmediate(r));
+    expect(missing).not.toHaveBeenCalled();
+  });
 });

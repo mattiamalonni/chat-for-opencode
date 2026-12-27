@@ -309,6 +309,123 @@ describe("session list summaries", () => {
   });
 });
 
+describe("session list traffic", () => {
+  const row = (id: string, time: object = {}) => ({ id, title: id, time: { created: 1, updated: 100, busy: 90, idle: 100, ...time } });
+
+  function live(open = "other") {
+    let history: unknown[] = [{ id: "m1", type: "idle", outcome: "succeeded", time: { created: 100 } }];
+    let page: { items: unknown[]; next?: string } = { items: [row("s1")] };
+    let next: { items: unknown[]; next?: string } = { items: [] };
+    const forms = new Set<string>();
+    const post = vi.fn();
+    const client = {
+      messages: vi.fn(async () => history),
+      pendingInputSessions: vi.fn(async () => ({ permissions: new Set<string>(), forms })),
+      listSessionsPage: vi.fn(async (_dir: string, _limit: number, cursor?: string) => (cursor ? next : page)),
+    };
+    const s = new SessionListService(
+      () => client as never,
+      () => "/work",
+      () => open,
+      new Generation(),
+      post,
+      vi.fn(),
+      () => 10,
+    );
+    return {
+      s,
+      client,
+      forms,
+      set: (change: { history?: unknown[]; page?: typeof page; next?: typeof next }) => {
+        history = change.history ?? history;
+        page = change.page ?? page;
+        next = change.next ?? next;
+      },
+      rows: () => (post.mock.calls.at(-1)![0] as { items: Array<{ id: string; busy: boolean; needsInput: boolean }> }).items,
+    };
+  }
+
+  it("reads the history of a settled chat once, however long the list stays open", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const open of ["other", "s1"]) {
+        const t = live(open);
+        await t.s.refresh();
+        vi.advanceTimersByTime(60_000);
+        await t.s.refresh();
+        expect(t.client.messages).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows a turn that ended, although only its idle time moved", async () => {
+    const t = live();
+    t.set({ history: [{ id: "m1", type: "user", text: "go", time: { created: 90 } }], page: { items: [row("s1", { idle: undefined })] } });
+    await t.s.refresh();
+    expect(t.rows()[0].busy).toBe(true);
+    t.set({
+      history: [{ id: "m2", type: "idle", outcome: "succeeded", time: { created: 105 } }],
+      page: { items: [row("s1", { idle: 105 })] },
+    });
+    await t.s.refresh();
+    expect(t.rows()[0].busy).toBe(false);
+  });
+
+  it("shows a question asked in a chat whose history is already known", async () => {
+    const t = live();
+    await t.s.refresh();
+    t.forms.add("s1");
+    await t.s.refresh();
+    expect(t.rows()[0].needsInput).toBe(true);
+  });
+
+  it("does not trust a history it could not read", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = live();
+      t.client.messages.mockRejectedValueOnce(new Error("timeout"));
+      await t.s.refresh();
+      vi.advanceTimersByTime(5000);
+      await t.s.refresh();
+      expect(t.client.messages).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks the server to leave archived chats out of the page", async () => {
+    const t = live();
+    await t.s.refresh();
+    expect(t.client.listSessionsPage).toHaveBeenCalledWith("/work", 10, undefined, expect.anything(), false);
+  });
+
+  it("does not list a chat twice when it moves to the first page during a load-more", async () => {
+    const t = live();
+    t.set({ page: { items: [row("s1")], next: "c1" }, next: { items: [row("s2")] } });
+    await t.s.refresh();
+    const more = t.s.loadMore();
+    t.set({ page: { items: [row("s2", { updated: 200 }), row("s1")], next: "c1" } });
+    // Resolve the refresh while the older page is still being summarised.
+    const known = t.client.pendingInputSessions.getMockImplementation()!;
+    let release = () => {};
+    t.client.pendingInputSessions.mockImplementationOnce(async () => {
+      await new Promise<void>((r) => (release = r));
+      return known();
+    });
+    await t.s.refresh();
+    release();
+    await more;
+    expect(
+      t
+        .rows()
+        .map((r) => r.id)
+        .sort(),
+    ).toEqual(["s1", "s2"]);
+  });
+});
+
 describe("session list job badge", () => {
   const run = async (jobs: { kind: string }[]) => {
     const post = vi.fn();

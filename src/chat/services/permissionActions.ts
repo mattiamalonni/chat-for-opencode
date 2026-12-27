@@ -1,5 +1,7 @@
 import type { OpenCodeClient } from "../../client/http";
 import type { PermissionRequest, ServerEvent, SessionInfo } from "../../shared/api";
+import { normalizeList, normalizePermission } from "../../shared/adapter";
+import { mapWithConcurrency } from "../../shared/concurrency";
 import type { HostMessage } from "../../shared/protocol";
 import type { ControllerState } from "./controllerState";
 import type { PermissionService } from "../permissionService";
@@ -57,22 +59,30 @@ export class ChatPermissionActions {
     const client = d.getClient();
     const directory = d.getDirectory();
     if (!client || !directory || !this.enabled()) return;
-    const ids = new Set<string>();
-    if (d.state.sessionId) ids.add(d.state.sessionId);
-    for (const id of d.subagents.ids()) ids.add(id);
-    const sessions = await client.listSessions(directory, 100).catch(() => [] as SessionInfo[]);
-    for (const session of sessions) if (session.id) ids.add(session.id);
-    for (const id of ids) {
-      const pending = await client.permissions(id).catch(() => [] as PermissionRequest[]);
-      for (const request of pending) {
-        if (await d.permissions.approveOnce(client, id, request.id)) {
-          d.forgetExternalRequest(request.id);
-        } else {
-          // The grant failed: show the card where the request can actually be answered.
-          if (id === d.state.sessionId || d.subagents.isTracked(id)) d.postSessionEvent(id, { type: "permission.asked", data: request });
-          else d.postExternal({ type: "permission.asked", data: request }, id);
-        }
+    for (const request of await this.pendingPermissions(client, directory)) {
+      const id = request.sessionID;
+      if (await d.permissions.approveOnce(client, id, request.id)) {
+        d.forgetExternalRequest(request.id);
+      } else {
+        // The grant failed: show the card where the request can actually be answered.
+        if (id === d.state.sessionId || d.subagents.isTracked(id)) d.postSessionEvent(id, { type: "permission.asked", data: request });
+        else d.postExternal({ type: "permission.asked", data: request }, id);
       }
+    }
+  }
+
+  /** One list holds the requests of the whole folder; a server without it is asked chat by chat. */
+  private async pendingPermissions(client: OpenCodeClient, directory: string): Promise<PermissionRequest[]> {
+    const d = this.d;
+    try {
+      return normalizeList((await client.pendingRequests()).permissions, normalizePermission);
+    } catch {
+      const ids = new Set<string>(d.subagents.ids());
+      if (d.state.sessionId) ids.add(d.state.sessionId);
+      const sessions = await client.listSessions(directory, 100).catch(() => [] as SessionInfo[]);
+      for (const session of sessions) if (session.id) ids.add(session.id);
+      const lists = await mapWithConcurrency([...ids], 6, (id) => client.permissions(id).catch(() => [] as PermissionRequest[]));
+      return normalizeList(lists.flat(), normalizePermission);
     }
   }
 }

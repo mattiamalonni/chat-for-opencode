@@ -7,7 +7,12 @@ const execFileAsync = promisify(execFile);
 export type GitRunner = (args: string[], cwd: string) => Promise<string>;
 
 const defaultGitRunner: GitRunner = async (args, cwd) => {
-  const { stdout } = await execFileAsync("git", args, { cwd, timeout: 10_000, maxBuffer: 16 * 1024 * 1024 });
+  // By default git writes `perché.ts` as "perch\\303\\251.ts", which names no file for the model.
+  const { stdout } = await execFileAsync("git", ["-c", "core.quotePath=false", ...args], {
+    cwd,
+    timeout: 10_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   return stdout;
 };
 

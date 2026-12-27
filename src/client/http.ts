@@ -124,11 +124,13 @@ export class OpenCodeClient {
     return await this.call(() => this.api.server.info(this.req(signal)));
   }
 
+  /** `archived: false` leaves archived sessions out of the page; by default it holds both kinds. */
   async listSessionsPage(
     directory?: string,
     limit = 50,
     cursor?: string,
     signal?: AbortSignal,
+    archived?: boolean,
   ): Promise<{ items: SessionInfo[]; next?: string }> {
     const res = await this.call(() =>
       this.api.session.list(
@@ -138,6 +140,8 @@ export class OpenCodeClient {
           cursor,
           order: cursor ? undefined : "desc",
           parentID: cursor ? undefined : null,
+          // The cursor carries the filters of the first page.
+          ...(archived === undefined || cursor ? {} : { archived }),
         },
         this.req(signal),
       ),

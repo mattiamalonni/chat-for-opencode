@@ -38,8 +38,9 @@ export class ChatRefreshActions {
     const d = this.d;
     const client = d.getClient();
     if (!client || !sid || sid !== d.state.sessionId) return;
-    const items = await client.inbox(sid).catch(() => [] as InboxItem[]);
-    if (sid !== d.state.sessionId || client !== d.getClient()) return;
+    // A failed read says nothing about the queue: keep the prompts on screen.
+    const items = await client.inbox(sid).catch(() => undefined);
+    if (!items || sid !== d.state.sessionId || client !== d.getClient()) return;
     this.publishInbox(items);
   }
 
@@ -53,7 +54,10 @@ export class ChatRefreshActions {
     const client = d.getClient();
     let files: FileDiff[] = [];
     if (client && sid) {
-      files = normalizeList(await client.diff(sid).catch(() => [] as FileDiff[]), normalizeFileDiff);
+      const read = await client.diff(sid).catch(() => undefined);
+      // A failed read says nothing about the files: keep the panel as it is.
+      if (!read) return files;
+      files = normalizeList(read, normalizeFileDiff);
     }
     // The fetch is async: a session switch, new chat or folder change can happen while it is in
     // flight. Posting a diff fetched for the old session would overwrite the new chat's panel.

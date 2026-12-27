@@ -117,101 +117,35 @@ function asGlobPattern(exclude: readonly string[]): string | undefined {
   return exclude.length === 1 ? exclude[0] : `{${exclude.join(",")}}`;
 }
 
-/** True when a folder-relative POSIX path is covered by one of the exclude globs. */
-function isExcluded(rel: string, exclude: readonly string[]): boolean {
-  const path = rel.replace(/\\/g, "/").replace(/^\.\//, "");
-  return exclude.some((glob) => excludeToRegExp(glob).test(path));
+interface IndexedFile {
+  uri: vscode.Uri;
+  /** Path inside its folder; `label` also names the folder when there is more than one. */
+  rel: string;
+  label: string;
 }
 
-/** Bump when the on-disk cache shape changes; entries written with an older version are stale. */
-const FILE_INDEX_CACHE_VERSION = 1;
-
-/** NFC-normalizes, deduplicates and sorts globs so equivalent exclude sets compare equal. */
-function normalizedExclude(exclude: readonly string[]): string[] {
-  return [...new Set(exclude.map((glob) => glob.normalize("NFC")))].sort();
-}
-
-/**
- * Builds the persistable file-index snapshot. Kept pure (no `vscode` usage) so it can be unit
- * tested in a plain Node host. URIs are stored as NFC-normalized strings and deduplicated.
- */
-export function serializeFileCache(uris: { toString(): string }[], exclude: string[]): unknown {
-  const files: string[] = [];
-  const seen = new Set<string>();
-  for (const uri of uris) {
-    const value = uri.toString().normalize("NFC");
-    if (!seen.has(value)) {
-      seen.add(value);
-      files.push(value);
-    }
-  }
-  return { version: FILE_INDEX_CACHE_VERSION, exclude: [...exclude], files };
-}
-
-/**
- * Reads a snapshot produced by {@link serializeFileCache}. Returns `undefined` for a missing,
- * malformed, outdated or exclude-mismatched entry so the caller rescans. Malformed file entries
- * are skipped. Kept pure so it can be unit tested in a plain Node host.
- */
-export function deserializeFileCache(raw: unknown, expectedExclude: string[]): string[] | undefined {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const record = raw as Record<string, unknown>;
-  if (record.version !== FILE_INDEX_CACHE_VERSION) return undefined;
-  if (!Array.isArray(record.exclude) || !Array.isArray(record.files)) return undefined;
-  const storedExclude = record.exclude.filter((glob): glob is string => typeof glob === "string");
-  if (storedExclude.length !== record.exclude.length) return undefined;
-  const cachedExclude = normalizedExclude(storedExclude);
-  const wantedExclude = normalizedExclude(expectedExclude);
-  if (cachedExclude.length !== wantedExclude.length || cachedExclude.some((glob, i) => glob !== wantedExclude[i])) {
-    return undefined;
-  }
-  const files: string[] = [];
-  const seen = new Set<string>();
-  for (const entry of record.files) {
-    if (typeof entry !== "string") continue;
-    const value = entry.normalize("NFC");
-    if (!seen.has(value)) {
-      seen.add(value);
-      files.push(value);
-    }
-  }
-  return files;
-}
-
-/** Cached workspace file list with fuzzy search for `@` mentions. */
+/** The workspace file list with fuzzy search for `@` mentions, scanned on first use. */
 export class FileIndex implements vscode.Disposable {
-  private files: vscode.Uri[] | undefined;
-  private loading: Promise<vscode.Uri[]> | undefined;
+  private files: IndexedFile[] | undefined;
+  private loading: Promise<IndexedFile[]> | undefined;
   /** Bumped on every invalidation/dispose so a stale in-flight scan cannot commit its result. */
   private generation = 0;
   private readonly watchers: vscode.FileSystemWatcher[];
   private readonly exclude: string[];
-  private readonly storage: vscode.Memento | undefined;
-  private readonly cacheKey: string | undefined;
 
-  constructor(
-    private readonly folders: readonly vscode.WorkspaceFolder[],
-    storage?: vscode.Memento,
-  ) {
-    const primary = folders[0];
-    const config = vscode.workspace.getConfiguration(undefined, primary?.uri);
+  constructor(private readonly folders: readonly vscode.WorkspaceFolder[]) {
+    const config = vscode.workspace.getConfiguration(undefined, folders[0]?.uri);
     this.exclude = excludeGlobs(config.get("search.exclude"), config.get("files.exclude"));
-    this.storage = storage;
-    // One snapshot per workspace (all folders): a different workspace must not reuse another's files.
-    this.cacheKey = storage ? `opencode.fileIndex:${folders.map((f) => f.uri.toString()).join("|")}` : undefined;
     // `createFileSystemWatcher` has no `exclude` argument, so skip events for excluded paths here.
+    // Compiled once: an install or a build fires thousands of events.
+    const excluded = this.exclude.map(excludeToRegExp);
     const invalidate = (uri: vscode.Uri): void => {
       const folder = vscode.workspace.getWorkspaceFolder(uri);
-      if (folder && isExcluded(path.relative(folder.uri.fsPath, uri.fsPath), this.exclude)) return;
+      const rel = folder && path.relative(folder.uri.fsPath, uri.fsPath).replace(/\\/g, "/");
+      if (rel !== undefined && excluded.some((glob) => glob.test(rel))) return;
       this.files = undefined;
-      // Bumping the generation disqualifies any scan already in flight: even if it resolves later,
-      // it will neither restore `files` nor persist its outdated snapshot.
+      // Disqualifies any scan already in flight: its result is already out of date.
       this.generation++;
-      // Drop the persisted snapshot too so a fresh window cannot restore a stale list. Best-effort:
-      // a failed write is ignored.
-      if (this.storage && this.cacheKey) {
-        void Promise.resolve(this.storage.update(this.cacheKey, undefined)).catch(() => {});
-      }
     };
     this.watchers = folders.map((folder) => {
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, "**/*"), false, true, false);
@@ -221,67 +155,59 @@ export class FileIndex implements vscode.Disposable {
     });
   }
 
-  private async list(): Promise<vscode.Uri[]> {
+  private async scan(): Promise<IndexedFile[]> {
+    const pages = await Promise.all(
+      this.folders.map((folder) =>
+        vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*"), asGlobPattern(this.exclude), 20_000),
+      ),
+    );
+    const files = new Map<string, IndexedFile>();
+    for (const uri of pages.flat()) {
+      // `asRelativePath` is relative to the containing folder, which keeps results readable in
+      // multi-root; prefix the folder name when there is more than one to disambiguate duplicates.
+      const rel = vscode.workspace.asRelativePath(uri, false).replace(/\\/g, "/");
+      const owner = this.folders.length > 1 ? vscode.workspace.getWorkspaceFolder(uri) : undefined;
+      files.set(uri.toString(), { uri, rel, label: owner ? `${owner.name}/${rel}` : rel });
+    }
+    return [...files.values()];
+  }
+
+  private async list(): Promise<IndexedFile[]> {
     if (this.files) return this.files;
     if (!this.loading) {
       const generation = this.generation;
-      this.loading = (async (): Promise<vscode.Uri[]> => {
-        if (this.storage && this.cacheKey) {
-          const cached = deserializeFileCache(this.storage.get(this.cacheKey), this.exclude);
-          if (cached) return cached.map((value) => vscode.Uri.parse(value));
-        }
-        const pages = await Promise.all(
-          this.folders.map((folder) =>
-            vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*"), asGlobPattern(this.exclude), 20_000),
-          ),
-        );
-        const seen = new Set<string>();
-        const files: vscode.Uri[] = [];
-        for (const uri of pages.flat()) {
-          if (seen.has(uri.toString())) continue;
-          seen.add(uri.toString());
-          files.push(uri);
-        }
-        // An invalidation may have happened while `findFiles` was in flight: never persist a
-        // snapshot that is already known to be stale.
-        if (generation === this.generation && this.storage && this.cacheKey) {
-          // Best-effort persistence: a storage failure must never break file search.
-          void Promise.resolve(this.storage.update(this.cacheKey, serializeFileCache(files, this.exclude))).catch(() => {});
-        }
-        return files;
-      })().then((files) => {
-        this.loading = undefined;
-        // Only commit if nothing invalidated the index while the scan was running.
-        if (generation === this.generation) this.files = files;
-        return files;
-      });
+      this.loading = this.scan()
+        .then((files) => {
+          // Only commit if nothing invalidated the index while the scan was running.
+          if (generation === this.generation) this.files = files;
+          return files;
+        })
+        // Also after a failure: keeping the rejected scan would break every later search.
+        .finally(() => {
+          this.loading = undefined;
+        });
     }
     return this.loading;
   }
 
   async search(query: string, limit = 30): Promise<Attachment[]> {
-    const files = await this.list();
-    const scored: { uri: vscode.Uri; rel: string; score: number }[] = [];
-    for (const uri of files) {
-      // `asRelativePath` is relative to the containing folder, which keeps results readable in
-      // multi-root; prefix the folder name when there is more than one to disambiguate duplicates.
-      const rel = vscode.workspace.asRelativePath(uri, false).replace(/\\/g, "/");
-      const owner = vscode.workspace.getWorkspaceFolder(uri);
-      const label = this.folders.length > 1 && owner ? `${owner.name}/${rel}` : rel;
-      const score = Math.max(fuzzyScore(query, rel), fuzzyScore(query, label));
-      if (score > 0) scored.push({ uri, rel: label, score });
+    const scored: { file: IndexedFile; score: number }[] = [];
+    for (const file of await this.list()) {
+      const own = fuzzyScore(query, file.rel);
+      const score = file.label === file.rel ? own : Math.max(own, fuzzyScore(query, file.label));
+      if (score > 0) scored.push({ file, score });
     }
-    scored.sort((a, b) => b.score - a.score || a.rel.length - b.rel.length || a.rel.localeCompare(b.rel));
-    return scored.slice(0, limit).map((s) => ({
-      uri: s.uri.toString(),
-      name: path.basename(s.rel),
+    scored.sort((a, b) => b.score - a.score || a.file.label.length - b.file.label.length || a.file.label.localeCompare(b.file.label));
+    return scored.slice(0, limit).map(({ file }) => ({
+      uri: file.uri.toString(),
+      name: path.basename(file.label),
       kind: "file" as const,
-      detail: s.rel,
+      detail: file.label,
     }));
   }
 
   dispose(): void {
-    // Invalidate so a scan resolving after disposal cannot commit files or persist a snapshot.
+    // Invalidate so a scan resolving after disposal cannot commit its files.
     this.generation++;
     this.files = undefined;
     for (const watcher of this.watchers) watcher.dispose();

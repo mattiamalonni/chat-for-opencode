@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
-import type { OpenCodeClient } from "../../client/http";
-import type { AgentInfo, FormRequest, InboxItem, ModelInfo, PermissionRequest, SessionInfo, SessionMessage } from "../../shared/api";
+import { ApiError, type OpenCodeClient } from "../../client/http";
+import type { AgentInfo, FormRequest, ModelInfo, PermissionRequest, SessionInfo, SessionMessage } from "../../shared/api";
 import { normalizeForm, normalizeList, normalizePermission, normalizeSessionInfo, normalizeSessionMessage } from "../../shared/adapter";
 import type { ContractObservations } from "../../shared/contract";
 import { emptyContract } from "../../shared/contract";
@@ -167,6 +167,21 @@ export class ChatSessionService {
   }
 
   /**
+   * The requests waiting in a session, or `undefined` when they cannot be read. Taking a failed read
+   * for "nothing is waiting" removed the card of a request that was still open, and the turn stayed
+   * blocked with nothing to click. A server without the endpoint has none.
+   */
+  private async readRequests<T>(what: string, read: Promise<T[]>): Promise<T[] | undefined> {
+    try {
+      return await read;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return [];
+      this.d.output.warn(`[chat] could not read the ${what} of the session: ${describeError(err)}`);
+      return undefined;
+    }
+  }
+
+  /**
    * Applies only the messages added since the last load. The event stream is live-only and has no
    * replay, but the history endpoint can find the overlap by id (`order=desc`). When nothing (or
    * only a few messages) changed, the webview keeps its scroll position, attachments and draft
@@ -190,10 +205,12 @@ export class ChatSessionService {
       prefetched ?? (await client.messagesNewerThan(sid, this.d.state.lastKnownMessage.id, undefined, signal).catch(() => undefined));
     if (rawNewer === undefined || stale()) return false;
     const [rawPermissions, rawForms] = await Promise.all([
-      client.permissions(sid, signal).catch(() => [] as PermissionRequest[]),
-      client.forms(sid, signal).catch(() => [] as FormRequest[]),
+      this.readRequests("permission requests", client.permissions(sid, signal)),
+      this.readRequests("questions", client.forms(sid, signal)),
     ]);
     if (stale() || signal?.aborted) return true;
+    // Keep the chat as it is, mark included: the next poll or resync reads the same messages again.
+    if (!rawPermissions || !rawForms) return true;
     const info = normalizeSessionInfo(rawInfo) ?? rawInfo;
     const newer = normalizeList(rawNewer, normalizeSessionMessage);
     const forms = normalizeList(rawForms, normalizeForm);
@@ -426,9 +443,9 @@ export class ChatSessionService {
         historyFailed = true;
         return [];
       }),
-      client.permissions(rawInfo.id, signal).catch(() => []),
-      client.forms(rawInfo.id, signal).catch(() => []),
-      client.inbox(rawInfo.id, signal).catch(() => [] as InboxItem[]),
+      this.readRequests("permission requests", client.permissions(rawInfo.id, signal)),
+      this.readRequests("questions", client.forms(rawInfo.id, signal)),
+      client.inbox(rawInfo.id, signal).catch(() => undefined),
     ]);
     // A newer prompt may have started while history was loading; its events are fresher. An aborted
     // connection degraded every fetch to an empty list, which must not replace the transcript.
@@ -436,12 +453,12 @@ export class ChatSessionService {
     // Reloading the session that is already open (resync, live poll, manual sync): an empty list from
     // a failed history read is not the real transcript. Publishing it wiped the conversation and
     // dropped `lastKnownMessage`, which also stopped the live poll for good. Keep what is shown; the
-    // next poll or resync retries from the same mark.
-    if (historyFailed && this.d.state.sessionId === rawInfo.id) return;
-    this.d.observeContract({ messages: rawMessages, inbox: rawInbox });
+    // next poll or resync retries from the same mark. The same goes for its requests.
+    if ((historyFailed || !rawPermissions || !rawForms) && this.d.state.sessionId === rawInfo.id) return;
+    this.d.observeContract({ messages: rawMessages, inbox: rawInbox ?? [] });
     const info = normalizeSessionInfo(rawInfo) ?? rawInfo;
     const messages = normalizeList(rawMessages, normalizeSessionMessage);
-    const forms = normalizeList(rawForms, normalizeForm);
+    const forms = normalizeList(rawForms ?? [], normalizeForm);
     const changed = this.d.state.sessionId !== info.id;
     // Publish the new session before touching children: `loadSubagentSnapshot` captures the parent
     // synchronously and drops its result if that id does not match the open session. Setting it
@@ -458,7 +475,7 @@ export class ChatSessionService {
       // Until here the events of this session were not followed: the snapshot is the latest news.
       mark = this.d.execution.mark();
     }
-    const permissions = normalizeList(rawPermissions, normalizePermission);
+    const permissions = normalizeList(rawPermissions ?? [], normalizePermission);
     const busy = busyOverride ?? sessionIsBusy(info.time, messages);
     this.syncExecution(info.id, mark, busy, info, permissions, forms);
     const newest = messages.at(-1);
@@ -504,7 +521,8 @@ export class ChatSessionService {
     // permission is still answerable after the user switches back to this chat.
     void this.d.subagents.discover();
     this.d.permissionActions.post();
-    this.d.refreshActions.publishInbox(rawInbox);
+    // The webview clears the queue when another chat opens; for the same one, keep what it shows.
+    if (rawInbox) this.d.refreshActions.publishInbox(rawInbox);
     if (fast) {
       // Not on the critical path of the first prompt. The generation guard keeps a late response
       // from overwriting state after a folder/session switch.

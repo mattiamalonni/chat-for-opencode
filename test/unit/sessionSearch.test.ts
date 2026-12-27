@@ -67,4 +67,33 @@ describe("cross-session search", () => {
     expect(await service().search("   ")).toEqual([]);
     expect(await service(false).search("auth")).toEqual([]);
   });
+
+  it("searches what the user can read, not the names and bytes around it", async () => {
+    const messages = [
+      { id: "m1", type: "user", text: "hello", files: [{ name: "shot.png", uri: "data:image/png;base64,QWJjZGVm" }], time: { created: 1 } },
+      {
+        id: "m2",
+        type: "assistant",
+        agent: "build",
+        model: { id: "scripted", providerID: "local" },
+        time: { created: 2 },
+        content: [{ type: "tool", id: "t1", name: "shell", state: { status: "completed", input: { command: "ls docs" }, content: [] } }],
+      },
+    ];
+    const client = {
+      listSessionsPage: vi.fn().mockResolvedValue({ items: [{ id: "s1", title: "Chat", time: { created: 1, updated: 1 } }] }),
+      messages: vi.fn().mockResolvedValue(messages),
+    };
+    const s = new SessionListService(
+      () => client as never,
+      () => "/work",
+      () => undefined,
+      new Generation(),
+      vi.fn(),
+      vi.fn(),
+      () => 10,
+    );
+    for (const noise of ["assistant", "build", "scripted", "completed", "shell", "QWJj"]) expect(await s.search(noise), noise).toEqual([]);
+    for (const text of ["hello", "shot.png", "ls docs"]) expect(await s.search(text), text).toHaveLength(1);
+  });
 });

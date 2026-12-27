@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deserializeFileCache, excludeGlobs, FileIndex, serializeFileCache } from "../../src/chat/context";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { excludeGlobs, FileIndex } from "../../src/chat/context";
 import type { SessionMessage } from "../../src/shared/api";
 import { chatReducer, contextTokensOf, initialChatState } from "../../src/shared/chatReducer";
 import { formatTokens } from "../../src/shared/format";
@@ -32,8 +32,6 @@ vi.mock("vscode", () => {
       for (const resolve of resolveFindCalls.splice(0)) resolve(files);
     },
     config: {} as Record<string, unknown>,
-    storageValues: {} as Record<string, unknown>,
-    updates: vi.fn(async (_key: string, _value: unknown) => {}),
     folders: [] as Array<{ name: string; uri: { fsPath: string; toString: () => string } }>,
   };
   return {
@@ -63,11 +61,9 @@ vi.mock("vscode", () => {
 
 interface MockState {
   callbacks: Record<string, (uri: { fsPath: string }) => void>;
-  findFiles: ((...args: unknown[]) => Promise<unknown[]>) & { mock: { calls: unknown[][] } };
+  findFiles: Mock<(...args: unknown[]) => Promise<unknown[]>>;
   resolveFind: (files: unknown[]) => void;
   config: Record<string, unknown>;
-  storageValues: Record<string, unknown>;
-  updates: ((key: string, value: unknown) => Promise<void>) & { mock: { calls: unknown[][] } };
   watcher: { dispose: object };
   folders: Array<{ name: string; uri: { fsPath: string; toString: () => string } }>;
 }
@@ -93,67 +89,11 @@ describe("excludeGlobs", () => {
   });
 });
 
-describe("file index cache serialization", () => {
-  const uri = (value: string) => ({ toString: () => value });
-
-  it("round-trips a snapshot", () => {
-    const cache = serializeFileCache([uri("file:///a.ts"), uri("file:///b.ts")], ["**/node_modules"]);
-    expect(deserializeFileCache(cache, ["**/node_modules"])).toEqual(["file:///a.ts", "file:///b.ts"]);
-  });
-
-  it("NFC-normalizes and deduplicates file strings", () => {
-    const composed = "file:///caff\u00e9.ts";
-    const decomposed = "file:///caffe\u0301.ts";
-    const cache = serializeFileCache([uri(composed), uri(decomposed), uri(composed)], []);
-    expect(cache).toEqual({ version: 1, exclude: [], files: [composed] });
-    expect(deserializeFileCache(cache, [])).toEqual([composed]);
-  });
-
-  it("treats the cache as stale when the exclude set changes", () => {
-    const cache = serializeFileCache([uri("file:///a.ts")], ["**/node_modules"]);
-    expect(deserializeFileCache(cache, ["**/node_modules", "**/dist"])).toBeUndefined();
-    expect(deserializeFileCache(cache, ["**/dist"])).toBeUndefined();
-  });
-
-  it("accepts the same excludes in a different order", () => {
-    const cache = serializeFileCache([uri("file:///a.ts")], ["**/dist", "**/node_modules"]);
-    expect(deserializeFileCache(cache, ["**/node_modules", "**/dist"])).toEqual(["file:///a.ts"]);
-  });
-
-  it("treats an unknown version as stale", () => {
-    const cache = serializeFileCache([uri("file:///a.ts")], []);
-    expect(deserializeFileCache({ ...(cache as Record<string, unknown>), version: 2 }, [])).toBeUndefined();
-  });
-
-  it("ignores malformed values", () => {
-    expect(deserializeFileCache(undefined, [])).toBeUndefined();
-    expect(deserializeFileCache(null, [])).toBeUndefined();
-    expect(deserializeFileCache("oops", [])).toBeUndefined();
-    expect(deserializeFileCache([], [])).toBeUndefined();
-    expect(deserializeFileCache({ version: 1, exclude: [], files: "nope" }, [])).toBeUndefined();
-    expect(deserializeFileCache({ version: 1, exclude: "nope", files: [] }, [])).toBeUndefined();
-    expect(deserializeFileCache({ version: 1, exclude: [42], files: [] }, [])).toBeUndefined();
-    expect(deserializeFileCache({ version: 1, exclude: [], files: ["file:///a.ts", 42, null] }, [])).toEqual(["file:///a.ts"]);
-  });
-});
-
 describe("FileIndex invalidation", () => {
   const folder = {
     uri: { toString: () => "file:///workspace", fsPath: "/workspace" },
   } as unknown as vscode.WorkspaceFolder;
   const file = (name: string) => ({ fsPath: `/workspace/${name}`, toString: () => `file:///workspace/${name}` });
-
-  function storage(): vscode.Memento {
-    return {
-      get: (key: string) => mock.storageValues[key],
-      update: (key: string, value: unknown) => {
-        mock.updates(key, value);
-        if (value === undefined) delete mock.storageValues[key];
-        else mock.storageValues[key] = value;
-        return Promise.resolve();
-      },
-    } as unknown as vscode.Memento;
-  }
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -161,12 +101,11 @@ describe("FileIndex invalidation", () => {
     mock.resolveFind([]);
     for (const key of Object.keys(mock.callbacks)) delete mock.callbacks[key];
     for (const key of Object.keys(mock.config)) delete mock.config[key];
-    for (const key of Object.keys(mock.storageValues)) delete mock.storageValues[key];
     mock.folders = [{ name: "workspace", uri: { fsPath: "/workspace", toString: () => "file:///workspace" } }];
   });
 
-  it("does not restore or persist a scan that finishes after an invalidation", async () => {
-    const index = new FileIndex([folder], storage());
+  it("does not keep a scan that finishes after an invalidation", async () => {
+    const index = new FileIndex([folder]);
 
     const stale = index.search("a");
     expect(mock.findFiles.mock.calls.length).toBe(1);
@@ -177,19 +116,15 @@ describe("FileIndex invalidation", () => {
     mock.resolveFind([file("a.ts")]);
     await stale;
 
-    // The snapshot was cleared on invalidation and never re-written with the stale result.
-    expect(mock.updates.mock.calls).toEqual([[expect.stringContaining("opencode.fileIndex:"), undefined]]);
-
-    // The stale result was not committed: the next search rescans and persists fresh data.
+    // The stale result was not committed: the next search rescans.
     const fresh = index.search("b");
     expect(mock.findFiles.mock.calls.length).toBe(2);
     mock.resolveFind([file("b.ts")]);
     expect(await fresh).toEqual([expect.objectContaining({ name: "b.ts" })]);
-    expect(mock.updates.mock.calls.at(-1)).toEqual([expect.any(String), expect.objectContaining({ files: ["file:///workspace/b.ts"] })]);
   });
 
   it("does not commit a scan that finishes after dispose", async () => {
-    const index = new FileIndex([folder], storage());
+    const index = new FileIndex([folder]);
 
     const pending = index.search("a");
     expect(mock.findFiles.mock.calls.length).toBe(1);
@@ -199,13 +134,44 @@ describe("FileIndex invalidation", () => {
 
     mock.resolveFind([file("a.ts")]);
     await pending;
-    expect(mock.updates.mock.calls).toEqual([]);
 
     // The post-dispose result was not cached, so a later search starts a new scan.
     const later = index.search("c");
     expect(mock.findFiles.mock.calls.length).toBe(2);
     mock.resolveFind([file("c.ts")]);
     expect(await later).toEqual([expect.objectContaining({ name: "c.ts" })]);
+  });
+});
+
+describe("FileIndex events", () => {
+  it("ignores files the settings exclude, so an install does not cause a new scan", async () => {
+    const folder = { name: "workspace", uri: { toString: () => "file:///workspace", fsPath: "/workspace" } } as never;
+    mock.config["search.exclude"] = { "**/node_modules": true };
+    const index = new FileIndex([folder]);
+    const first = index.search("a");
+    mock.resolveFind([{ fsPath: "/workspace/a.ts", toString: () => "file:///workspace/a.ts" }]);
+    await first;
+    const scans = mock.findFiles.mock.calls.length;
+    mock.callbacks.create({ fsPath: "/workspace/node_modules/x/index.js" });
+    await index.search("a");
+    expect(mock.findFiles.mock.calls.length).toBe(scans);
+    mock.callbacks.create({ fsPath: "/workspace/new.ts" });
+    const again = index.search("new");
+    expect(mock.findFiles.mock.calls.length).toBe(scans + 1);
+    mock.resolveFind([{ fsPath: "/workspace/new.ts", toString: () => "file:///workspace/new.ts" }]);
+    expect(await again).toHaveLength(1);
+  });
+});
+
+describe("FileIndex failures", () => {
+  it("scans again after a scan that failed", async () => {
+    const folder = { name: "workspace", uri: { toString: () => "file:///workspace", fsPath: "/workspace" } } as never;
+    const index = new FileIndex([folder]);
+    mock.findFiles.mockImplementationOnce(() => Promise.reject(new Error("search unavailable")));
+    await expect(index.search("a")).rejects.toThrow("search unavailable");
+    const retry = index.search("a");
+    mock.resolveFind([{ fsPath: "/workspace/a.ts", toString: () => "file:///workspace/a.ts" }]);
+    expect(await retry).toEqual([expect.objectContaining({ name: "a.ts" })]);
   });
 });
 

@@ -267,9 +267,11 @@ export class ChatController implements vscode.Disposable {
       permissions: this.permissions,
       ownership: {
         owns: (id) => this.ownership.owns(id),
+        whenResolved: (id, then) => this.ownership.whenResolved(id, then),
         learn: (raw) => this.ownership.learn(raw),
         forget: (id) => this.ownership.forget(id),
       },
+      forgetListed: (sid) => this.sessionList.forget([sid]),
       external: {
         observe: (event, sid, isCurrent, isChild) => this.externalAttention.observe(event, sid, isCurrent, isChild),
         forget: (sid) => {
@@ -477,10 +479,7 @@ export class ChatController implements vscode.Disposable {
       sessionService: this.sessionService,
       permissionActions: this.permissionActions,
       refreshActions: this.refreshActions,
-      getFileIndex: () => this.fileIndex,
-      setFileIndex: (index) => {
-        this.fileIndex = index;
-      },
+      rebuildFileIndex: () => this.rebuildFileIndex(),
       postInit: () => this.postInit(),
       post: (msg) => this.post(msg),
       onEvent: (event) => this.onEvent(event),
@@ -499,6 +498,7 @@ export class ChatController implements vscode.Disposable {
       refreshSessions: () => this.refreshSessions(),
       newSession: () => this.connectionService.newSession(),
     });
+    this.dropSavedFileLists();
     const refreshFileIcons = () => {
       this.fileIcons.invalidate();
       this.post({ type: "fileIcons", icons: {}, fonts: {}, reset: true });
@@ -513,10 +513,9 @@ export class ChatController implements vscode.Disposable {
       vscode.extensions.onDidChange(refreshFileIcons),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
         this.postInit();
-        // Rebuild the file index so added folders become searchable and removed ones disappear.
-        this.fileIndex?.dispose();
+        // Added folders become searchable and removed ones disappear.
+        this.rebuildFileIndex();
         const folders = vscode.workspace.workspaceFolders ?? [];
-        this.fileIndex = folders.length > 0 ? new FileIndex(folders, this.ctx.workspaceState) : undefined;
         if (this.state.folder && !folders.some((f) => f.uri.toString() === this.state.folder?.uri.toString())) {
           void this.connectionService.switchFolder(this.pickFolder());
         }
@@ -533,11 +532,25 @@ export class ChatController implements vscode.Disposable {
           this.post({ type: "sessionLayout", layout: this.sessionLayout() });
         }
         if (e.affectsConfiguration("opencode.toolOutputLimit")) this.postInit();
+        if (e.affectsConfiguration("files.exclude") || e.affectsConfiguration("search.exclude")) this.rebuildFileIndex();
         if (e.affectsConfiguration("workbench.iconTheme") || e.affectsConfiguration("files.associations")) {
           refreshFileIcons();
         }
       }),
     );
+  }
+
+  /** Up to 0.7.3 the file list was saved here, up to megabytes of it, and could be out of date. */
+  private dropSavedFileLists(): void {
+    for (const key of this.ctx.workspaceState.keys()) {
+      if (key.startsWith("opencode.fileIndex:")) void this.ctx.workspaceState.update(key, undefined);
+    }
+  }
+
+  private rebuildFileIndex(): void {
+    this.fileIndex?.dispose();
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    this.fileIndex = folders.length > 0 ? new FileIndex(folders) : undefined;
   }
 
   // ---- view wiring ------------------------------------------------------------------------

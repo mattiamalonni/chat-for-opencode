@@ -30,7 +30,9 @@ export class ChatDraftActions {
     if (sessionId === undefined) {
       await d.workspaceState.update(key, { ...saved, globalDraft: text });
     } else {
-      await d.workspaceState.update(key, { ...saved, drafts: { ...saved.drafts, [sessionId]: text } });
+      // A sent prompt leaves an empty draft: drop it, or every chat ever used stays in the state.
+      const { [sessionId]: _previous, ...others } = saved.drafts ?? {};
+      await d.workspaceState.update(key, { ...saved, drafts: text ? { ...others, [sessionId]: text } : others });
     }
   }
 }

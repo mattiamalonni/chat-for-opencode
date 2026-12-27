@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { MAX_DIFF_CHARS, workingDiff, type GitRunner } from "../../src/chat/gitDiff";
@@ -43,6 +47,17 @@ describe("workingDiff", () => {
     const result = await workingDiff("/repo", wrapped);
     expect(result!.diff).toBe("staged\nunstaged");
     expect(calls.some((a) => a.includes("HEAD"))).toBe(true);
+  });
+
+  it("names accented files as they are, not in git's octal escapes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "oc-git-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: dir });
+      writeFileSync(join(dir, "日本語.txt"), "x");
+      expect((await workingDiff(dir))?.untracked).toEqual(["日本語.txt"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("truncates very large diffs and caps the untracked list", async () => {
