@@ -59,15 +59,12 @@ export class ChatPromptActions {
 
   /** Answers `question` from the session's context and posts it as an aside card, outside the history. */
   async askAside(sessionId: string, question: string): Promise<boolean> {
-    if (!this.d.getClient()) await this.d.connect();
-    const client = this.d.getClient();
     const id = `aside-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     this.d.post({ type: "aside", aside: { id, sessionId, question, state: "loading" } });
-    if (!client) {
-      this.d.post({ type: "aside", aside: { id, sessionId, question, state: "error" } });
-      return false;
-    }
     try {
+      if (!this.d.getClient()) await this.d.connect();
+      const client = this.d.getClient();
+      if (!client) throw new Error("not connected");
       const answer = await client.askAside(sessionId, question);
       this.d.post({ type: "aside", aside: { id, sessionId, question, state: "done", text: answer.text, cost: answer.cost } });
       return true;
@@ -87,7 +84,7 @@ export class ChatPromptActions {
       this.d.post({ type: "notice", error: { kind: "requestFailed", message: s["error.compactFailed"], actions: [] } });
       return false;
     }
-    if (this.d.execution.state.status === "running") {
+    if (this.d.execution.turnOpen) {
       this.d.post({ type: "notice", error: { kind: "requestFailed", message: s.compactBusy, actions: [] } });
       return false;
     }
@@ -174,7 +171,7 @@ export class ChatPromptActions {
       this.d.post({ type: "notice", error: { kind: "requestFailed", message: s["error.forkFailed"], actions: [] } });
       return false;
     }
-    if (this.d.execution.state.status === "running") {
+    if (this.d.execution.turnOpen) {
       this.d.post({ type: "notice", error: { kind: "requestFailed", message: s.forkBusy, actions: [] } });
       return false;
     }
@@ -215,14 +212,22 @@ export class ChatPromptActions {
     detail: string,
     generation?: number,
   ): Promise<void> {
-    this.d.state.failedPrompt = { text, attachments, context, delivery, sessionId: sid };
+    // Retry sends to the open session: once the user has moved on, the draft kept in the prompt's own
+    // session is the only safe way back.
+    const moved = sid !== this.d.state.sessionId;
+    if (!moved) this.d.state.failedPrompt = { text, attachments, context, delivery, sessionId: sid };
     if (sid) await this.d.draftActions.save(sid, text).catch(() => undefined);
     this.d.execution.fail(sid, generation);
     this.d.post({ type: "draftRestored", sessionId: sid, text, ...(attachments.length > 0 ? { attachments } : {}) });
     const s = translatedStrings();
     this.d.post({
       type: "notice",
-      error: { kind: "promptFailed", message: s["error.promptFailed"], detail, actions: ["retry", "reconnect", "showLogs"] },
+      error: {
+        kind: "promptFailed",
+        message: s["error.promptFailed"],
+        detail,
+        actions: moved ? ["showLogs"] : ["retry", "reconnect", "showLogs"],
+      },
     });
   }
 
@@ -285,6 +290,19 @@ export class ChatPromptActions {
     }
   }
 
+  /** Sends what followed a local command; with nothing to send, its files return to the composer. */
+  private async continueWith(
+    rest: string | undefined,
+    attachments: Attachment[],
+    context: ContextItem[],
+    delivery?: "steer" | "queue",
+  ): Promise<boolean> {
+    const text = (rest ?? "").trim();
+    if (text) return await this.send(text, attachments, context, delivery);
+    if (attachments.length > 0) this.d.prefillDraft("", attachments);
+    return true;
+  }
+
   /**
    * Returns false when the prompt never reached the server (no notice is posted for stale loads).
    * `targetSessionId` addresses a subagent from its conversation modal: that prompt must not start a
@@ -307,8 +325,7 @@ export class ChatPromptActions {
         this.d.prefillDraft(text, attachments);
         return false;
       }
-      const continuation = (forkCommand[1] ?? "").trim();
-      return continuation ? await this.send(continuation, attachments, context, delivery) : true;
+      return await this.continueWith(forkCommand[1], attachments, context, delivery);
     }
     // Local `/compact`: compact the open session first, then deliver the rest of the prompt.
     // Intercepted before catalog commands so a server-provided `/compact` cannot shadow it.
@@ -319,8 +336,7 @@ export class ChatPromptActions {
         this.d.prefillDraft(text, attachments);
         return false;
       }
-      const continuation = (compactCommand[1] ?? "").trim();
-      return continuation ? await this.send(continuation, attachments, context, delivery) : true;
+      return await this.continueWith(compactCommand[1], attachments, context, delivery);
     }
     // Local `/btw`: a side question answered from the session's context, never added to its history.
     const asideCommand = child ? undefined : /^\/btw(?:\s+([\s\S]*))?$/.exec(text);
@@ -331,7 +347,12 @@ export class ChatPromptActions {
         this.d.prefillDraft(text, attachments);
         return false;
       }
-      return await this.askAside(this.d.state.sessionId, question);
+      // A side question takes no files: leave them in the composer.
+      if (attachments.length > 0) this.d.prefillDraft("", attachments);
+      // Not awaited: the answer can take as long as a turn, and webview messages run one at a time,
+      // so waiting here held back Stop, permission replies and every later prompt.
+      void this.askAside(this.d.state.sessionId, question);
+      return true;
     }
     // Local `!command`: a shell command run in the session, not a prompt. Attachments make no sense
     // for it, so they stay in the composer with the text when it is refused.
@@ -357,6 +378,9 @@ export class ChatPromptActions {
       );
       return false;
     }
+    // Fixed from here on: the title-bar commands can open another session while files are read or the
+    // request is in flight, and neither the prompt nor its failed draft may follow that switch.
+    let sid = child ? targetSessionId : this.d.state.sessionId;
     const files: FileAttachment[] = [];
     const seen = new Set<string>();
     // An external server cannot stat our local `file:` URIs, so those attachments are sent inline.
@@ -376,18 +400,18 @@ export class ChatPromptActions {
       files.push(resolved.attachment);
     }
     try {
-      if (!child && !this.d.state.sessionId && this.d.state.folder) {
+      if (!sid) {
         if (!(await this.createSession(client))) {
           this.d.execution.fail(this.d.state.sessionId, turn.generation);
           return false;
         }
+        sid = this.d.state.sessionId;
         // Loading the freshly created session changes `sessionId`, which correctly closes the
         // previous session's turn. This prompt is still in flight, so re-arm it for the new id.
         if (turn.generation !== undefined && !this.d.execution.is(turn.generation)) {
           turn.generation = this.d.execution.start(this.d.state.sessionId);
         }
       }
-      const sid = child ? targetSessionId! : this.d.state.sessionId;
       if (!sid) {
         this.d.execution.fail(this.d.state.sessionId, turn.generation);
         return false;
@@ -417,10 +441,9 @@ export class ChatPromptActions {
       return true;
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      const target = targetSessionId ?? this.d.state.sessionId;
-      if (target) this.d.turns.promptFailed(target);
+      if (sid) this.d.turns.promptFailed(sid);
       if (child) return this.failChild(detail);
-      await this.restoreFailedPrompt(text, attachments, context, delivery, this.d.state.sessionId, detail, turn.generation);
+      await this.restoreFailedPrompt(text, attachments, context, delivery, sid, detail, turn.generation);
       return false;
     }
   }

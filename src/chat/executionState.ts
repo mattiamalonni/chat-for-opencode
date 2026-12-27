@@ -35,6 +35,8 @@ export class ExecutionStateService {
 
   private status: ExecutionStatus = "idle";
   private sessionId: string | undefined;
+  /** Permission requests and questions of the open turn still waiting for an answer. */
+  private readonly pending = new Set<string>();
   private localIdle: { sid: string; generation: number } | undefined;
   private readonly listeners = new Set<(state: ExecutionState) => void>();
 
@@ -48,7 +50,13 @@ export class ExecutionStateService {
     return { status: this.status, sessionId: this.sessionId };
   }
 
+  /** A turn is in progress, whether the agent is working or waiting for the user. */
+  get turnOpen(): boolean {
+    return this.status === "running" || this.status === "needsInput";
+  }
+
   publish(status: ExecutionStatus, sid: string | undefined = this.sessionId): void {
+    if (status !== "running" && status !== "needsInput") this.pending.clear();
     this.status = status;
     this.sessionId = sid;
     const state = this.state;
@@ -67,6 +75,7 @@ export class ExecutionStateService {
   start(sid?: string): number {
     const token = this.generation.bump();
     this.localIdle = undefined;
+    this.pending.clear();
     this.publish("running", sid);
     return token;
   }
@@ -74,8 +83,9 @@ export class ExecutionStateService {
   /**
    * Apply a normalized server event for the open session. Returns the terminal status when this
    * event ends a turn, so the caller can schedule reconciliation and notifications exactly once.
+   * `requestId` identifies a permission request or question, so several can be open at once.
    */
-  observe(type: string, sid: string | undefined, openSessionId: string | undefined): TerminalStatus | undefined {
+  observe(type: string, sid: string | undefined, openSessionId: string | undefined, requestId?: string): TerminalStatus | undefined {
     if (!sid || sid !== openSessionId) return undefined;
     if (type === "session.inbox.enqueued") {
       // A queued prompt opens a turn later; only invalidate the previous turn's deferred work.
@@ -86,17 +96,21 @@ export class ExecutionStateService {
     if (type === "session.execution.started") {
       this.generation.bump();
       this.localIdle = undefined;
+      this.pending.clear();
       this.publish("running", sid);
       return undefined;
     }
     // A pending approval/question is not "working": the status bar must say it is waiting on the
     // user, and clicking it must jump to the request instead of stopping the turn.
     if (type === "permission.asked" || type === "form.created") {
-      if (this.status === "running" || this.status === "needsInput") this.publish("needsInput", sid);
+      if (!this.turnOpen) return undefined;
+      if (requestId) this.pending.add(requestId);
+      this.publish("needsInput", sid);
       return undefined;
     }
     if (type === "permission.replied" || type === "form.replied" || type === "form.cancelled") {
-      if (this.status === "needsInput") this.publish("running", sid);
+      if (requestId) this.pending.delete(requestId);
+      if (this.status === "needsInput" && this.pending.size === 0) this.publish("running", sid);
       return undefined;
     }
     const terminal = TERMINAL_EVENTS[type];

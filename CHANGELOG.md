@@ -8,9 +8,20 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 - **User — Export:** the heading above the model's reasoning in an exported conversation now follows
   the display language of VS Code.
+- **User — Stop always works:** a `/btw` question or a plugin check or update no longer holds back Stop,
+  permission replies and new prompts until it finishes.
+- **User — Nothing you wrote is lost:** files attached to `/compact`, `/fork`, `/btw`, `/rename` or `/undo`
+  stay in the composer, and a prompt that fails after you opened another chat returns to its own chat.
+- **User — Turns waiting for you:** `/compact`, `/fork` and `/undo` are refused while a permission request or
+  a question is open, and the status keeps saying so until the last one is answered.
+- **User — Apply to file:** Markdown and SQL with a `--- ` line are no longer mistaken for a patch, a patch
+  that cannot be read is refused, the file list goes past 200 files, and a broken link that points outside
+  the workspace is blocked.
+- **User — Connection:** a server that stops while the chat is loading is reported instead of shown as connected.
 - **User — Support prompt:** pressing Escape as soon as the prompt appears now always closes it.
 - **Internal — Robustness and tests:** every session refresh now ignores answers from a replaced
-  connection, a restarted event stream starts with a fresh backoff, and the coverage floors are higher.
+  connection, a restarted event stream starts with a fresh backoff, the coverage floors are higher, and pull requests run CI on Linux.
+- **Internal — Dependencies:** updated dompurify, highlight.js, marked and preact.
 
 ## 0.7.2 — 2026-12-25
 

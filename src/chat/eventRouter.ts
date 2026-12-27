@@ -76,6 +76,23 @@ const LIST_REFRESH_EVENTS = new Set([
   "form.cancelled",
 ]);
 
+/** Id of the permission request or question an event opens or answers. */
+function requestIdOf(event: ServerEvent): string | undefined {
+  const data = event.data as { id?: string; requestID?: string; form?: { id?: string } };
+  switch (event.type) {
+    case "permission.asked":
+    case "form.replied":
+    case "form.cancelled":
+      return data.id;
+    case "permission.replied":
+      return data.requestID;
+    case "form.created":
+      return data.form?.id;
+    default:
+      return undefined;
+  }
+}
+
 export class ChatEventRouter {
   constructor(private readonly hooks: EventRouterHooks) {}
 
@@ -188,7 +205,7 @@ export class ChatEventRouter {
         else h.postExternalCard(event, sid);
         // The request now waits on the user after all: give it the side effects a manual request
         // gets (waiting status, list badge, hidden-view notification) instead of a silent card.
-        h.execution.observe(event.type, sid, h.getSessionId());
+        h.execution.observe(event.type, sid, h.getSessionId(), requestIdOf(event));
         h.scheduleSessions();
         this.announcePendingRequest(event, sid);
       });
@@ -199,7 +216,7 @@ export class ChatEventRouter {
     if (sid) h.postSessionEvent(sid, event);
 
     // One owner for turn starts and terminals: generation, local-idle grace and host status.
-    const terminal = h.execution.observe(event.type, sid, h.getSessionId());
+    const terminal = h.execution.observe(event.type, sid, h.getSessionId(), requestIdOf(event));
     if (LIST_REFRESH_EVENTS.has(event.type)) h.scheduleSessions();
 
     if (terminal) this.announceTerminal(sid, terminal);

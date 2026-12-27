@@ -87,4 +87,25 @@ describe("ExecutionStateService — one owner for turn state", () => {
     expect(service.state.status).toBe("idle");
     expect(seen).toEqual(["idle", "running", "idle"]);
   });
+
+  it("keeps waiting until every request of the turn is answered", () => {
+    const service = new ExecutionStateService();
+    service.start("s1");
+    service.observe("permission.asked", "s1", "s1", "p1");
+    service.observe("form.created", "s1", "s1", "f1");
+    service.observe("permission.replied", "s1", "s1", "p1");
+    expect(service.state.status).toBe("needsInput");
+    expect(service.turnOpen).toBe(true);
+    service.observe("form.replied", "s1", "s1", "f1");
+    expect(service.state.status).toBe("running");
+
+    // A request the turn ended with must not keep the next turn waiting.
+    service.observe("permission.asked", "s1", "s1", "p2");
+    service.observe("session.execution.interrupted", "s1", "s1");
+    expect(service.turnOpen).toBe(false);
+    service.start("s1");
+    service.observe("permission.asked", "s1", "s1", "p3");
+    service.observe("permission.replied", "s1", "s1", "p3");
+    expect(service.state.status).toBe("running");
+  });
 });

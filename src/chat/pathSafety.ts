@@ -9,6 +9,14 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { isWithinDirectory } from "./tempAttachments";
 
+async function isSymlink(file: string): Promise<boolean> {
+  try {
+    return (await fs.lstat(file)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 /** Resolve a path through symlinks, using the deepest existing ancestor for not-yet-created files. */
 async function realAncestor(file: string): Promise<string | undefined> {
   let current = path.resolve(file);
@@ -18,6 +26,9 @@ async function realAncestor(file: string): Promise<string | undefined> {
     } catch (err) {
       // Missing file: check its parent. Any other failure (permissions, I/O) is a hard no.
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") return undefined;
+      // A link whose target does not exist yet: writing through it would create a file wherever it
+      // points, so its own location says nothing about containment.
+      if (await isSymlink(current)) return undefined;
       const parent = path.dirname(current);
       if (parent === current) return current;
       current = parent;

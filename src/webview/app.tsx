@@ -488,10 +488,14 @@ export function App() {
         case "draftRestored":
           if (msg.attachments) {
             const files = msg.attachments;
-            setAttachments((prev) => {
-              const others = prev.filter((a) => !files.some((f) => f.uri === a.uri));
-              return msg.force ? others : [...others, ...files];
-            });
+            // The user has opened another chat meanwhile: the files wait in the one they belong to.
+            if ((msg.sessionId ?? null) !== (lastSessionId.current ?? null)) {
+              if (!msg.force) attachmentDrafts.current.set(msg.sessionId ?? "", files);
+            } else
+              setAttachments((prev) => {
+                const others = prev.filter((a) => !files.some((f) => f.uri === a.uri));
+                return msg.force ? others : [...others, ...files];
+              });
           }
           // Something else was written after the failure: the retry did not send it, so it stays.
           if (msg.force && msg.sent !== undefined && getDraft(msg.sessionId).trim() !== msg.sent.trim()) break;

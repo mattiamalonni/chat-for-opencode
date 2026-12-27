@@ -1,7 +1,8 @@
 import type { WebviewMessage } from "../shared/protocol";
 
 /**
- * Messages that only open, copy or look something up for the user and never touch chat state.
+ * Messages that open, copy or look something up for the user, or manage plugins, and never touch
+ * chat state.
  * They skip the queue, so a link or a file opens at once even while a connect or a session load
  * is still running.
  *
@@ -14,6 +15,9 @@ export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new
   // Waits on a diff review and an Accept/Reject notification for as long as the user takes. Queued,
   // it held back every later send, stop and permission reply until that notification was answered.
   "applyCode",
+  // The registry and package installs can take minutes; Stop must not wait for them.
+  "checkPlugins",
+  "updatePlugins",
   "copy",
   "fileIcons",
   "openAttachment",

@@ -42,4 +42,12 @@ describe("symlink-safe containment", () => {
     expect(await isWithinDirectoryReal(inside, inside)).toBe(true);
     expect(await isWithinDirectoryReal(path.join(inside, "..", "outside", "secret.txt"), inside)).toBe(false);
   });
+
+  maybe("rejects a link to a file that does not exist yet", async () => {
+    const { inside, outside } = fixture();
+    symlinkSync(path.join(outside, "new.txt"), path.join(inside, "dangling.txt"));
+    symlinkSync(path.join(outside, "missing"), path.join(inside, "missing-dir"));
+    expect(await isWithinDirectoryReal(path.join(inside, "dangling.txt"), inside)).toBe(false);
+    expect(await isWithinDirectoryReal(path.join(inside, "missing-dir", "a.txt"), inside)).toBe(false);
+  });
 });

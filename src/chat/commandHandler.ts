@@ -485,7 +485,6 @@ export class ChatCommandHandler {
     }
   }
 
-  /** MCP servers and saved permissions of the connected folder; a list the server cannot give is `null`. */
   /**
    * `/new [prompt]` opens a new session (and sends the prompt there), `/rename <title>` renames the
    * open one, `/undo` rolls back its last turn through the usual confirmation and `/sponsor` opens the
@@ -522,14 +521,16 @@ export class ChatCommandHandler {
       case "rename":
         if (!sid) return refuse(h.t("There is no conversation to rename yet."));
         if (!arg) return refuse(h.t("Type the new title after /rename."));
+        if (attachments.length) h.prefillDraft("", attachments);
         await this.handle({ type: "renameSession", id: sid, title: arg });
         return true;
       default: {
         if (!sid || !h.getClient()) return refuse(h.t("There is no turn to undo."));
-        if (h.execution.state.status === "running") return refuse(h.t("Wait for the current response to finish before undoing a turn."));
+        if (h.execution.turnOpen) return refuse(h.t("Wait for the current response to finish before undoing a turn."));
         const messages = await h.getClient()!.messages(sid, 200);
         const last = [...messages].reverse().find((m) => m.type === "user");
         if (!last || last.type !== "user") return refuse(h.t("There is no turn to undo."));
+        if (attachments.length) h.prefillDraft("", attachments);
         // A typed `/undo` leaves the composer empty: the rollback puts the undone prompt there.
         await this.handle({ type: "revertTo", sessionId: sid, messageID: last.id, text: last.text });
         return true;
@@ -537,6 +538,7 @@ export class ChatCommandHandler {
     }
   }
 
+  /** MCP servers, saved permissions and plugins of the connected folder; a list the server cannot give is `null`. */
   private async postToolsPanel(): Promise<void> {
     const h = this.hooks;
     const client = h.getClient();
