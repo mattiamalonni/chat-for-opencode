@@ -791,6 +791,105 @@ test("a long conversation lays out only its newest items and adds older ones on 
   await expect(page.locator(".msg.user", { hasText: /^question 1$/ })).toBeInViewport();
 });
 
+test("a streaming reply redraws only its tail and ends up like the same reply loaded from history", async ({ page }) => {
+  await boot(page);
+  const text = [
+    "# Plan",
+    "Edit src/app.ts:42 and see [the docs][d].",
+    "- one\n- two\n\n- three",
+    "```ts\nconst a = 1;\n```",
+    "| a | b |\n|---|---|\n| 1 | 2 |",
+    "> quoted",
+    "[d]: https://example.com/docs",
+    "Done, **finally**.",
+  ].join("\n\n");
+  const sid = "ses_blocks";
+  const old: SessionMessage[] = [
+    { id: "u0", type: "user", text: "before", time: { created: 1000 } },
+    {
+      id: "a0",
+      type: "assistant",
+      agent: "build",
+      model: { id: "m", providerID: "p" },
+      content: [{ type: "text", text: "An older answer." }],
+      time: { created: 1001, completed: 1002 },
+      tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+    },
+  ];
+  await host(page, { type: "session", session: { id: sid, busy: true, messages: old, permissions: [], forms: [] } });
+  const send = (type: string, data: Record<string, unknown>) =>
+    host(page, { type: "event", event: { type, created: 2000, data: { sessionID: sid, assistantMessageID: "a1", ...data } } });
+  await send("session.step.started", { agent: "build", model: { id: "m", providerID: "p" } });
+  await send("session.text.started", { ordinal: 0 });
+  const live = page.locator('[data-message-id="a1"] .md');
+  const half = text.indexOf("| a | b |");
+  await send("session.text.delta", { ordinal: 0, delta: text.slice(0, half) });
+  await expect(live.locator(".code-block")).toBeVisible();
+  await live.evaluate((el) => {
+    for (const node of el.querySelectorAll("h1, .code-block")) (node as HTMLElement).dataset.kept = "true";
+  });
+  const stream = async (from: number, to: number) => {
+    for (let i = from; i < to; i += 9) await send("session.text.delta", { ordinal: 0, delta: text.slice(i, Math.min(i + 9, to)) });
+  };
+  const definition = text.indexOf("[d]: ");
+  await stream(half, definition);
+  await expect(live.locator("blockquote")).toHaveText("quoted");
+  // Finished blocks keep their elements while the rest arrives.
+  await expect(live.locator("[data-kept]")).toHaveCount(2);
+  await stream(definition, text.length);
+  await expect(live.locator("strong")).toHaveText("finally");
+  // The definition arrived last and still turned the reference above it into a link.
+  await expect(live.locator('a[href="https://example.com/docs"]')).toHaveText("the docs");
+  await expect(live.locator("table td")).toHaveCount(2);
+  // The definition changed the paragraph, so everything from there on is redrawn; the heading stays.
+  const streamed = await live.innerHTML();
+  expect(streamed.match(/data-kept="true"/g) ?? []).toHaveLength(1);
+
+  const loaded: SessionMessage = { ...old[1], id: "a1", content: [{ type: "text", text }] } as SessionMessage;
+  await host(page, {
+    type: "session",
+    session: { id: "ses_blocks2", busy: false, messages: [old[0], loaded], permissions: [], forms: [] },
+  });
+  await expect(page.locator('[data-message-id="a0"]')).toHaveCount(0);
+  const unmarked = (html: string) => html.replace(/ data-kept="true"/g, "");
+  expect(unmarked(await live.innerHTML())).toBe(unmarked(streamed));
+});
+
+test("parts already drawn follow a later step and the end of the turn", async ({ page }) => {
+  await boot(page);
+  const sid = "ses_reuse";
+  const send = (type: string, data: Record<string, unknown> = {}, created = 2000) =>
+    host(page, { type: "event", event: { type, created, data: { sessionID: sid, ...data } } });
+  const step = async (id: string) => {
+    const m = { assistantMessageID: id };
+    await send("session.step.started", { ...m, agent: "build" });
+    await send("session.tool.input.started", { ...m, id: `t-${id}`, name: "shell" });
+    await send("session.tool.called", { ...m, id: `t-${id}`, input: { command: "ls" } });
+    await send("session.tool.success", { ...m, id: `t-${id}`, content: [{ type: "text", text: "ok" }] });
+    await send("session.text.started", { ...m, ordinal: 0 });
+    await send("session.text.ended", { ...m, ordinal: 0, text: `text of ${id}` });
+  };
+  const messages: SessionMessage[] = [{ id: "u1", type: "user", text: "go", time: { created: 1000 } }];
+  await host(page, { type: "session", session: { id: sid, busy: true, messages, permissions: [], forms: [] } });
+  await expect(page.locator(".regenerate-turn")).toBeDisabled();
+  await step("a1");
+  const folds = page.locator(".step-fold-header");
+  await expect(folds).toHaveCount(1);
+  await step("a2");
+  await expect(folds).toHaveCount(2);
+  await step("a3");
+  await expect(folds).toHaveCount(3);
+  // The first step was last redrawn before the third one existed; its button still acts on all.
+  await expect(folds.first()).toHaveAttribute("aria-expanded", "false");
+  await page.locator(".step-fold-all").click();
+  await expect(folds.first()).toHaveAttribute("aria-expanded", "true");
+  await page.locator(".step-fold-all").click();
+  await expect(folds.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(folds.last()).toHaveAttribute("aria-expanded", "false");
+  await send("session.execution.succeeded", {}, 3000);
+  await expect(page.locator(".regenerate-turn")).toBeEnabled();
+});
+
 test("a mermaid code block renders as a diagram image, with its source one click away", async ({ page }) => {
   await boot(page);
   const text =

@@ -1,7 +1,7 @@
-import { Fragment } from "preact";
+import { type ComponentChildren, Fragment } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ModelInfo } from "../shared/api";
-import { chatReducer, selectPendingShells } from "../shared/chatReducer";
+import { type ChatState, chatReducer, selectPendingShells } from "../shared/chatReducer";
 
 import type { AsideAnswer, ConnectionStatus, PendingJob, UiError } from "../shared/protocol";
 
@@ -90,7 +90,11 @@ export function Conversation({
     programmaticScroll.current = true;
     requestAnimationFrame(() => requestAnimationFrame(() => (programmaticScroll.current = false)));
   };
-  const items = useMemo(() => conversationItems(chat.messages, chat.turns), [chat.messages, chat.turns]);
+  const lastItems = useRef<ConversationItem[]>([]);
+  const items = useMemo(
+    () => (lastItems.current = reuseItems(lastItems.current, conversationItems(chat.messages, chat.turns))),
+    [chat.messages, chat.turns],
+  );
 
   // Only the newest items are laid out; older ones are added a page at a time from the top (see
   // RENDER_WINDOW). The first rendered item is pinned by key so streaming at the tail never drops the
@@ -178,22 +182,25 @@ export function Conversation({
     for (const group of stepGroups) for (const key of group.keys) map.set(key, group);
     return map;
   }, [stepGroups]);
-  const stepControl: StepControl = {
-    expanded: (key, fallback) => stepOverrides.get(key) ?? fallback,
-    toggle: (key, fallback) =>
-      setStepOverrides((prev) => {
-        const next = new Map(prev);
-        next.set(key, !(prev.get(key) ?? fallback));
-        return next;
-      }),
-    toggleGroup: (group) =>
-      setStepOverrides((prev) => {
-        const open = group.keys.every((key) => prev.get(key) ?? group.defaults.get(key) ?? false);
-        const next = new Map(prev);
-        for (const key of group.keys) next.set(key, !open);
-        return next;
-      }),
-  };
+  const stepControl = useMemo<StepControl>(
+    () => ({
+      expanded: (key, fallback) => stepOverrides.get(key) ?? fallback,
+      toggle: (key, fallback) =>
+        setStepOverrides((prev) => {
+          const next = new Map(prev);
+          next.set(key, !(prev.get(key) ?? fallback));
+          return next;
+        }),
+      toggleGroup: (group) =>
+        setStepOverrides((prev) => {
+          const open = group.keys.every((key) => prev.get(key) ?? group.defaults.get(key) ?? false);
+          const next = new Map(prev);
+          for (const key of group.keys) next.set(key, !open);
+          return next;
+        }),
+    }),
+    [stepOverrides],
+  );
 
   // "Show in chat" on a waiting card: open the step that holds the tool call, then scroll to it once
   // it is rendered. Ids are compared through `dataset` (never a CSS selector) since they come from
@@ -407,7 +414,26 @@ export function Conversation({
       post({ type: "openLink", href: link.getAttribute("href") ?? "" });
     }
   };
-  const renderItem = (item: ConversationItem, q: string) => {
+  // Preact skips a subtree when it gets the same element again. Items keep their identity while a
+  // reply streams into another one, so their elements are reused until something else they read
+  // changes: any chat field but `messages`, the search or the models. `messages` only matters to the
+  // retry button of a failed turn, which is never offered while the chat is busy.
+  const elements = useRef<{ chat: ChatState; query: string; models: ModelInfo[]; byItem: WeakMap<ConversationItem, RenderedItem> }>(
+    undefined,
+  );
+  const drawn = elements.current;
+  if (!drawn || drawn.query !== query || drawn.models !== models || !sameForItems(drawn.chat, chat)) {
+    elements.current = { chat, query, models, byItem: new WeakMap() };
+  }
+  const renderItem = (item: ConversationItem, q: string): ComponentChildren => {
+    const group = item.kind === "step" ? groupByKey.get(item.key) : undefined;
+    const known = elements.current?.byItem.get(item);
+    if (known && sameGroup(known.group, group)) return known.element;
+    const element = drawItem(item, q);
+    elements.current?.byItem.set(item, { element, group });
+    return element;
+  };
+  const drawItem = (item: ConversationItem, q: string) => {
     const filteredOut = !!q && !itemSearchText(item).toLowerCase().includes(q);
     switch (item.kind) {
       case "question":
@@ -670,7 +696,7 @@ export function Conversation({
 }
 
 import { SetupWelcome } from "./banners";
-import { conversationItems, itemSearchText } from "./conversationModel";
+import { conversationItems, itemKey, itemSearchText, reuseItems } from "./conversationModel";
 import { SETUP_ERROR_KINDS } from "./setupErrors";
 import { StepBlock, StepControlContext } from "./stepFold";
 
@@ -698,11 +724,31 @@ export function planAwaitsImplementation(chat: Pick<ReturnType<typeof chatReduce
  */
 export const RENDER_WINDOW = 150;
 
-/** Stable identity of a conversation item; plain messages are keyed by their id. */
-function itemKey(item: ConversationItem): string {
-  return item.kind === "message" ? item.message.id : item.key;
-}
 const RENDER_PAGE = 100;
+
+interface RenderedItem {
+  element: ComponentChildren;
+  group?: StepGroup;
+}
+
+/** Whether items drawn for `a` are still right for `b`; see `renderItem`. */
+function sameForItems(a: ChatState, b: ChatState): boolean {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof ChatState>;
+  for (const key of keys) if (a[key] !== b[key] && !(key === "messages" && b.busy)) return false;
+  return true;
+}
+
+/** "Expand all" acts on every step of the turn: a step drawn before a later one joined is stale. */
+function sameGroup(a?: StepGroup, b?: StepGroup): boolean {
+  if (a === b) return true;
+  return (
+    !!a &&
+    !!b &&
+    a.keys.length === b.keys.length &&
+    a.keys.every((key, i) => key === b.keys[i] && a.defaults.get(key) === b.defaults.get(key))
+  );
+}
 
 /** The step that renders a tool call, so it can be unfolded before scrolling to the call. */
 function stepKeyForTool(items: ConversationItem[], toolId: string): string | undefined {
