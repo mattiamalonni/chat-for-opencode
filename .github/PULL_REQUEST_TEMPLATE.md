@@ -12,4 +12,4 @@
 - [ ] Regression test added for the behaviour changed
 - [ ] `CHANGELOG.md` updated for user-visible changes
 - [ ] No credentials, absolute paths or generated artifacts committed
-- [ ] CI green on Linux, macOS and Windows
+- [ ] CI green (pull requests run on Linux; macOS and Windows run before a release)

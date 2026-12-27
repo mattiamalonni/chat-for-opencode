@@ -15,6 +15,8 @@ npm test         # lint, format, typecheck + unit, UI and integration (fast loca
 npm run verify   # the full CI gate, including audit, coverage floors and the production smoke test
 ```
 
+Pull requests run the same checks on Linux; a release repeats them on Linux, macOS and Windows.
+
 Press <kbd>F5</kbd> in VS Code to launch an Extension Development Host. The chat opens in the
 secondary side bar. OpenCode 2.6.7 is bundled; configure a provider to talk to a real model, while
 most work only needs the deterministic mock server used by the tests. Install the Playwright browser

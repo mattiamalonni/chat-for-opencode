@@ -1,9 +1,11 @@
 name: CI
 
-# CI is the release gate: release.yml calls this workflow before publishing a tag.
-# Everything else is local (`npm test` / `npm run verify`) or a manual dispatch.
+# CI is the release gate: release.yml calls this workflow before publishing a tag, on every platform.
+# Pull requests run the Linux part of it. Everything else is local (`npm test` / `npm run verify`) or
+# a manual dispatch.
 on:
   workflow_call:
+  pull_request:
   # Provider-backed tests need a real model provider, so they are opt-in.
   workflow_dispatch:
 
@@ -12,7 +14,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: false
+  # A new push to a pull request replaces its older run; a release is never interrupted.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -21,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -98,15 +101,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        vscode: [stable]
+        # The minimum supported version, on Linux only.
         include:
           - os: ubuntu-latest
-            vscode: stable
-          - os: ubuntu-latest
             vscode: "1.134.0"
-          - os: macos-latest
-            vscode: stable
-          - os: windows-latest
-            vscode: stable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
