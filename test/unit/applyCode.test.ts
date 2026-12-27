@@ -39,6 +39,11 @@ describe("code proposals", () => {
     expect(buildProposal("old\n", patch)?.content).toBe("new\n");
   });
 
+  it("ends a full file with a line break, which a code block leaves out", () => {
+    expect(buildProposal("old\n", "a\nb")?.content).toBe("a\nb\n");
+    expect(buildProposal("old\n", "")?.content).toBe("");
+  });
+
   it("rejects a patch that does not apply to the current file", () => {
     expect(buildProposal("completely different\n", "@@ -1 +1 @@\n-old\n+new\n")).toBeUndefined();
   });
@@ -59,13 +64,13 @@ describe("ApplyCodeService", () => {
   it("previews first and writes only after Accept", async () => {
     const h = hooks({ confirm: vi.fn(async () => false) });
     await new ApplyCodeService(h).apply("new content", "src/a.ts");
-    expect(h.preview).toHaveBeenCalledWith({ path: "src/a.ts" }, "old\n", "new content");
+    expect(h.preview).toHaveBeenCalledWith({ path: "src/a.ts" }, "old\n", "new content\n");
     expect(h.write).not.toHaveBeenCalled();
     expect(h.info).not.toHaveBeenCalled();
 
     h.confirm.mockResolvedValue(true);
     await new ApplyCodeService(h).apply("new content", "src/a.ts");
-    expect(h.write).toHaveBeenCalledWith({ path: "src/a.ts" }, "new content");
+    expect(h.write).toHaveBeenCalledWith({ path: "src/a.ts" }, "new content\n");
     expect(h.info).toHaveBeenCalledWith("Change applied to src/a.ts");
   });
 
@@ -100,6 +105,6 @@ describe("ApplyCodeService", () => {
     const h = hooks({ activePath: () => "src/open.ts", pickPath: vi.fn(async () => undefined) });
     await new ApplyCodeService(h).apply("x");
     expect(h.pickPath).not.toHaveBeenCalled();
-    expect(h.preview).toHaveBeenCalledWith({ path: "src/open.ts" }, "old\n", "x");
+    expect(h.preview).toHaveBeenCalledWith({ path: "src/open.ts" }, "old\n", "x\n");
   });
 });

@@ -52,6 +52,14 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Rolled back elsewhere:** messages removed by another client leave the open chat at once.
 - **User — Typing with an input method:** in a subagent's window, Escape and Enter while choosing a word no longer
   close the window or send the text.
+- **User — Attached files stay:** files attached to a prompt not sent yet no longer disappear when you open another
+  view of the side bar. Two different files with the same name can be dropped together.
+- **User — Subagents:** one that works in the background no longer looks completed as soon as it starts, its time
+  includes the last step, and what it asks stays on screen when a read fails.
+- **User — Diffs of a turn:** deleted files, and files changed again since, are no longer left out.
+- **User — Apply to file:** the file keeps its final line break.
+- **User — `$diff`:** the names of untracked files are kept when the diff is too long.
+- **User — `/undo`:** works after a turn of more than 200 messages too.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 

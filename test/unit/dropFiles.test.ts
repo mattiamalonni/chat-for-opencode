@@ -64,6 +64,13 @@ describe("dropFiles", () => {
     ]);
   });
 
+  it("keeps two different files with the same name", async () => {
+    const image = (bytes: string): DropFileLike => ({ name: "image.png", arrayBuffer: async () => new TextEncoder().encode(bytes).buffer });
+    const reader = async (f: DropFileLike) => Buffer.from(await f.arrayBuffer!()).toString("base64");
+    const dropped = await collectDroppedFiles(drag(["Files"], {}, [image("one"), image("two"), image("two")]), reader);
+    expect(dropped.map((f) => Buffer.from(f.base64!, "base64").toString())).toEqual(["one", "two"]);
+  });
+
   it("dedupes a file:// URI and File.path with different Windows drive-letter casing", async () => {
     const data = drag(["Files", "text/uri-list"], { "text/uri-list": "file:///c:/work/a.ts" }, [{ name: "a.ts", path: "C:\\work\\a.ts" }]);
     expect(await collectDroppedFiles(data, read)).toEqual([{ uri: "file:///c:/work/a.ts", name: "a.ts" }]);

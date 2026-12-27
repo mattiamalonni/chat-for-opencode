@@ -27,6 +27,7 @@ vi.mock("vscode", async () => {
       fs: {
         readFile: async (target: { fsPath: string }) => {
           state.reads.push(target.fsPath);
+          if (target.fsPath.endsWith("deleted.txt")) throw new Error("not found");
           return new TextEncoder().encode("hello\n");
         },
       },
@@ -65,6 +66,25 @@ describe("DiffService workspace containment", () => {
     expect(state.reads).toEqual([]);
     expect(state.diffs).toEqual([]);
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("keeps deleted files and files changed again since in the diff of a turn", async () => {
+    state.diffs.length = 0;
+    const service = new DiffService();
+    await service.openCombined(
+      [
+        { file: "a.txt", patch: "@@ -1 +1 @@\n-hi\n+hello\n" },
+        { file: "deleted.txt", patch: "@@ -1 +0,0 @@\n-gone\n" },
+        { file: "moved-on.txt", patch: "@@ -1 +1 @@\n-one\n+two\n" },
+      ],
+      root as never,
+    );
+    const rows = state.diffs[0].right as Array<[{ fsPath: string }, never, never]>;
+    expect(rows).toHaveLength(3);
+    expect(rows.slice(1).map(([, before, after]) => [before, after].map((uri) => service.provideTextDocumentContent(uri)))).toEqual([
+      ["gone", ""],
+      ["one", "two"],
+    ]);
   });
 
   it("reads and diffs a file inside the workspace", async () => {

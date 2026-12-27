@@ -266,3 +266,34 @@ test("an unexpected error in the chat reaches the log, and a harmless one does n
   await expect.poll(async () => (await posted(page, "clientError")).map((m) => m.message)).toEqual(["uncaught error: TypeError: boom"]);
   expect((await posted(page, "clientError"))[0].stack).toContain("TypeError: boom");
 });
+
+test("files attached to a prompt are still there after the view was hidden, each in its chat", async ({ page }) => {
+  const notes = { uri: "file:///work/notes.md", name: "notes.md", kind: "file" as const };
+  const plan = { uri: "file:///work/plan.md", name: "plan.md", kind: "file" as const };
+  await host(page, { type: "addAttachment", item: notes });
+  await expect(page.locator(".composer .chip", { hasText: "notes.md" })).toBeVisible();
+  await load(page, B);
+  await host(page, { type: "addAttachment", item: plan });
+  await expect(page.locator(".composer .chip", { hasText: "plan.md" })).toBeVisible();
+  await expect(page.locator(".composer .chip", { hasText: "notes.md" })).toHaveCount(0);
+
+  // VS Code discards a hidden chat and builds it again with the state it had saved.
+  const saved = await page.evaluate(() => (window as unknown as { __lastState: unknown }).__lastState);
+  await page.addInitScript((s) => ((window as unknown as { __initialState: unknown }).__initialState = s), saved);
+  await page.reload();
+  await expect.poll(async () => (await posted(page, "ready")).length).toBeGreaterThan(0);
+  await host(page, { type: "connection", status: "connected" });
+  await load(page, B);
+  await expect(page.locator(".composer .chip", { hasText: "plan.md" })).toBeVisible();
+  await expect(page.locator(".composer .chip", { hasText: "notes.md" })).toHaveCount(0);
+  await load(page, A);
+  await expect(page.locator(".composer .chip", { hasText: "notes.md" })).toBeVisible();
+
+  // Sent with the prompt: they must not come back.
+  await input(page).fill("read them");
+  await input(page).press("Enter");
+  expect((await posted(page, "send")).at(-1)?.attachments).toEqual([notes]);
+  await expect(page.locator(".composer .chip", { hasText: "notes.md" })).toHaveCount(0);
+  const after = await page.evaluate(() => (window as unknown as { __lastState: { attachments?: Record<string, unknown> } }).__lastState);
+  expect(Object.keys(after.attachments ?? {})).toEqual([B]);
+});

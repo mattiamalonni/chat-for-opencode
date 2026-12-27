@@ -220,6 +220,18 @@ describe("ChatSessionService request failures", () => {
     t.service.stopLivePoll();
   });
 
+  it("reads again the requests that could not be read when a chat opened", async () => {
+    const t = open();
+    t.state.sessionId = undefined;
+    t.client.permissions.mockRejectedValueOnce(new Error("timeout"));
+    await t.service.loadSession(info);
+    expect(t.scheduled).toHaveLength(1);
+    t.client.permissions.mockResolvedValue([]);
+    await t.service.loadSession(info);
+    expect(t.scheduled).toHaveLength(1);
+    t.service.stopLivePoll();
+  });
+
   it("goes on without the lists a server does not have", async () => {
     const t = open();
     t.client.permissions.mockRejectedValue(new ApiError("Not found", 404));

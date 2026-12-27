@@ -1,4 +1,4 @@
-import type { AsideAnswer, HostMessage, WebviewMessage } from "../shared/protocol";
+import type { AsideAnswer, Attachment, HostMessage, WebviewMessage } from "../shared/protocol";
 import { isHostMessage } from "../shared/protocolGuards";
 
 interface VsCodeApi {
@@ -46,6 +46,8 @@ interface PersistedState {
   draft?: string;
   /** Drafts keyed by session id. */
   drafts?: Record<string, string>;
+  /** Files attached to prompts not sent yet, by session id; "" is the chat with no session. */
+  attachments?: Record<string, Attachment[]>;
   /** Absent while the view follows the latest message. */
   scroll?: ScrollAnchor;
   /** Answered `/btw` side questions, so a reload does not lose them. */
@@ -75,6 +77,25 @@ export function setDraft(text: string, sessionId?: string): void {
   const state = getPersisted();
   if (sessionId === undefined) setPersisted({ ...state, draft: text });
   else setPersisted({ ...state, drafts: { ...state.drafts, [sessionId]: text } });
+}
+
+/** Files attached before the webview was rebuilt: VS Code discards a chat view each time it is hidden. */
+export function getAttachments(): Map<string, Attachment[]> {
+  return new Map(Object.entries(getPersisted().attachments ?? {}).filter(([, files]) => Array.isArray(files)));
+}
+
+/** Most chats whose waiting files are remembered; the oldest are dropped. */
+const MAX_SAVED_ATTACHMENTS = 50;
+
+export function setSavedAttachments(drafts: Map<string, Attachment[]>): void {
+  const waiting = [...drafts]
+    // A file held as its own bytes would bloat the saved state.
+    .map(([sid, files]) => [sid, files.filter((f) => f.uri.startsWith("file:"))] as const)
+    .filter(([, files]) => files.length > 0)
+    .slice(-MAX_SAVED_ATTACHMENTS);
+  const state = getPersisted();
+  if (!waiting.length && !state.attachments) return;
+  setPersisted({ ...state, attachments: waiting.length ? Object.fromEntries(waiting) : undefined });
 }
 
 /** The scroll position saved before the webview was rebuilt (reload, or a hidden view shown again). */

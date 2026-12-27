@@ -1,4 +1,4 @@
-import type { OpenCodeClient } from "../client/http";
+import { ApiError, type OpenCodeClient } from "../client/http";
 import type { FormRequest, PermissionRequest, ServerEvent, SessionInfo, SessionMessage } from "../shared/api";
 import { sessionIsBusy, sessionLooksBusy } from "../shared/chatReducer";
 import type { HostMessage } from "../shared/protocol";
@@ -158,10 +158,17 @@ export class SubagentTracker {
     this.latest.set(childId, read);
     if (this.childSessions.has(childId) && !this.pending.has(childId)) this.pending.set(childId, []);
     let historyFailed = false;
+    let requestsFailed = false;
     const bestEffort = <T>(label: string, promise: Promise<T>, fallback: T): Promise<T> =>
       promise.catch((err) => {
         this.log(`[chat] ${label} failed: ${describeError(err)}`);
         return fallback;
+      });
+    const requests = <T>(read: Promise<T[]>): Promise<T[]> =>
+      read.catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) return [];
+        requestsFailed = true;
+        throw err;
       });
     const [info, rawMessages, rawPermissions, rawForms] = await Promise.all([
       bestEffort("subagent session", client.getSession(childId), undefined as SessionInfo | undefined),
@@ -173,13 +180,14 @@ export class SubagentTracker {
         }),
         [] as SessionMessage[],
       ),
-      bestEffort("subagent permissions", client.permissions(childId), [] as PermissionRequest[]),
-      bestEffort("subagent forms", client.forms(childId), [] as FormRequest[]),
+      bestEffort("subagent permissions", requests(client.permissions(childId)), [] as PermissionRequest[]),
+      bestEffort("subagent forms", requests(client.forms(childId)), [] as FormRequest[]),
     ]);
     const superseded = () => !this.generation.is(token) || parent !== this.sessionId() || this.latest.get(childId) !== read;
     if (superseded()) return;
-    // An empty list from a failed read is not the child's conversation: keep the one on screen.
-    if (historyFailed && this.shown.has(childId)) return this.replay(childId);
+    // An empty list from a failed read is not the child's conversation, nor does it answer what the
+    // child is asking: keep what is on screen.
+    if ((historyFailed || requestsFailed || !info) && this.shown.has(childId)) return this.replay(childId);
     const safe = normalizeSessionInfo(info) ?? info;
     const messages = normalizeList(rawMessages, normalizeSessionMessage);
     // A live event may have been granted while this snapshot was in flight: pass the decision
