@@ -42,6 +42,9 @@ function setup(sessionId: string | undefined = "s1") {
     getSession: vi.fn(async (id: string) => ({ id })),
     interrupt: vi.fn(async () => true),
     messages: vi.fn(async (): Promise<unknown[]> => []),
+    promptFiles: vi.fn(async (): Promise<unknown[]> => []),
+    inbox: vi.fn(async (): Promise<unknown[]> => []),
+    cancelInbox: vi.fn(async () => undefined),
     prompt: vi.fn(async (): Promise<unknown> => ({ id: "msg" })),
     revertClear: vi.fn(async () => undefined),
     revertCommit: vi.fn(async () => undefined),
@@ -57,7 +60,7 @@ function setup(sessionId: string | undefined = "s1") {
     catalog: { commands: [{ name: "review" }], mentionAgents: [], selectedAgent: "build" },
     sessionList: { addFork: vi.fn() },
     prompts: { template: (id: string) => (id === "known" ? "Explain $selection" : undefined) },
-    fileActions: { noticeTooLarge: vi.fn(), noticeUnreadable: vi.fn() },
+    fileActions: { noticeTooLarge: vi.fn(), noticeUnreadable: vi.fn(), restoreFiles: vi.fn(async (files: unknown[]) => files) },
     draftActions: { save: vi.fn(async () => undefined) },
     sessionService: {
       loadSession: vi.fn(async (info: { id: string }) => {
@@ -288,6 +291,32 @@ describe("ChatPromptActions: rollback", () => {
     await expect(t.actions.revertToTurn("s1", "m1", "again", true)).rejects.toThrow("busy");
     expect(t.client.revertClear).toHaveBeenCalledWith("s1");
     expect(t.posted.some((m) => m.type === "reverted")).toBe(false);
+  });
+
+  it("sends a regenerated prompt with the files the server kept, and gives them back after a rollback", async () => {
+    const t = setup();
+    t.client.promptFiles.mockResolvedValue(FILES);
+    await t.actions.regenerateTurn("s1", "m1", "again", []);
+    expect(t.client.prompt).toHaveBeenCalledWith("s1", "again", [expect.objectContaining({ name: "x.txt" })], undefined, expect.anything());
+    await t.actions.revertToTurn("s1", "m1", "again", true);
+    expect(t.posted).toContainEqual({ type: "reverted", sessionId: "s1", text: "again", attachments: FILES });
+  });
+
+  it("falls back to the files the chat knows when the server's cannot be read", async () => {
+    const t = setup();
+    t.client.promptFiles.mockRejectedValue(new Error("gone"));
+    await t.actions.regenerateTurn("s1", "m1", "again", FILES);
+    expect(t.client.prompt).toHaveBeenCalledWith("s1", "again", [expect.objectContaining({ name: "x.txt" })], undefined, expect.anything());
+  });
+
+  it("gives back the files of a queued prompt only when it is edited", async () => {
+    const t = setup();
+    t.client.inbox.mockResolvedValue([{ id: "q1", type: "user", payload: { text: "later", files: FILES } }]);
+    await t.actions.cancelInbox("s1", "q1", false);
+    expect(t.posted).toEqual([]);
+    await t.actions.cancelInbox("s1", "q1", true);
+    expect(t.client.cancelInbox).toHaveBeenCalledTimes(2);
+    expect(t.posted).toEqual([{ type: "prefillDraft", sessionId: "s1", text: "", attachments: FILES }]);
   });
 
   it("regenerates by dropping the reply and sending the prompt again", async () => {

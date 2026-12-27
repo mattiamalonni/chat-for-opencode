@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { CredentialSummary, FormField, FormValue, IntegrationInfo, IntegrationMethod } from "../../shared/api";
 import type { ConnectAttemptView, ConnectHostMessage } from "../../shared/protocol";
-import { fieldApplies as matches } from "../../shared/formWhen";
+import { CUSTOM_ANSWER, fieldApplies, formAnswer } from "../../shared/formWhen";
 import { STRINGS, type StringKey, type Strings } from "../../shared/strings";
 import { StringsContext, useT } from "../i18n";
 import { IconCheck, IconChevron, IconClose, IconCopy, IconEdit, IconOpen, IconRefresh, IconTrash, IconWarning } from "../icons";
@@ -198,18 +198,7 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
   };
 
   const answer = (): Record<string, FormValue> => {
-    const out: Record<string, FormValue> = {};
-    if (view.kind !== "form") return out;
-    for (const field of view.method.form ?? []) {
-      if (field.hidden) {
-        if (field.default !== undefined) out[field.key] = field.default as FormValue;
-        continue;
-      }
-      if (!matches(field, values)) continue;
-      const value = values[field.key] ?? "";
-      out[field.key] = value === "__custom__" ? (customValues[field.key] ?? "") : value;
-    }
-    return out;
+    return view.kind === "form" ? formAnswer(view.method.form ?? [], values, customValues) : {};
   };
 
   const submit = () => {
@@ -242,31 +231,32 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
   const setField = (field: FormField, value: FormValue) => setValues((prev) => ({ ...prev, [field.key]: value }));
 
   const fieldInput = (field: FormField) => {
-    if (field.hidden || !matches(field, values)) return null;
+    if (field.hidden || !fieldApplies(field, answer())) return null;
     const value = values[field.key];
     const id = `field-${field.key}`;
     const help = field.description ? `${id}-help` : undefined;
     const common = { id, disabled: busy, "aria-describedby": help };
     let input;
     const options = field.options ?? [];
-    if (field.type === "boolean") {
+    if (field.type === "external") input = null;
+    else if (field.type === "boolean") {
       input = <input type="checkbox" checked={value === true} onChange={(e) => setField(field, e.currentTarget.checked)} {...common} />;
-    } else if (field.type !== "external" && options.length > 0) {
+    } else if (field.type !== "multiselect" && options.length > 0) {
       // Providers send option lists even for `type: "string"` (e.g. GitHub deployment type).
       // Rendering those as a free-text box made the field unusable.
       const selected = typeof value === "string" || typeof value === "number" ? String(value) : "";
       input = (
         <>
-          <select {...common} onChange={(e) => setField(field, e.currentTarget.value)}>
+          <select {...common} value={selected} onChange={(e) => setField(field, e.currentTarget.value)}>
             {!field.required ? <option value="">—</option> : null}
             {options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.description ? `${option.label} — ${option.description}` : option.label}
               </option>
             ))}
-            {field.custom ? <option value="__custom__">{t("customAnswer")}</option> : null}
+            {field.custom ? <option value={CUSTOM_ANSWER}>{t("customAnswer")}</option> : null}
           </select>
-          {selected === "__custom__" ? (
+          {selected === CUSTOM_ANSWER ? (
             <input
               type="text"
               placeholder={field.placeholder}
@@ -307,10 +297,9 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
           min={field.minimum}
           max={field.maximum}
           placeholder={field.placeholder}
-          value={typeof value === "number" ? String(value) : ""}
-          onInput={(e) =>
-            setField(field, field.type === "integer" ? parseInt(e.currentTarget.value, 10) : parseFloat(e.currentTarget.value))
-          }
+          // Not controlled: writing back the number read from "1." would erase the point.
+          defaultValue={typeof value === "number" ? String(value) : ""}
+          onInput={(e) => setField(field, e.currentTarget.value === "" ? "" : Number(e.currentTarget.value))}
           {...common}
         />
       );

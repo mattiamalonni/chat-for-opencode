@@ -3,11 +3,11 @@ import type { FormField, FormRequest, FormValue, PermissionRequest } from "../sh
 import type { ChatState } from "../shared/chatReducer";
 import type { ExternalAttentionItem } from "../shared/protocol";
 import type { SubagentState } from "../shared/subagents";
-import { fieldApplies } from "../shared/formWhen";
+import { fieldApplies, formAnswer, isMissing } from "../shared/formWhen";
 import { isImeKey } from "../shared/keys";
 import { useT } from "./i18n";
 import { IconChevron, IconOpen } from "./icons";
-import { buildFormAnswer, initialValue, PermissionCard, QuestionCard } from "./messages";
+import { initialValue, PermissionCard, QuestionCard } from "./messages";
 import { clearReplyFailure } from "./replyFeedback";
 import { useOpenSubagent } from "./subagents";
 import { post } from "./vscode";
@@ -203,9 +203,13 @@ export function AttentionOverlay({
   }, [items, order]);
   // A question whose `when` rules do not hold for the answers given so far is skipped, and comes
   // back as soon as an earlier answer makes it relevant.
+  const replies = useMemo(
+    () => new Map(allForms.map((f) => [f.id, formAnswer(f.fields, answers[f.id] ?? {}, customs[f.id])])),
+    [allForms, answers, customs],
+  );
   const ordered = useMemo(
-    () => allOrdered.filter((item) => item.kind !== "question" || !item.field || fieldApplies(item.field, answers[item.form.id] ?? {})),
-    [allOrdered, answers],
+    () => allOrdered.filter((item) => item.kind !== "question" || !item.field || fieldApplies(item.field, replies.get(item.form.id) ?? {})),
+    [allOrdered, replies],
   );
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -263,13 +267,22 @@ export function AttentionOverlay({
   const setCustom = (formId: string, key: string, value: string) =>
     setCustoms((prev) => ({ ...prev, [formId]: { ...(prev[formId] ?? {}), [key]: value } }));
   const submitForm = (form: FormRequest) => {
+    const answer = replies.get(form.id) ?? {};
+    // The arrows can walk past a required question: go back to it, the server would refuse the reply.
+    const skipped = ordered.findIndex(
+      (item) => item.kind === "question" && item.form.id === form.id && !!item.field && isMissing(item.field, answer),
+    );
+    if (skipped !== -1) {
+      setIndex(skipped);
+      return;
+    }
     clearReplyFailure({ kind: "form", id: form.id });
     setBusyForms((prev) => ({ ...prev, [form.id]: true }));
     post({
       type: "formReply",
       sessionId: form.sessionID,
       formId: form.id,
-      answer: buildFormAnswer(form, answers[form.id] ?? {}, customs[form.id] ?? {}),
+      answer,
     });
   };
   const cancelForm = (form: FormRequest) => {
@@ -333,6 +346,7 @@ export function AttentionOverlay({
             field={current.field}
             value={answers[current.form.id]?.[current.field?.key ?? ""]}
             custom={customs[current.form.id]?.[current.field?.key ?? ""] ?? ""}
+            missing={!!current.field && isMissing(current.field, replies.get(current.form.id) ?? {})}
             busy={busyForms[current.form.id] ?? false}
             last={!ordered.slice(currentIndex + 1).some((item) => item.requestId === current.requestId)}
             onChange={(value) => current.field && setAnswer(current.form.id, current.field.key, value)}

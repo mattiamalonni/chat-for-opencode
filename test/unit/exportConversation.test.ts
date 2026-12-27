@@ -18,6 +18,20 @@ const assistant = (parts: unknown[], extra: object = {}) => ({
 });
 
 describe("conversationMarkdown", () => {
+  it("keeps a command's output in one block even when it prints a code fence", () => {
+    const shell = {
+      kind: "notice",
+      id: "n1",
+      created: 1,
+      level: "info",
+      code: "shell",
+      text: "0",
+      command: "cat a.md",
+      detail: "```js\n1\n```",
+    };
+    expect(render([shell])).toContain("````sh\n$ cat a.md\n```js\n1\n```\n````\n");
+  });
+
   it("falls back to the app name when the session has no title", () => {
     expect(render([], "")).toBe(`# ${STRINGS.appName}\n`);
   });

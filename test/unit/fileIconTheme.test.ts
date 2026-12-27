@@ -59,6 +59,22 @@ const SVG_THEME = JSON.stringify({
 });
 
 describe("file icon theme resolver", () => {
+  it("asks to forget the icons already sent only when the theme changes", async () => {
+    const fixture: Fixture = {
+      themeId: "seti",
+      variant: "dark",
+      associations: {},
+      languages: [TYPESCRIPT],
+      files: { "/theme/theme.json": FONT_THEME, "/theme/seti.woff": "\u0000woff" },
+    };
+    const service = new FileIconThemeService(envOf(fixture).env);
+    expect((await service.resolve(["a.ts"])).reset).toBe(false);
+    expect((await service.resolve(["b.ts"])).reset).toBe(false);
+    fixture.themeId = "other";
+    expect((await service.resolve(["b.ts"])).reset).toBe(true);
+    expect((await service.resolve(["c.ts"])).reset).toBe(false);
+  });
+
   it("uses the language id from installed language contributions for font glyphs", async () => {
     const { env } = envOf({
       themeId: "seti",

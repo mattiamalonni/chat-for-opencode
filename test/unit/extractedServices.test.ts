@@ -149,6 +149,22 @@ describe("extracted controller services", () => {
     expect(warnings).toEqual([]);
   });
 
+  it("ChatFileActions opens a binary file with the editor VS Code has for it", async () => {
+    const vscode = await import("vscode");
+    const actions = new ChatFileActions({
+      state: { ...createControllerState(), folder: { uri: { fsPath: "/w" } } as never },
+      attachments: {} as never,
+      post: () => {},
+      logWarn: () => {},
+      isWithinWorkspace: vi.fn(async () => true),
+    });
+    vi.mocked(vscode.workspace.openTextDocument).mockRejectedValueOnce(new Error("binary"));
+    await actions.openToolFile(__filename);
+    expect(vi.mocked(vscode.commands.executeCommand)).toHaveBeenCalledWith("vscode.open", expect.objectContaining({ fsPath: __filename }));
+    vi.mocked(vscode.workspace.openTextDocument).mockRejectedValueOnce(new Error("missing"));
+    await expect(actions.openToolFile("/not/there.png")).rejects.toThrow("missing");
+  });
+
   it("ChatPermissionActions reads, posts and grants permissions", async () => {
     const posted: unknown[] = [];
     const events: Array<{ sid: string; event: unknown }> = [];

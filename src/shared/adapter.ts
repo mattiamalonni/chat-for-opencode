@@ -225,6 +225,7 @@ export function normalizeSessionMessage(raw: unknown): SessionMessage | undefine
     };
   }
   if (!isOtherMessageType(type)) return undefined;
+  const output = str(obj(o.output)?.output);
   return {
     id,
     type,
@@ -235,6 +236,11 @@ export function normalizeSessionMessage(raw: unknown): SessionMessage | undefine
     model: normalizeModelRef(o.model),
     command: str(o.command),
     name: str(o.name),
+    status: str(o.status),
+    error: normalizeError(o.error),
+    shellID: str(o.shellID),
+    exit: num(o.exit),
+    output: output === undefined ? undefined : { output },
   };
 }
 
@@ -367,7 +373,19 @@ function normalizeFormField(raw: unknown): FormField | undefined {
     url: str(o.url),
     minimum: num(o.minimum),
     maximum: num(o.maximum),
+    when: normalizeFormWhen(o.when),
   };
+}
+
+/** The rules that show a field only after certain answers; without them every question would be asked. */
+function normalizeFormWhen(raw: unknown): FormField["when"] {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((item) => {
+    const rule = obj(item);
+    const key = str(rule?.key);
+    const value = str(rule?.value) ?? num(rule?.value) ?? bool(rule?.value);
+    return key && value !== undefined && (rule?.op === "eq" || rule?.op === "neq") ? [{ key, op: rule.op, value }] : [];
+  });
 }
 
 export function normalizeForm(raw: unknown): FormRequest | undefined {

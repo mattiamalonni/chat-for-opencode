@@ -467,7 +467,7 @@ export function Conversation({
             controlKey={item.key}
             group={groupByKey.get(item.key)}
             filteredOut={filteredOut}
-            searchActive={!!q}
+            searchQuery={q}
             render={renderItem}
           />
         );

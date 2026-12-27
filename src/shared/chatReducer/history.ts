@@ -86,7 +86,7 @@ export function loadHistory(action: Extract<ChatAction, { type: "load" }>, previ
   for (const m of sorted) {
     if (m.type === "assistant") contextTokens = contextTokensOf(m.tokens) ?? contextTokens;
     // A completed compaction replaces the context with a summary of unknown size.
-    else if (m.type === "compaction" && (m as { status?: string }).status === "completed") contextTokens = undefined;
+    else if (m.type === "compaction" && m.status === "completed") contextTokens = undefined;
   }
   const subagentReports = reportsFromHistory(sorted);
   const last = sorted[sorted.length - 1];
@@ -133,13 +133,18 @@ export function appendDelta(state: ChatState, delta: SessionDelta): ChatState {
   for (const m of sorted) {
     const ui = fromHistory(m);
     if (!ui) continue;
+    // The card of a command that was still running has the id of its own event, not the finished one's.
+    if (ui.kind === "notice" && ui.code === "shell" && ui.shellId) {
+      for (const [id, seen] of byId)
+        if (seen.kind === "notice" && seen.code === "userShell" && seen.shellId === ui.shellId) byId.delete(id);
+    }
     if (byId.has(ui.id) || !similarNoticeExists(ui)) byId.set(ui.id, carrySubagentLinks(byId.get(ui.id), ui));
   }
   const messages = [...byId.values()].sort((a, b) => a.created - b.created || cmp(a.id, b.id));
   let contextTokens = state.contextTokens;
   for (const m of sorted) {
     if (m.type === "assistant") contextTokens = contextTokensOf(m.tokens) ?? contextTokens;
-    else if (m.type === "compaction" && (m as { status?: string }).status === "completed") contextTokens = undefined;
+    else if (m.type === "compaction" && m.status === "completed") contextTokens = undefined;
   }
   const reports = reportsFromHistory(sorted);
   return {
@@ -179,9 +184,8 @@ function fromHistory(m: SessionMessage): UiMessage | undefined {
     case "model-switched":
       return notice(m.id, m.time.created, "info", "model", m.model ? `${m.model.providerID}/${m.model.id}` : "");
     case "compaction": {
-      const status = (m as { status?: string }).status;
-      if (status === "running") return notice(m.id, m.time.created, "info", "compacting", "");
-      if (status === "failed") return notice(m.id, m.time.created, "error", "compactionFailed", m.description ?? m.text ?? "");
+      if (m.status === "running") return notice(m.id, m.time.created, "info", "compacting", "");
+      if (m.status === "failed") return notice(m.id, m.time.created, "error", "compactionFailed", m.error?.message ?? "");
       return notice(m.id, m.time.created, "info", "compaction", "");
     }
     case "synthetic": {
@@ -192,19 +196,17 @@ function fromHistory(m: SessionMessage): UiMessage | undefined {
       return syntheticNoticeMessage(m.id, m.time.created, syntheticNotice(m.text, m.description));
     }
     case "shell": {
-      const shell = m as { status?: string; shellID?: string; exit?: unknown; output?: { output?: unknown } };
-      const running = shell.status === "running" || shell.status === undefined;
-      if (!running) {
+      if (m.status !== undefined && m.status !== "running") {
         return shellNotice(m.id, m.time.created, {
-          id: shell.shellID,
+          id: m.shellID,
           command: m.command ?? "",
-          status: shell.status,
-          exit: shell.exit,
-          output: shell.output?.output,
+          status: m.status,
+          exit: m.exit,
+          output: m.output?.output,
         });
       }
       const note = notice(m.id, m.time.created, "info", "userShell", m.command ?? "");
-      if (shell.shellID) note.shellId = shell.shellID;
+      if (m.shellID) note.shellId = m.shellID;
       return note;
     }
     default:

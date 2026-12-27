@@ -340,7 +340,7 @@ export class SessionListService {
         const hits = await mapWithConcurrency(candidates, 6, async (info): Promise<SessionSearchResult | undefined> => {
           const title = info.title ?? "";
           if (title.toLowerCase().includes(needle)) {
-            return { sessionId: info.id, title: title || "(untitled)", snippet: "Title match", updated: info.time.updated };
+            return { sessionId: info.id, title, snippet: "", updated: info.time.updated };
           }
           const messages = await client.messages(info.id, 200, signal).catch(() => [] as SessionMessage[]);
           const match = messages.find((m) => searchableText(m).toLowerCase().includes(needle));
@@ -349,7 +349,7 @@ export class SessionListService {
           const at = text.toLowerCase().indexOf(needle);
           return {
             sessionId: info.id,
-            title: title || "(untitled)",
+            title,
             snippet: text.slice(Math.max(0, at - 40), at + needle.length + 60).trim(),
             messageId: match.id,
             updated: info.time.updated,

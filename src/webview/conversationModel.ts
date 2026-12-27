@@ -272,6 +272,10 @@ export function reuseItems(previous: ConversationItem[], next: ConversationItem[
   });
 }
 
+function toolSearchText(part: ToolPart): string {
+  return [part.name, part.inputText, ...part.output.map((c) => toolOutputLabel(c))].join(" ");
+}
+
 /** Text of a rendered conversation item, for the header's filter. */
 export function itemSearchText(item: ConversationItem): string {
   switch (item.kind) {
@@ -282,9 +286,9 @@ export function itemSearchText(item: ConversationItem): string {
     case "question":
       return questionSearchText(item.part);
     case "tool":
-      return [item.part.name, item.part.inputText, ...item.part.output.map((c) => toolOutputLabel(c))].join(" ");
+      return toolSearchText(item.part);
     case "tools":
-      return item.parts.map((p) => [p.name, p.inputText].join(" ")).join(" ");
+      return item.parts.map(toolSearchText).join(" ");
     case "status":
       return [item.message.error?.message ?? "", item.message.retry?.message ?? ""].join(" ");
     case "step":

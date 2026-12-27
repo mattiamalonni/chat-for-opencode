@@ -54,6 +54,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     setSessionLayout: vi.fn(async () => undefined),
     setAutoApprove: vi.fn(async () => undefined),
     dropFiles: vi.fn(async () => undefined),
+    cancelInbox: vi.fn(async () => undefined),
     pickFiles: vi.fn(async () => undefined),
     openFile: vi.fn(async () => undefined),
     openToolFile: vi.fn(async () => undefined),

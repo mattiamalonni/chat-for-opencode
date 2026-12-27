@@ -58,6 +58,8 @@ export interface CommandHandlerHooks {
   setSessionLayout(layout: SessionLayout): Promise<void>;
   setAutoApprove(enabled: boolean): Promise<void>;
   dropFiles(files: DroppedFile[]): Promise<void>;
+  /** Withdraws a queued prompt; with `edit` its files go back to the composer. */
+  cancelInbox(sid: string, inboxId: string, edit: boolean): Promise<void>;
   pickFiles(): Promise<void>;
   openFile(path: string): Promise<void>;
   openToolFile(path: string): Promise<void>;
@@ -472,7 +474,7 @@ export class ChatCommandHandler {
       }
       case "cancelInbox": {
         if (!h.getClient() || msg.sessionId !== h.getSessionId()) return;
-        await h.getClient()!.cancelInbox(msg.sessionId, msg.inboxId);
+        await h.cancelInbox(msg.sessionId, msg.inboxId, !!msg.edit);
         return h.refreshInbox(msg.sessionId);
       }
       case "dismissCompatibility":

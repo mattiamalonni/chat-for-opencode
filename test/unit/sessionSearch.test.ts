@@ -35,7 +35,8 @@ describe("cross-session search", () => {
     expect(hits.map((h) => h.sessionId)).toEqual(["s2", "s1"]);
     expect(hits[0]).toMatchObject({ messageId: "m2" });
     expect(hits[0].snippet).toContain("auth flow");
-    expect(hits[1].snippet).toBe("Title match");
+    // Nothing to quote when the title itself matches.
+    expect(hits[1].snippet).toBe("");
   });
 
   it("aborts an obsolete search instead of leaving history fetches running", async () => {

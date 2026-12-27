@@ -50,6 +50,11 @@ function open(messages: SessionMessage[] = []) {
 }
 
 describe("parseBackgroundResult", () => {
+  it.each([`grep '"' file`, `echo "a" > "b"`, `A="1" state="failed" run`, `awk '{ print ">" }'`])("reads the command %s", (command) => {
+    const text = `<background-result kind="shell" id="sh1" state="completed" command="${command}">\nout "x"> y\n</background-result>`;
+    expect(parseBackgroundResult(text)).toMatchObject({ id: "sh1", state: "completed", command, output: `out "x"> y` });
+  });
+
   it("reads the shell id, full command and last output line from the real XML shape", () => {
     const result = parseBackgroundResult(XML);
     expect(result?.kind).toBe("shell");

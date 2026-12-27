@@ -14,11 +14,20 @@ import { EventStream } from "../../src/client/sse";
 import { createHost, makeNetworkApi } from "../../src/sdk/bridge";
 import { setSdkBridge } from "../../src/sdk/loader";
 import { ManagedServer } from "../../src/server/server";
-import type { ModelRef, ServerEvent } from "../../src/shared/api";
+import { normalizeForm } from "../../src/shared/adapter";
+import type { FormValue, ModelRef, ServerEvent } from "../../src/shared/api";
+import { CUSTOM_ANSWER, formAnswer } from "../../src/shared/formWhen";
 import { ExecutionStateService } from "../../src/chat/executionState";
 import { Generation } from "../../src/chat/generation";
 import { SessionListService } from "../../src/chat/sessionListService";
-import { chatReducer, initialChatState, sessionIsBusy, type ChatState, type UiAssistantMessage } from "../../src/shared/chatReducer";
+import {
+  chatReducer,
+  initialChatState,
+  sessionIsBusy,
+  type ChatState,
+  type UiAssistantMessage,
+  type UiNotice,
+} from "../../src/shared/chatReducer";
 import { applyPatch } from "../../src/shared/patch";
 import { fakeLog } from "../unit/fakeLog";
 import { startLocalModel } from "./localModel";
@@ -88,6 +97,12 @@ describe("embedded OpenCode SDK", () => {
       if (Date.now() - start > timeoutMs) throw new Error(`timeout waiting for ${types.join("|")}`);
       await new Promise((r) => setTimeout(r, 100));
     }
+  }
+
+  /** Only a plugin or a tool creates forms: the extension has no call for it. */
+  async function createForm(sessionID: string, fields: unknown[]): Promise<void> {
+    const { api } = client as unknown as { api: { session: { form: { create(input: unknown): Promise<unknown> } } } };
+    await api.session.form.create({ sessionID, title: "Questions", fields });
   }
 
   function fold(sessionId: string, from: number): ChatState {
@@ -173,6 +188,69 @@ describe("embedded OpenCode SDK", () => {
     const end = await waitForEvent(session.id, ["session.execution.interrupted", "session.execution.succeeded"], mark, 30_000);
     expect(end.type).toBe("session.execution.interrupted");
     expect(fold(session.id, mark).busy).toBe(false);
+  });
+
+  it("shows a finished shell command the same way live and after a reload", async () => {
+    const session = await client.createSession({ directory: dir });
+    const mark = events.length;
+    await client.shell(session.id, `echo "it's" done`);
+    await waitForEvent(session.id, ["session.shell.ended"], mark, 30_000);
+    const card = (state: ChatState) => state.messages.find((m) => m.kind === "notice" && m.code === "shell");
+    const messages = await client.messages(session.id);
+    const restored = chatReducer(initialChatState, { type: "load", sessionId: session.id, messages, permissions: [], forms: [] });
+    expect(card(restored)).toMatchObject({ command: `echo "it's" done`, detail: expect.stringContaining("it's done") });
+    const { command, detail, shellId, text } = card(fold(session.id, mark)) as UiNotice;
+    expect(card(restored)).toMatchObject({ command, detail, shellId, text });
+  });
+
+  it("answers a form in a way the server accepts", async () => {
+    const session = await client.createSession({ directory: dir });
+    const option = (value: string) => ({ value, label: value });
+    const fields = [
+      { key: "name", type: "string", required: true },
+      { key: "note", type: "string", minLength: 3 },
+      { key: "count", type: "integer", minimum: 1 },
+      { key: "many", type: "multiselect", custom: true, minItems: 1, options: [option("a"), option("b")] },
+      { key: "why", type: "string", required: true, when: [{ key: "many", op: "eq", value: "a" }] },
+      { key: "secret", type: "string", hidden: true, default: "x", when: [{ key: "why", op: "eq", value: "z" }] },
+      { key: "link", type: "external", url: "https://example.com" },
+    ];
+    const answers: Array<[Record<string, FormValue>, Record<string, FormValue>]> = [
+      [
+        { name: "Ada", note: "", many: [], why: "left over", secret: "x" },
+        { name: "Ada", link: true },
+      ],
+      [
+        { name: "Ada", many: ["a", CUSTOM_ANSWER], why: "z", secret: "x" },
+        { name: "Ada", many: ["a", "typed"], why: "z", secret: "x", link: true },
+      ],
+    ];
+    for (const [values, expected] of answers) {
+      await createForm(session.id, fields);
+      const form = normalizeForm((await client.forms(session.id))[0])!;
+      const answer = formAnswer(form.fields, values, { many: "typed" });
+      expect(answer).toEqual(expected);
+      await client.replyForm(session.id, form.id, answer);
+      expect(await client.forms(session.id)).toEqual([]);
+    }
+  });
+
+  it("gives back the files of a prompt, those sent inline included", async (ctx) => {
+    if (!model) ctx.skip();
+    const session = await client.createSession({ directory: dir, agent: "build", model });
+    const mark = events.length;
+    const data = Buffer.from("inline text").toString("base64");
+    const uri = pathToFileURL(join(dir, "lines.txt")).toString();
+    const { id } = await client.prompt(session.id, "Reply with exactly the single word: pong. Do not use any tools.", [
+      { uri, name: "lines.txt" },
+      { uri: `data:text/plain;base64,${data}`, name: "inline.txt" },
+    ]);
+    await waitForEvent(session.id, ["session.execution.succeeded"], mark);
+    const files = await client.promptFiles(session.id, id);
+    expect(files).toEqual([
+      expect.objectContaining({ name: "lines.txt", source: { type: "uri", uri } }),
+      expect.objectContaining({ name: "inline.txt", source: { type: "inline" }, data }),
+    ]);
   });
 
   // The event stream has no replay: after a disconnection the turn's state comes from here alone.

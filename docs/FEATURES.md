@@ -24,7 +24,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
   created first.
 - **Session commands**: `/new [prompt]` opens a new session and sends the optional prompt there,
   `/rename <title>` renames the open session, and `/undo` rolls back its last turn with the same
-  confirmation as the turn's rollback button (its prompt returns to the composer). A command that
+  confirmation as the turn's rollback button (its prompt and files return to the composer). A command that
   cannot run (no session, no title, a response still running) gives the text back with a notice.
 - **Plan hand-off**: when a turn answered by the _Plan_ agent ends cleanly, a card under it offers
   **Implement this plan**, which switches the session to _Build_ and asks it to carry the plan out.
@@ -39,7 +39,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
   sends the optional prompt in the new branch right away.
 - **Queued messages**: plain `Enter` queues while the agent works (`delivery: queue`);
   `Ctrl/Cmd+Enter` interrupts and sends now (`delivery: steer`). The **Queued messages** panel can
-  promote a prompt to _send now_, return it to the composer or remove it. A queued prompt joins the
+  promote a prompt to _send now_, return it to the composer with its files or remove it. A queued prompt joins the
   conversation only when the agent starts working on it. OpenCode's built-in fork notice is filtered
   out of this panel (it stays in the model's context). Composer drafts and attached files are per session;
   drafts also survive a window reload. A message that could not be sent comes back with its files.

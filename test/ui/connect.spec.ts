@@ -287,3 +287,31 @@ test("a narrow editor column stacks account actions without horizontal scrolling
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.screenshot({ path: join(SHOTS, "connect-narrow-dark.png"), fullPage: true });
 });
+
+test("sends every kind of field the way the server expects it", async ({ page }) => {
+  const option = (value: string) => ({ value, label: value });
+  const form = [
+    { key: "region", title: "Region", type: "string", default: "eu", options: [option("us"), option("eu")] },
+    { key: "scopes", title: "Scopes", type: "multiselect", options: [option("read"), option("write")] },
+    { key: "port", title: "Port", type: "number" },
+    { key: "timeout", title: "Timeout", type: "number" },
+    { key: "note", title: "Note", type: "string" },
+    { key: "terms", title: "Terms", type: "external", url: "https://example.com" },
+  ];
+  const methods = [{ id: "device", type: "oauth", label: "Sign in", form }];
+  await host(page, { type: "integrations", items: [{ id: "x", name: "Example", methods, connections: [] }], credentials: [] } as never);
+  await page.locator(".connect-provider").first().click();
+  await expect(page.getByLabel("Region")).toHaveValue("eu");
+  await page.getByLabel("Scopes").selectOption(["read", "write"]);
+  await page.getByLabel("Port").pressSequentially("1.5");
+  await page.getByLabel("Timeout").fill("3");
+  await page.getByLabel("Timeout").fill("");
+  await page.getByRole("button", { name: STRINGS.connectSubmit }).click();
+  expect((await posted(page)).at(-1)).toMatchObject({ type: "startOAuth", integrationID: "x" });
+  expect(((await posted(page)).at(-1) as { answer: unknown }).answer).toEqual({
+    region: "eu",
+    scopes: ["read", "write"],
+    port: 1.5,
+    terms: true,
+  });
+});

@@ -269,15 +269,11 @@ export class FileIconThemeService {
     const id = this.env.themeId();
     const variant = this.env.variant();
     const key = `${id ?? ""}|${variant}`;
-    const reset = this.pendingReset || (this.lastKey !== undefined && this.lastKey !== key);
-    this.pendingReset = false;
-    this.lastKey = key;
-
     let theme: LoadedTheme | undefined;
     if (id) {
       if (!this.loaded || this.loadedId !== id) {
         const loaded = await this.load(id);
-        this.invalidate();
+        if (this.loaded) this.invalidate();
         this.loaded = loaded;
         this.loadedId = id;
       }
@@ -285,6 +281,11 @@ export class FileIconThemeService {
     } else if (this.loaded) {
       this.invalidate();
     }
+    // Read only now: loading another theme above also empties what the webview has, and a load that
+    // fails must leave the reset for the next reply.
+    const reset = this.pendingReset || (this.lastKey !== undefined && this.lastKey !== key);
+    this.pendingReset = false;
+    this.lastKey = key;
 
     const resolved = await Promise.all(
       paths.map(async (path) => {

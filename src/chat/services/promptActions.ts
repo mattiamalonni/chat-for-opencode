@@ -3,7 +3,7 @@ import { resolveAgentMentions } from "../../shared/agentMentions";
 import * as vscode from "vscode";
 import type { OpenCodeClient, PermissionRule } from "../../client/http";
 import { ExternalServer } from "../../server/server";
-import type { FileAttachment, SessionInfo } from "../../shared/api";
+import type { FileAttachment, PromptFile, SessionInfo } from "../../shared/api";
 import { DEFAULT_SESSION_PERMISSIONS } from "../permissions";
 import type { Attachment, ContextItem, HostMessage } from "../../shared/protocol";
 import { resolveAttachment } from "../attachments";
@@ -112,7 +112,22 @@ export class ChatPromptActions {
    * tests can exercise the flow without the native confirmation dialog.
    */
   async revertToTurn(sessionId: string, messageID: string, text: string, files: boolean): Promise<void> {
-    if (await this.revertBoundary(sessionId, messageID, files)) this.d.post({ type: "reverted", sessionId, text });
+    const attachments = await this.promptFiles(sessionId, messageID);
+    if (!(await this.revertBoundary(sessionId, messageID, files))) return;
+    this.d.post({ type: "reverted", sessionId, text, ...(attachments?.length ? { attachments } : {}) });
+  }
+
+  /** The files of a prompt about to leave the history; `undefined` when they cannot be read. */
+  private async promptFiles(sessionId: string, messageID: string): Promise<Attachment[] | undefined> {
+    const client = this.d.getClient();
+    if (!client) return undefined;
+    try {
+      const files = await client.promptFiles(sessionId, messageID);
+      return await this.d.fileActions.restoreFiles(files);
+    } catch (err) {
+      this.d.output.warn(`[chat] could not read the files of ${messageID}: ${describeError(err)}`);
+      return undefined;
+    }
   }
 
   /** Shared boundary stage/commit/reload, used by both rollback and regenerate. */
@@ -149,13 +164,26 @@ export class ChatPromptActions {
     }
   }
 
+  async cancelInbox(sessionId: string, inboxId: string, edit: boolean): Promise<void> {
+    const client = this.d.getClient();
+    if (!client) return;
+    // Read before cancelling: the server forgets the prompt, and its files with it.
+    const item = edit ? (await client.inbox(sessionId).catch(() => [])).find((i) => i.id === inboxId) : undefined;
+    await client.cancelInbox(sessionId, inboxId);
+    const files = Array.isArray(item?.payload.files) ? (item.payload.files as PromptFile[]) : [];
+    const attachments = await this.d.fileActions.restoreFiles(files);
+    if (attachments.length > 0) this.d.post({ type: "prefillDraft", sessionId, text: "", attachments });
+  }
+
   /**
    * Drop the reply after `messageID` without touching files, then resend the original prompt.
    * The model/agent selection stays as the user left it, so the retry uses the current settings.
    */
   async regenerateTurn(sessionId: string, messageID: string, text: string, attachments: Attachment[]): Promise<void> {
+    // The chat only knows where a file came from, and nothing at all of one sent inline.
+    const files = (await this.promptFiles(sessionId, messageID)) ?? attachments;
     if (!(await this.revertBoundary(sessionId, messageID, false))) return;
-    await this.send(text, attachments, [], undefined);
+    await this.send(text, files, [], undefined);
   }
 
   /**

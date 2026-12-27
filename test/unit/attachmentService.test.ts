@@ -28,6 +28,10 @@ vi.mock("vscode", () => ({
   window: { showOpenDialog: vi.fn(), showTextDocument: vi.fn() },
 }));
 
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { AttachmentService } from "../../src/chat/attachmentService";
 
 function service() {
@@ -54,5 +58,35 @@ describe("AttachmentService path allowlist", () => {
     openCommand.mockClear();
     await service().open("https://example.com/a.ts");
     expect(openCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe("AttachmentService.restore", () => {
+  it("reuses a file that still exists and rewrites the others from the bytes the server kept", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "restore-"));
+    try {
+      const kept = path.join(dir, "kept.txt");
+      const keptUri = `${pathToFileURL(kept)}?start=1&end=2`;
+      await fs.writeFile(kept, "on disk");
+      const notice = vi.fn();
+      const s = new AttachmentService(vi.fn(), notice, vi.fn(), vi.fn());
+      const data = Buffer.from("from the server").toString("base64");
+      const items = await s.restore([
+        { name: "kept.txt", source: { type: "uri", uri: keptUri }, data, mime: "text/plain" },
+        { source: { type: "uri", uri: pathToFileURL(path.join(dir, "gone.txt")).toString() }, data, mime: "text/plain" },
+        { name: "pasted.png", source: { type: "inline" }, data, mime: "image/png" },
+        { name: "lost.txt", source: { type: "inline" } },
+      ]);
+      expect(items.map((i) => i.name)).toEqual(["kept.txt", "gone.txt", "pasted.png"]);
+      expect(items[0].uri).toBe(keptUri);
+      for (const item of items.slice(1)) {
+        const copy = item.uri.replace("file://", "");
+        expect(await fs.readFile(copy, "utf8")).toBe("from the server");
+        await fs.unlink(copy);
+      }
+      expect(notice).toHaveBeenCalledWith("unreadable", "lost.txt", "");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

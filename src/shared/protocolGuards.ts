@@ -46,6 +46,10 @@ const MAX_ID = 4096;
 const MAX_LABEL = 1024;
 const MAX_URI = 32_768;
 const MAX_TEXT = 4_000_000;
+/** Icons and fonts of a theme, inlined: the font of VS Code's own default theme takes 50 KB. */
+const MAX_INLINE_ASSET = 16_000_000;
+/** A file of the largest size that can be attached (20 MB), as base64. */
+const MAX_FILE_BASE64 = 28_000_000;
 /** The webview cuts its error reports to this length. */
 export const MAX_CLIENT_ERROR = 4000;
 const MAX_PATCH = 8_000_000;
@@ -142,7 +146,7 @@ const isDroppedFile: Check<DroppedFile> = shape({
   name: str(MAX_LABEL),
   uri: opt(str(MAX_URI)),
   path: opt(str(MAX_URI)),
-  base64: opt(str(MAX_TEXT)),
+  base64: opt(str(MAX_FILE_BASE64)),
   mime: opt(str(MAX_LABEL)),
 });
 
@@ -164,7 +168,7 @@ const isUiError: Check<UiError> = shape({
 
 const isFileIcon: Check<FileIconData> = (value) => {
   if (!obj(value)) return false;
-  if (value.kind === "svg") return str(MAX_URI)(value.src);
+  if (value.kind === "svg") return str(MAX_INLINE_ASSET)(value.src);
   if (value.kind === "font") {
     return shape({
       fontFamily: str(MAX_LABEL),
@@ -178,7 +182,7 @@ const isFileIcon: Check<FileIconData> = (value) => {
 
 const isFileIconFont: Check<FileIconFont> = shape({
   family: str(MAX_LABEL),
-  src: str(MAX_URI),
+  src: str(MAX_INLINE_ASSET),
   format: str(MAX_LABEL),
   weight: opt(str(MAX_LABEL)),
   style: opt(str(MAX_LABEL)),
@@ -345,7 +349,7 @@ const WEBVIEW_VALIDATORS: Validators<WebviewMessage> = {
   saveDraft: shape({ sessionId: opt(str()), text: str(MAX_TEXT) }),
   permissionReply: shape({ sessionId: str(), requestId: str(), decision: oneOf(["once", "always", "reject"]) }),
   setInboxDelivery: shape({ sessionId: str(), inboxId: str(), delivery: oneOf(["steer", "queue"]) }),
-  cancelInbox: shape({ sessionId: str(), inboxId: str() }),
+  cancelInbox: shape({ sessionId: str(), inboxId: str(), edit: opt(bool) }),
   formReply: shape({ sessionId: str(), formId: str(), answer: rec(isFormValue) }),
   formCancel: shape({ sessionId: str(), formId: str() }),
   searchFiles: shape({ query: str(MAX_LABEL) }),
@@ -470,7 +474,7 @@ const HOST_VALIDATORS: Validators<HostMessage> = {
   supportPrompt: true,
   revealMessage: shape({ messageId: str(), sessionId: opt(str()) }),
   prefillDraft: shape({ sessionId: opt(str()), text: str(MAX_TEXT), attachments: arr(isAttachment), template: opt(bool) }),
-  reverted: shape({ sessionId: str(), text: str(MAX_TEXT) }),
+  reverted: shape({ sessionId: str(), text: str(MAX_TEXT), attachments: opt(arr(isAttachment)) }),
   synced: true,
   notice: shape({ error: isUiError }),
 };

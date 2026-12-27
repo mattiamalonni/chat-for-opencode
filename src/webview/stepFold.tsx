@@ -25,7 +25,7 @@ export function StepBlock({
   controlKey,
   group,
   filteredOut = false,
-  searchActive = false,
+  searchQuery = "",
   render,
 }: {
   index: number;
@@ -35,13 +35,13 @@ export function StepBlock({
   controlKey?: string;
   group?: StepGroup;
   filteredOut?: boolean;
-  searchActive?: boolean;
+  searchQuery?: string;
   render: (item: ConversationItem, q: string) => ComponentChildren;
 }) {
   const t = useT();
   const control = useContext(StepControlContext);
   const [open, setOpen] = useState(false);
-  const fallback = live || open || searchActive;
+  const fallback = live || open || !!searchQuery;
   const expanded = control && controlKey ? control.expanded(controlKey, fallback) : fallback;
   const label = lastIndex > index ? t("stepsRange", index + 1, lastIndex + 1) : t("stepLabel", index + 1);
   return (
@@ -73,7 +73,7 @@ export function StepBlock({
         {expanded && (
           <div class="step-fold-body">
             {details.map((d, i) => (
-              <div key={`${(d as { key?: string }).key ?? i}`}>{render(d, "")}</div>
+              <div key={`${(d as { key?: string }).key ?? i}`}>{render(d, searchQuery)}</div>
             ))}
           </div>
         )}
