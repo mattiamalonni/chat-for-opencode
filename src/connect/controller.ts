@@ -211,10 +211,12 @@ export class ConnectController implements vscode.Disposable {
         await this.afterChange(true);
         return;
       }
-      if (status.status === "failed") {
+      if (status.status === "failed" || status.status === "expired") {
         this.clearAttempt();
         this.post({ type: "attemptClosed" });
-        this.post({ type: "notice", kind: "error", message: status.message || String(this.localStrings().failed) });
+        const strings = this.localStrings();
+        const fallback = status.status === "expired" ? strings.connectExpired : strings.failed;
+        this.post({ type: "notice", kind: "error", message: status.message || fallback });
         return;
       }
       this.schedulePoll();

@@ -20,6 +20,7 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Diffs and patches:** patches for files with Windows line endings now apply and open as full
   diffs, a file that mixes line endings keeps them, a patch with wrong line numbers or counts still applies, and a
   patch that covers several files is refused instead of being tried on one of them.
+- **User — Accounts:** a sign-in that expires now closes with a message; the panel used to wait for it forever.
 - **User — Connection:** a server that stops while the chat is loading is reported instead of shown as connected.
 - **User — Support prompt:** pressing Escape as soon as the prompt appears now always closes it.
 - **User — Faster streaming:** long replies and long conversations stay smooth while a reply is being written
@@ -27,6 +28,8 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   selection above the new text stays in place.
 - **Internal — Robustness and tests:** every session refresh now ignores answers from a replaced
   connection, a restarted event stream starts with a fresh backoff, the coverage floors are higher, and pull requests run CI on Linux.
+- **Internal — Message checks:** the runtime checks between the chat and the extension are tied to the message
+  types, so a field or value missing from either side no longer compiles.
 - **Internal — Dependencies:** updated dompurify, highlight.js, marked and preact.
 
 ## 0.7.2 — 2026-12-25

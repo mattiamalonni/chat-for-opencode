@@ -410,6 +410,7 @@ export const STRINGS = {
   connectCodeHelp: "Paste the code (or the full redirect URL) here, then confirm.",
   connectComplete: "I completed sign-in",
   connectWaiting: "Waiting for sign-in to finish…",
+  connectExpired: "The sign-in expired before it was completed. Start it again.",
   connectRunCommand: "Run sign-in command in a terminal",
   connectActivate: "Use this account",
   connectActive: "Active",
