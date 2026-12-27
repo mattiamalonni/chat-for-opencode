@@ -141,7 +141,7 @@ function normalizeToolContent(raw: unknown): ToolContent | undefined {
   return undefined;
 }
 
-function normalizeAssistantContent(raw: unknown): AssistantContent | undefined {
+export function normalizeAssistantContent(raw: unknown): AssistantContent | undefined {
   const o = obj(raw);
   if (!o) return undefined;
   const type = str(o.type);
@@ -199,17 +199,18 @@ export function normalizeSessionMessage(raw: unknown): SessionMessage | undefine
     };
   }
   if (type === "assistant") {
+    const retry = obj(o.retry);
     return {
       id,
       type: "assistant",
       agent: str(o.agent) ?? "",
       model: normalizeModelRef(o.model) ?? { id: "", providerID: "" },
-      content: arr(o.content)
-        .map(normalizeAssistantContent)
-        .filter((c): c is AssistantContent => !!c),
+      content: normalizeList(o.content, normalizeAssistantContent),
       time: { created, completed: num(time.completed) },
       finish: str(o.finish),
       error: normalizeError(o.error),
+      retry: retry && { attempt: num(retry.attempt) ?? 0, error: normalizeError(retry.error) },
+      files: arr(obj(o.snapshot)?.files).filter((f): f is string => typeof f === "string"),
       cost: num(o.cost),
       tokens: o.tokens ? normalizeTokenUsage(o.tokens) : undefined,
     };
@@ -232,6 +233,7 @@ export function normalizeSessionMessage(raw: unknown): SessionMessage | undefine
     time: { created, completed: num(time.completed) },
     text: str(o.text),
     description: str(o.description),
+    metadata: obj(o.metadata),
     agent: str(o.agent),
     model: normalizeModelRef(o.model),
     command: str(o.command),

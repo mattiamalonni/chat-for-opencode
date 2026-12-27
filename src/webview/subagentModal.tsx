@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ModelInfo } from "../shared/api";
 
+import { isImeKey } from "../shared/keys";
 import { type SubagentState } from "../shared/subagents";
 import { AttentionOverlay } from "./attentionOverlay";
 
@@ -58,7 +59,7 @@ export function SubagentModal({
     setReply("");
   };
   const replyKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    if (e.key !== "Enter" || e.shiftKey || isImeKey(e)) return;
     e.preventDefault();
     e.stopPropagation();
     sendReply(e.ctrlKey || e.metaKey ? "steer" : busy ? "queue" : undefined);
@@ -76,7 +77,7 @@ export function SubagentModal({
     ref.current?.focus();
     // Escape and Tab must work even before the focus effect above has run.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !isImeKey(e)) {
         e.preventDefault();
         e.stopPropagation();
         closeRef.current();

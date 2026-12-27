@@ -238,6 +238,11 @@ export class ChatEventRouter {
       const files = (event.data as { files?: string[] }).files;
       if (files && files.length > 0) h.scheduleChanges();
     }
+    // Rolling back can restore files, and it may have been done from another client.
+    if (sid === h.getSessionId() && event.type === "session.revert.committed") {
+      h.scheduleChanges();
+      h.scheduleInbox();
+    }
     this.announcePendingRequest(event, sid);
   }
 

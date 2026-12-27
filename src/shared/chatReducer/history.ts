@@ -1,9 +1,18 @@
-import type { AssistantMessage, ServerEvent, SessionMessage } from "../api";
+import type { AssistantContent, AssistantMessage, ServerEvent, SessionMessage } from "../api";
 import { backgroundFailed, parseBackgroundResult, type BackgroundResult } from "../backgroundResult";
 import type { SessionDelta } from "../protocol";
 import { parseSubagentReport } from "../subagentReport";
 import { syntheticNotice, type SyntheticNotice } from "../synthetic";
-import type { ChatAction, ChatState, UiAssistantMessage, UiMessage, UiNotice, UiPart } from "./types";
+import {
+  initialChatState,
+  type ChatAction,
+  type ChatState,
+  type UiAssistantMessage,
+  type UiMessage,
+  type UiNotice,
+  type UiPart,
+} from "./types";
+import { withTouchedFiles } from "./selectors";
 import { contextTokensOf, eventSessionId, str, type Data } from "./helpers";
 import { cmp, mergeTurns, turnsFromHistory } from "./turns";
 import { carrySubagentLinks, reportsFromHistory } from "./subagentLinks";
@@ -67,7 +76,7 @@ export function coalesceDeltas(events: ServerEvent[]): ServerEvent[] {
 }
 
 export function loadHistory(action: Extract<ChatAction, { type: "load" }>, previous: ChatState): ChatState {
-  const sorted = [...action.messages].sort((a, b) => a.time.created - b.time.created || cmp(a.id, b.id));
+  const sorted = inOrder(action.messages);
   const messages: UiMessage[] = [];
   for (const m of sorted) {
     const ui = fromHistory(m);
@@ -92,8 +101,10 @@ export function loadHistory(action: Extract<ChatAction, { type: "load" }>, previ
   const last = sorted[sorted.length - 1];
   // A terminal message wins over a stale `busy` flag from the host (see sessionIsBusy).
   const busy = isTerminalMessage(last) ? false : (action.busy ?? (last !== undefined && isIncomplete(last)));
+  const { touchedFiles } = withTouchedFiles(initialChatState, stepFiles(sorted));
   return {
     sessionId: action.sessionId,
+    touchedFiles,
     title: action.title,
     agent: action.agent,
     model: action.model,
@@ -114,7 +125,7 @@ export function loadHistory(action: Extract<ChatAction, { type: "load" }>, previ
  * scroll position, dismissed-change state and staged attachments stay untouched.
  */
 export function appendDelta(state: ChatState, delta: SessionDelta): ChatState {
-  const sorted = [...delta.messages].sort((a, b) => a.time.created - b.time.created || cmp(a.id, b.id));
+  const sorted = inOrder(delta.messages);
   if (
     sorted.length === 0 &&
     delta.permissions === undefined &&
@@ -127,9 +138,19 @@ export function appendDelta(state: ChatState, delta: SessionDelta): ChatState {
   const byId = new Map(state.messages.map((m) => [m.id, m]));
   // A live terminal event already added a notice keyed by the *event* id; the resynced history
   // message describing the same outcome has a different id and would otherwise duplicate it.
+  // A card the history also lists by id is a different one, however close in time.
+  const known = new Set(sorted.map((m) => m.id));
   const similarNoticeExists = (ui: UiMessage): boolean =>
     ui.kind === "notice" &&
-    [...byId.values()].some((m) => m.kind === "notice" && m.code === ui.code && Math.abs(m.created - ui.created) < 2000);
+    [...byId.values()].some(
+      (m) =>
+        m.kind === "notice" &&
+        !known.has(m.id) &&
+        m.code === ui.code &&
+        m.shellId === ui.shellId &&
+        (m.code !== "syntheticNotice" || m.text === ui.text) &&
+        Math.abs(m.created - ui.created) < 2000,
+    );
   for (const m of sorted) {
     const ui = fromHistory(m);
     if (!ui) continue;
@@ -137,6 +158,11 @@ export function appendDelta(state: ChatState, delta: SessionDelta): ChatState {
     if (ui.kind === "notice" && ui.code === "shell" && ui.shellId) {
       for (const [id, seen] of byId)
         if (seen.kind === "notice" && seen.code === "userShell" && seen.shellId === ui.shellId) byId.delete(id);
+    }
+    // Only one compaction runs at a time: this one has ended, whatever id its progress line had.
+    if (ui.kind === "notice" && (ui.code === "compaction" || ui.code === "compactionFailed")) {
+      for (const [id, seen] of byId)
+        if (seen.kind === "notice" && seen.code === "compacting" && seen.created <= ui.created) byId.delete(id);
     }
     if (byId.has(ui.id) || !similarNoticeExists(ui)) byId.set(ui.id, carrySubagentLinks(byId.get(ui.id), ui));
   }
@@ -148,7 +174,7 @@ export function appendDelta(state: ChatState, delta: SessionDelta): ChatState {
   }
   const reports = reportsFromHistory(sorted);
   return {
-    ...state,
+    ...withTouchedFiles(state, stepFiles(sorted)),
     messages,
     turns: mergeTurns(state.turns, turnsFromHistory(sorted, true, delta.busy ?? state.busy)),
     subagentReports: reports ? { ...(state.subagentReports ?? {}), ...reports } : state.subagentReports,
@@ -161,6 +187,27 @@ export function appendDelta(state: ChatState, delta: SessionDelta): ChatState {
     model: delta.model ?? state.model,
     contextTokens,
   };
+}
+
+/**
+ * The messages oldest first. A step cut short by the user carries an error of its own, but the
+ * "interrupted" line that follows already says it, as it does while the chat is live.
+ */
+function inOrder(messages: SessionMessage[]): SessionMessage[] {
+  const sorted = [...messages].sort((a, b) => a.time.created - b.time.created || cmp(a.id, b.id));
+  let interrupted = false;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const m = sorted[i];
+    if (m.type === "idle") interrupted = m.outcome === "interrupted";
+    else if (m.type === "user") interrupted = false;
+    else if (interrupted && m.type === "assistant" && m.error?.type === "aborted") sorted[i] = { ...m, error: undefined };
+  }
+  return sorted;
+}
+
+/** Every path the steps of a history changed, oldest first. */
+function stepFiles(messages: SessionMessage[]): string[] {
+  return messages.flatMap((m) => (m.type === "assistant" ? (m.files ?? []) : []));
 }
 
 function fromHistory(m: SessionMessage): UiMessage | undefined {
@@ -191,9 +238,7 @@ function fromHistory(m: SessionMessage): UiMessage | undefined {
     case "synthetic": {
       // A subagent completion is shown inside its tool card, not as a raw XML notice here.
       if (parseSubagentReport(m.description ?? m.text)) return undefined;
-      const background = parseBackgroundResult(m.text, m.description);
-      if (background) return backgroundNotice(m.id, m.time.created, background);
-      return syntheticNoticeMessage(m.id, m.time.created, syntheticNotice(m.text, m.description));
+      return syntheticCard(m.id, m.time.created, m);
     }
     case "shell": {
       if (m.status !== undefined && m.status !== "running") {
@@ -265,8 +310,20 @@ export function shellNotice(fallbackId: string, created: number, shell: Finished
   };
 }
 
+/** The card of a synthetic message, whether it comes from an event or from the history. */
+export function syntheticCard(
+  id: string,
+  created: number,
+  message: { text?: string; description?: string; metadata?: Record<string, unknown> },
+): UiNotice {
+  const { text, description, metadata } = message;
+  const background = parseBackgroundResult(text, description);
+  if (background) return backgroundNotice(id, created, background);
+  return syntheticNoticeMessage(id, created, syntheticNotice(text || description, description, metadata));
+}
+
 /** Compact card for a plain synthetic message; the full payload stays behind a details expander. */
-export function syntheticNoticeMessage(id: string, created: number, note: SyntheticNotice): UiNotice {
+function syntheticNoticeMessage(id: string, created: number, note: SyntheticNotice): UiNotice {
   return {
     kind: "notice",
     id,
@@ -279,9 +336,9 @@ export function syntheticNoticeMessage(id: string, created: number, note: Synthe
   };
 }
 
-function fromAssistant(m: AssistantMessage): UiAssistantMessage {
+export function partsFromContent(content: AssistantContent[]): UiPart[] {
   const counters = { text: 0, reasoning: 0 };
-  const parts: UiPart[] = m.content.map((c): UiPart => {
+  return content.map((c): UiPart => {
     if (c.type === "tool") {
       const s = c.state;
       return {
@@ -300,15 +357,19 @@ function fromAssistant(m: AssistantMessage): UiAssistantMessage {
     const ordinal = counters[c.type]++;
     return { kind: c.type, key: `${c.type}:${ordinal}`, text: c.text, done: true };
   });
+}
+
+function fromAssistant(m: AssistantMessage): UiAssistantMessage {
   return {
     kind: "assistant",
     id: m.id,
     created: m.time.created,
     agent: m.agent,
     model: m.model,
-    parts,
+    parts: partsFromContent(m.content),
     done: m.time.completed !== undefined,
     finish: m.finish,
     error: m.error,
+    retry: m.retry && { attempt: m.retry.attempt, message: m.retry.error?.message ?? "" },
   };
 }
