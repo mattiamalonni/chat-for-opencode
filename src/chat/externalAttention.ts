@@ -1,5 +1,6 @@
 import type { FormRequest, PermissionRequest, ServerEvent } from "../shared/api";
 import { asForm, asPermission } from "../shared/chatReducer/helpers";
+import { BoundedSet } from "../shared/boundedSet";
 import type { ExternalAttentionItem, HostMessage } from "../shared/protocol";
 
 const MAX_EXTERNAL_REQUESTS = 50;
@@ -26,6 +27,8 @@ const dataOf = (event: ServerEvent): Record<string, unknown> =>
  */
 export class ExternalAttentionService {
   private readonly byId = new Map<string, Entry>();
+  /** Requests answered recently: a list read before the answer must not bring their card back. */
+  private readonly answered = new BoundedSet<string>(200);
   private seq = 0;
 
   constructor(
@@ -37,7 +40,7 @@ export class ExternalAttentionService {
   observe(event: ServerEvent, sid: string | undefined, isCurrent: boolean, isChild: boolean): void {
     if (event.type === "permission.replied" || event.type === "form.replied" || event.type === "form.cancelled") {
       const id = event.type === "permission.replied" ? dataOf(event).requestID : dataOf(event).id;
-      if (typeof id === "string" && this.byId.delete(id)) this.publish();
+      if (typeof id === "string") this.forgetRequest(id);
       return;
     }
     if (event.type === "session.deleted" && sid) {
@@ -59,7 +62,23 @@ export class ExternalAttentionService {
 
   /** Drop a single pending card, e.g. after an auto-approval succeeded but its reply event was missed. */
   forgetRequest(requestId: string): void {
+    this.answered.add(requestId);
     if (this.byId.delete(requestId)) this.publish();
+  }
+
+  ids(): string[] {
+    return [...this.byId.keys()];
+  }
+
+  /**
+   * After the event stream was down: drops the cards answered meanwhile and returns the requests that
+   * were never announced. `held` are the `ids()` from before the server's list was read.
+   */
+  reconcile(held: readonly string[], pending: ReadonlyMap<string, ServerEvent>): ServerEvent[] {
+    let changed = false;
+    for (const id of held) if (!pending.has(id)) changed = this.byId.delete(id) || changed;
+    if (changed) this.publish();
+    return [...pending].filter(([id]) => !this.byId.has(id) && !this.answered.has(id)).map(([, event]) => event);
   }
 
   /** Drop every request belonging to a session. Returns true when something changed. */

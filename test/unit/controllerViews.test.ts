@@ -17,6 +17,7 @@ vi.mock("vscode", () => ({
   },
 }));
 
+import { ExecutionStateService } from "../../src/chat/executionState";
 import { ChatSessionService } from "../../src/chat/services/sessionService";
 import { ChatViews } from "../../src/chat/views";
 
@@ -178,9 +179,10 @@ describe("loadSession staleness", () => {
       },
       output: { warn: vi.fn(), info: vi.fn() },
       observeContract: vi.fn(),
-      execution: { ensureSession: vi.fn() },
+      execution: new ExecutionStateService(),
       subagents: { reset: vi.fn(), track: vi.fn(), discover: vi.fn() },
       permissions: {
+        enabled: () => true,
         filterPending: vi.fn(async () => {
           stale = true;
           return [];
@@ -211,10 +213,8 @@ describe("loadSession staleness", () => {
       refreshSessions: c.refreshSessions,
       lifecycle: { startInterval: vi.fn(), generations: {} },
     };
-    const service = ChatSessionService.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
-    const fn = service["loadSession"] as unknown as (this: { d: typeof deps }, info: unknown, stale: () => boolean) => Promise<void>;
-
-    await fn.call({ d: deps }, { id: "new", time: {} }, () => stale);
+    const service = new ChatSessionService(deps as never);
+    await service.loadSession({ id: "new", time: {} } as never, () => stale);
 
     expect(c.ctx.workspaceState.update).not.toHaveBeenCalled();
     expect(c.post).not.toHaveBeenCalled();

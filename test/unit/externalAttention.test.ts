@@ -81,4 +81,18 @@ describe("ExternalAttentionService", () => {
     service.reset();
     expect(items()).toEqual([]);
   });
+
+  it("after a reconnect drops answered requests and reports the ones never announced", () => {
+    const { service, items, event } = setup();
+    const asked = (id: string) => event("permission.asked", permission("other", id));
+    service.observe(asked("answered-elsewhere"), "other", false, false);
+    service.observe(asked("still-open"), "other", false, false);
+    const held = service.ids();
+    // While the list is being read, one request arrives and another one is answered.
+    service.observe(asked("just-arrived"), "other", false, false);
+    service.observe(event("permission.replied", { sessionID: "other", requestID: "just-answered" }), "other", false, false);
+    const pending = new Map(["still-open", "missed", "just-answered"].map((id) => [id, asked(id)] as const));
+    expect(service.reconcile(held, pending)).toEqual([asked("missed")]);
+    expect(items().map((item) => item.permission?.id)).toEqual(["still-open", "just-arrived"]);
+  });
 });

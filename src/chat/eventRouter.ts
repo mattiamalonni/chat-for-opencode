@@ -201,7 +201,8 @@ export class ChatEventRouter {
     // blocks a turn even when its session is not the one currently open.
     if (event.type === "permission.asked" && sid && h.permissions.enabled()) {
       void h.autoApprove(event, sid, () => {
-        if (isCurrent || isChild) h.postSessionEvent(sid, event);
+        // Asked again now: another chat may have been opened while the approval was in flight.
+        if (sid === h.getSessionId() || h.subagents.isTracked(sid)) h.postSessionEvent(sid, event);
         else h.postExternalCard(event, sid);
         // The request now waits on the user after all: give it the side effects a manual request
         // gets (waiting status, list badge, hidden-view notification) instead of a silent card.

@@ -1,6 +1,6 @@
 import type { OpenCodeClient } from "../client/http";
 import type { FormRequest, PermissionRequest, ServerEvent, SessionInfo, SessionMessage } from "../shared/api";
-import { sessionIsBusy } from "../shared/chatReducer";
+import { sessionIsBusy, sessionLooksBusy } from "../shared/chatReducer";
 import type { HostMessage } from "../shared/protocol";
 import { normalizeForm, normalizeList, normalizePermission, normalizeSessionInfo, normalizeSessionMessage } from "../shared/adapter";
 import type { Generation } from "./generation";
@@ -21,6 +21,10 @@ export class SubagentTracker {
   private readonly childSessions = new Set<string>();
   private readonly parents = new Map<string, string>();
   private readonly pending = new Map<string, ServerEvent[]>();
+  /** Children already shown, and whether their turn was still open when last heard of. */
+  private readonly shown = new Map<string, boolean>();
+  private readonly latest = new Map<string, number>();
+  private reads = 0;
   private static readonly MAX_CHILDREN = 30;
 
   constructor(
@@ -65,6 +69,8 @@ export class SubagentTracker {
     this.childSessions.clear();
     this.parents.clear();
     this.pending.clear();
+    this.shown.clear();
+    this.latest.clear();
   }
 
   setParent(id: string, parentId: string): void {
@@ -75,6 +81,8 @@ export class SubagentTracker {
     this.childSessions.delete(id);
     this.parents.delete(id);
     this.pending.delete(id);
+    this.shown.delete(id);
+    this.latest.delete(id);
   }
 
   /** Route a live event to the chat or to a child view, buffering it until its snapshot arrives. */
@@ -82,6 +90,10 @@ export class SubagentTracker {
     if (sid === this.sessionId()) {
       this.post({ type: "event", event });
       return;
+    }
+    if (this.shown.has(sid)) {
+      if (event.type === "session.execution.started") this.shown.set(sid, true);
+      else if (/^session\.execution\.(?:succeeded|failed|interrupted)$/.test(event.type)) this.shown.set(sid, false);
     }
     const buffered = this.pending.get(sid);
     if (buffered) {
@@ -105,8 +117,17 @@ export class SubagentTracker {
     void this.snapshot(childId, created);
   }
 
+  /**
+   * The event stream was down: read again every child that may have moved on meanwhile, or its card
+   * would keep running (or asking) forever, and find the ones that started.
+   */
+  async refresh(): Promise<void> {
+    const open = this.ids().filter((id) => this.shown.get(id) !== false);
+    await Promise.all([this.discover(open), ...open.map((id) => this.snapshot(id))]);
+  }
+
   /** A running child has no id in its tool state yet; discover it from the session list. */
-  async discover(): Promise<void> {
+  async discover(alreadyRead: readonly string[] = []): Promise<void> {
     const client = this.client();
     const sid = this.sessionId();
     const directory = this.folder();
@@ -115,7 +136,12 @@ export class SubagentTracker {
     const children = await client.listChildSessions(sid, directory).catch(() => [] as SessionInfo[]);
     if (!this.generation.is(token) || sid !== this.sessionId()) return;
     for (const info of children) {
-      if (info.time.archived || this.childSessions.has(info.id)) continue;
+      if (info.time.archived) continue;
+      if (this.childSessions.has(info.id)) {
+        // Known as finished, but resumed while nobody was listening.
+        if (this.shown.get(info.id) === false && sessionLooksBusy(info.time) && !alreadyRead.includes(info.id)) void this.snapshot(info.id);
+        continue;
+      }
       this.track(info.id, { parentId: sid, title: info.title, agent: info.agent });
     }
   }
@@ -126,6 +152,12 @@ export class SubagentTracker {
     const parent = this.sessionId();
     if (!client || !parent) return;
     const token = this.generation.current();
+    // Two reads can overlap: only the latest is shown. Live events wait for it, because it replaces
+    // the child's state and would erase the ones that arrived while it was being fetched.
+    const read = ++this.reads;
+    this.latest.set(childId, read);
+    if (this.childSessions.has(childId) && !this.pending.has(childId)) this.pending.set(childId, []);
+    let historyFailed = false;
     const bestEffort = <T>(label: string, promise: Promise<T>, fallback: T): Promise<T> =>
       promise.catch((err) => {
         this.log(`[chat] ${label} failed: ${describeError(err)}`);
@@ -133,11 +165,21 @@ export class SubagentTracker {
       });
     const [info, rawMessages, rawPermissions, rawForms] = await Promise.all([
       bestEffort("subagent session", client.getSession(childId), undefined as SessionInfo | undefined),
-      bestEffort("subagent history", client.messages(childId), [] as SessionMessage[]),
+      bestEffort(
+        "subagent history",
+        client.messages(childId).catch((err: unknown) => {
+          historyFailed = true;
+          throw err;
+        }),
+        [] as SessionMessage[],
+      ),
       bestEffort("subagent permissions", client.permissions(childId), [] as PermissionRequest[]),
       bestEffort("subagent forms", client.forms(childId), [] as FormRequest[]),
     ]);
-    if (!this.generation.is(token) || parent !== this.sessionId()) return;
+    const superseded = () => !this.generation.is(token) || parent !== this.sessionId() || this.latest.get(childId) !== read;
+    if (superseded()) return;
+    // An empty list from a failed read is not the child's conversation: keep the one on screen.
+    if (historyFailed && this.shown.has(childId)) return this.replay(childId);
     const safe = normalizeSessionInfo(info) ?? info;
     const messages = normalizeList(rawMessages, normalizeSessionMessage);
     // A live event may have been granted while this snapshot was in flight: pass the decision
@@ -148,7 +190,9 @@ export class SubagentTracker {
       normalizeList(rawPermissions, normalizePermission),
       this.autoApproveEnabled(),
     );
-    if (!this.generation.is(token) || parent !== this.sessionId()) return;
+    if (superseded()) return;
+    const busy = safe ? sessionIsBusy(safe.time, messages) : true;
+    if (this.childSessions.has(childId)) this.shown.set(childId, busy);
     this.post({
       type: "subagent",
       snapshot: {
@@ -159,10 +203,14 @@ export class SubagentTracker {
         messages,
         permissions,
         forms: normalizeList(rawForms, normalizeForm),
-        busy: safe ? sessionIsBusy(safe.time, messages) : true,
+        busy,
       },
     });
-    // The snapshot replaces the child's webview state; replay everything received while it loaded.
+    this.replay(childId);
+  }
+
+  /** Everything received while a snapshot loaded, which has just replaced the child's state. */
+  private replay(childId: string): void {
     const buffered = this.pending.get(childId) ?? [];
     this.pending.delete(childId);
     for (const event of buffered) this.post({ type: "subagentEvent", sessionId: childId, event });

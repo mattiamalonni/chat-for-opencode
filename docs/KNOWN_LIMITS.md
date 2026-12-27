@@ -52,7 +52,8 @@ test or a manual probe actually ran.
   run summary and opens (or comments on) a `contract-drift` issue, so it cannot pass unnoticed; all
   CI jobs also have explicit timeouts. The deterministic half is
   a blocking gate in release CI: `test:unit` checks that every recorded 2.2.7 SSE event
-  normalizes and that the OpenAPI snapshot lists every endpoint the client calls.
+  normalizes and that the OpenAPI snapshot lists every endpoint the client calls. `test:host` runs
+  turns, permissions and interruptions on the bundled OpenCode with a model scripted on localhost.
 - **Untrusting a workspace mid-session.** The VS Code API (still in 1.134) exposes only `onDidGrantWorkspaceTrust`;
   removing trust takes effect in VS Code after a window reload. The extension re-checks `isTrusted`
   on every connect/reconnect, so no process is started or secret read in the meantime.

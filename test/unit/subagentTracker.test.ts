@@ -56,4 +56,52 @@ describe("SubagentTracker", () => {
     t.forget("child");
     expect(t.hasChild("child")).toBe(false);
   });
+
+  describe("after the event stream was down", () => {
+    const session = (busy: boolean) => ({ id: "child", parentID: "parent", time: { created: 1, updated: 1, busy: 5, idle: busy ? 1 : 9 } });
+    const snapshots = (post: ReturnType<typeof vi.fn>) =>
+      post.mock.calls.map(([m]) => m).filter((m) => m.type === "subagent") as Array<{ snapshot: { busy: boolean } }>;
+    async function running() {
+      const all = tracker();
+      all.client.getSession.mockResolvedValue(session(true));
+      all.t.track("child");
+      await vi.waitFor(() => expect(snapshots(all.post)).toHaveLength(1));
+      return all;
+    }
+
+    it("reads a running child again, and leaves a finished one alone", async () => {
+      const { t, post, client } = await running();
+      client.getSession.mockResolvedValue(session(false));
+      await t.refresh();
+      expect(snapshots(post).map((m) => m.snapshot.busy)).toEqual([true, false]);
+      await t.refresh();
+      expect(snapshots(post)).toHaveLength(2);
+    });
+
+    it("notices a finished child that was resumed", async () => {
+      const { t, post, client } = await running();
+      t.postEvent("child", { type: "session.execution.succeeded", data: { sessionID: "child" } } as never);
+      client.listChildSessions.mockResolvedValue([session(true)]);
+      await t.refresh();
+      await vi.waitFor(() => expect(snapshots(post)).toHaveLength(2));
+    });
+
+    it("keeps the events that arrive during the read, after its result", async () => {
+      const { t, post, client } = await running();
+      const event = { type: "session.text.delta", data: { sessionID: "child" } };
+      client.messages.mockImplementationOnce(async () => {
+        t.postEvent("child", event as never);
+        return [];
+      });
+      await t.refresh();
+      expect(post.mock.calls.slice(-2).map(([m]) => m.type)).toEqual(["subagent", "subagentEvent"]);
+    });
+
+    it("keeps the conversation on screen when its history cannot be read", async () => {
+      const { t, post, client } = await running();
+      client.messages.mockRejectedValueOnce(new Error("boom"));
+      await t.refresh();
+      expect(snapshots(post)).toHaveLength(1);
+    });
+  });
 });

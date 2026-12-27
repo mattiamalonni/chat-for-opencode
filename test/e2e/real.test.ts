@@ -1,6 +1,7 @@
 /* End-to-end test against the real embedded OpenCode SDK host.
  * Individual model tests skip themselves when no provider is configured.
  * Model selection: OC_E2E_MODEL="provider/model" or the first free OpenCode model.
+ * `test:host` sets OC_E2E_LOCAL to use a scripted model on localhost instead: see localModel.ts.
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -14,9 +15,11 @@ import { createHost, makeNetworkApi } from "../../src/sdk/bridge";
 import { setSdkBridge } from "../../src/sdk/loader";
 import { ManagedServer } from "../../src/server/server";
 import type { ModelRef, ServerEvent } from "../../src/shared/api";
-import { chatReducer, initialChatState, type ChatState, type UiAssistantMessage } from "../../src/shared/chatReducer";
+import { ExecutionStateService } from "../../src/chat/executionState";
+import { chatReducer, initialChatState, sessionIsBusy, type ChatState, type UiAssistantMessage } from "../../src/shared/chatReducer";
 import { applyPatch } from "../../src/shared/patch";
 import { fakeLog } from "../unit/fakeLog";
+import { startLocalModel } from "./localModel";
 
 describe("embedded OpenCode SDK", () => {
   let dir: string;
@@ -24,11 +27,16 @@ describe("embedded OpenCode SDK", () => {
   let client: OpenCodeClient;
   let stream: EventStream;
   let model: ModelRef | undefined;
+  let local: Awaited<ReturnType<typeof startLocalModel>> | undefined;
   const events: ServerEvent[] = [];
 
   beforeAll(async () => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), "oc-e2e-")));
     execFileSync("git", ["init", "-q"], { cwd: dir });
+    if (process.env.OC_E2E_LOCAL) {
+      local = await startLocalModel();
+      writeFileSync(join(dir, "opencode.json"), local.config);
+    }
     writeFileSync(join(dir, "a.txt"), "a\n");
     writeFileSync(join(dir, "lines.txt"), "alpha\nbravo\ncharlie\n");
     execFileSync("git", ["add", "."], { cwd: dir });
@@ -44,20 +52,24 @@ describe("embedded OpenCode SDK", () => {
     stream.start();
     // The embedded host loads the model catalog shortly after start: the first list is empty.
     let models = await client.models();
-    for (const until = Date.now() + 15_000; models.length === 0 && Date.now() < until; models = await client.models()) {
+    const ready = () => (local ? models.some((m) => m.providerID === "local") : models.length > 0);
+    for (const until = Date.now() + 15_000; !ready() && Date.now() < until; models = await client.models()) {
       await new Promise((r) => setTimeout(r, 250));
     }
-    const wanted = process.env.OC_E2E_MODEL;
+    const wanted = local ? "local/scripted" : process.env.OC_E2E_MODEL;
     const pick = wanted
       ? models.find((m) => `${m.providerID}/${m.id}` === wanted)
       : (models.find((m) => m.providerID === "opencode" && m.id === "hy4-flash-free") ??
         models.find((m) => m.providerID === "opencode" && /free/.test(m.id)));
     model = pick ? { id: pick.id, providerID: pick.providerID } : undefined;
+    // Skipping is for a missing provider only: the local model must always be there.
+    if (local) expect(model).toBeDefined();
   });
 
   afterAll(async () => {
     stream?.close();
     await server?.dispose();
+    await local?.close();
     setSdkBridge(undefined);
   });
 
@@ -66,6 +78,11 @@ describe("embedded OpenCode SDK", () => {
     for (;;) {
       const hit = events.slice(from).find((e) => types.includes(e.type) && (e.data as { sessionID?: string }).sessionID === sessionId);
       if (hit) return hit;
+      // A refused request explains itself here; waiting for the timeout would hide the reason.
+      const failed = events
+        .slice(from)
+        .find((e) => e.type === "session.execution.failed" && (e.data as { sessionID?: string }).sessionID === sessionId);
+      if (failed) throw new Error(`the turn failed: ${JSON.stringify((failed.data as { error?: unknown }).error)}`);
       if (Date.now() - start > timeoutMs) throw new Error(`timeout waiting for ${types.join("|")}`);
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -89,7 +106,7 @@ describe("embedded OpenCode SDK", () => {
     const session = await client.createSession({ directory: dir, agent: "build", model });
     const mark = events.length;
     await client.prompt(session.id, "Reply with exactly the single word: pong. Do not use any tools.");
-    const end = await waitForEvent(session.id, ["session.execution.succeeded", "session.execution.failed"], mark);
+    const end = await waitForEvent(session.id, ["session.execution.succeeded"], mark);
     expect(end.type).toBe("session.execution.succeeded");
     expect(events.slice(mark).filter((e) => e.type === "session.text.delta").length).toBeGreaterThan(0);
     const live = fold(session.id, mark);
@@ -110,7 +127,7 @@ describe("embedded OpenCode SDK", () => {
     await client.prompt(session.id, "Reply with only the word contained in the attached file excerpt. No tools.", [
       { uri, name: "lines.txt" },
     ]);
-    const end = await waitForEvent(session.id, ["session.execution.succeeded", "session.execution.failed"], mark);
+    const end = await waitForEvent(session.id, ["session.execution.succeeded"], mark);
     expect(end.type).toBe("session.execution.succeeded");
     expect(text(fold(session.id, mark)).toLowerCase()).toContain("bravo");
     const history = await client.messages(session.id);
@@ -135,7 +152,7 @@ describe("embedded OpenCode SDK", () => {
     const proposed = req.metadata?.files?.[0]?.patch;
     if (proposed) expect(applyPatch("a\n", proposed)).toBe("b\n");
     await client.replyPermission(session.id, req.id, "once");
-    const end = await waitForEvent(session.id, ["session.execution.succeeded", "session.execution.failed"], mark);
+    const end = await waitForEvent(session.id, ["session.execution.succeeded"], mark);
     expect(end.type).toBe("session.execution.succeeded");
     expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("b\n");
     const diff = await client.diff(session.id);
@@ -154,6 +171,48 @@ describe("embedded OpenCode SDK", () => {
     const end = await waitForEvent(session.id, ["session.execution.interrupted", "session.execution.succeeded"], mark, 30_000);
     expect(end.type).toBe("session.execution.interrupted");
     expect(fold(session.id, mark).busy).toBe(false);
+  });
+
+  // The event stream has no replay: after a disconnection the turn's state comes from here alone.
+  it("tells the turn's state from the stored session, without events", async (ctx) => {
+    if (!model) ctx.skip();
+    const session = await client.createSession({
+      directory: dir,
+      agent: "build",
+      model,
+      permissions: [{ action: "edit", resource: "*", effect: "ask" }],
+    });
+    const execution = new ExecutionStateService();
+    execution.ensureSession(session.id);
+    const read = async () => {
+      const mark = execution.mark();
+      const [info, messages, permissions] = await Promise.all([
+        client.getSession(session.id),
+        client.messages(session.id),
+        client.permissions(session.id),
+      ]);
+      const requests = permissions.map((request) => request.id);
+      execution.sync(session.id, mark, { busy: sessionIsBusy(info.time, messages), idleAt: info.time.idle, requests });
+      return execution.state.status;
+    };
+    writeFileSync(join(dir, "a.txt"), "a\n");
+    let mark = events.length;
+    await client.prompt(session.id, "Edit the file a.txt so that its only line is b instead of a. Use the edit tool. Do nothing else.");
+    const asked = await waitForEvent(session.id, ["permission.asked"], mark);
+    const { id } = asked.data as { id: string };
+    expect(await read()).toBe("needsInput");
+    expect((await client.pendingRequests()).permissions).toContainEqual(expect.objectContaining({ id, sessionID: session.id }));
+    await client.replyPermission(session.id, id, "once");
+    await waitForEvent(session.id, ["session.execution.succeeded"], mark);
+    expect(await read()).toBe("idle");
+
+    mark = events.length;
+    await client.prompt(session.id, "Write a 1500 word essay about the history of the transistor. Do not use tools.");
+    await waitForEvent(session.id, ["session.text.delta", "session.reasoning.delta"], mark);
+    expect(await read()).toBe("running");
+    await client.interrupt(session.id);
+    await waitForEvent(session.id, ["session.execution.interrupted"], mark, 30_000);
+    expect(await read()).toBe("idle");
   });
 
   it("lists sessions for the folder and deletes one", async () => {
