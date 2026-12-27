@@ -3,10 +3,10 @@
  * command, a subagent, a codemode script…) finishes. The chat used to show the raw XML as a notice;
  * this turns it into a compact card instead.
  *
- * The shell renderer does not XML-escape quotes inside the `command` attribute, so the naive
- * `(\w+)="([^"]*)"` parser truncates the command at its first inner quote. Attribute values are
- * therefore read up to the next `name="` pair (or the end of the opening tag), and the opening tag
- * itself is located with a quote-aware scan so a `>` inside a command cannot end it early.
+ * OpenCode writes `<background-result name="value" …>` on a line of its own and does not escape the
+ * values, so a command may hold quotes, `>` or even something that looks like another attribute. The
+ * tag therefore ends at the first `">` that closes a line, and the command (or description) is always
+ * its last attribute: everything after `command="` belongs to it.
  */
 
 export interface BackgroundResult {
@@ -25,17 +25,17 @@ export interface BackgroundResult {
 
 const OPEN = "<background-result";
 const CLOSE = "</background-result>";
-const ATTR = /([A-Za-z][\w-]*)="([\s\S]*?)"(?=\s+[A-Za-z][\w-]*="|>|$)/g;
+const ATTR = /([A-Za-z][\w-]*)="([^"]*)"/g;
+/** The free text that closes the opening tag; the values before it are ids and states. */
+const LAST = /\s(command|description)="([\s\S]*)"$/;
 const MAX_SUMMARY = 200;
 
+/** Index of the `>` that ends the opening tag: the one closing a line, or the first after a quote. */
 function openingTagEnd(text: string, start: number): number {
-  let inQuote = false;
-  for (let i = start + OPEN.length; i < text.length; i++) {
-    const char = text[i];
-    if (char === '"') inQuote = !inQuote;
-    else if (char === ">" && !inQuote) return i;
-  }
-  return -1;
+  const closing = /">\r?\n/.exec(text.slice(start));
+  if (closing) return start + closing.index + 1;
+  const inline = text.indexOf('">', start);
+  return inline === -1 ? -1 : inline + 1;
 }
 
 function decode(value: string): string {
@@ -67,7 +67,10 @@ export function parseBackgroundResult(text: string | undefined, description?: st
   if (openEnd === -1 || close === -1) return undefined;
 
   const attrs: Record<string, string> = {};
-  for (const match of text.slice(start + OPEN.length, openEnd).matchAll(ATTR)) attrs[match[1]] = decode(match[2]);
+  const tag = text.slice(start + OPEN.length, openEnd);
+  const last = LAST.exec(tag);
+  for (const match of tag.slice(0, last?.index).matchAll(ATTR)) attrs[match[1]] = decode(match[2]);
+  if (last) attrs[last[1]] = decode(last[2]);
   const output = decode(text.slice(openEnd + 1, close)).trim();
   return {
     kind: attrs.kind ?? "unknown",

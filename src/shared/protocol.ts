@@ -342,7 +342,8 @@ export type HostMessage =
   /** `template`: a library prompt whose `$variables` the host fills when it is sent. */
   | { type: "prefillDraft"; sessionId?: string; text: string; attachments: Attachment[]; template?: boolean }
   /** A turn was rolled back; its prompt goes back into the composer so it can be edited and resent. */
-  | { type: "reverted"; sessionId: string; text: string }
+  /** The prompt of the turn just rolled back, with the files it was sent with. */
+  | { type: "reverted"; sessionId: string; text: string; attachments?: Attachment[] }
   /** Sent after a manual sync completes, so the header button can leave its busy state. */
   | { type: "synced" }
   | { type: "notice"; error: UiError };
@@ -415,7 +416,7 @@ export type WebviewMessage =
   /** Switch a queued prompt between interrupt-and-send (`steer`) and wait-behind (`queue`). */
   | { type: "setInboxDelivery"; sessionId: string; inboxId: string; delivery: InboxDelivery }
   /** Drop a queued prompt from the server's inbox. */
-  | { type: "cancelInbox"; sessionId: string; inboxId: string }
+  | { type: "cancelInbox"; sessionId: string; inboxId: string; edit?: boolean }
   | { type: "formReply"; sessionId: string; formId: string; answer: Record<string, FormValue> }
   | { type: "formCancel"; sessionId: string; formId: string }
   | { type: "searchFiles"; query: string }

@@ -15,9 +15,10 @@ export function conversationMarkdown(messages: ReturnType<typeof chatReducer>["m
       continue;
     }
     if (m.kind === "notice" && m.code === "shell") {
-      lines.push("```sh", `$ ${m.command ?? ""}`);
-      if (m.detail) lines.push(m.detail);
-      lines.push("```", "");
+      const body = [`$ ${m.command ?? ""}`, ...(m.detail ? [m.detail] : [])].join("\n");
+      // Longer than any run of backticks inside: printed Markdown would close the block early.
+      const fence = "`".repeat(Math.max(3, ...Array.from(body.matchAll(/`+/g), (run) => run[0].length + 1)));
+      lines.push(`${fence}sh`, body, fence, "");
       continue;
     }
     if (m.kind === "notice") {

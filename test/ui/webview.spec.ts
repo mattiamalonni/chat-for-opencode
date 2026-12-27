@@ -4669,7 +4669,7 @@ test("the queued-messages panel can promote, edit and remove pending prompts", a
   });
 
   await panel.locator(".inbox-item").first().getByRole("button", { name: STRINGS.inboxEdit }).click();
-  expect(await lastPosted(page, "cancelInbox")).toEqual({ type: "cancelInbox", sessionId: S1, inboxId: "q1" });
+  expect(await lastPosted(page, "cancelInbox")).toEqual({ type: "cancelInbox", sessionId: S1, inboxId: "q1", edit: true });
   await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toHaveValue("queued prompt");
 
   await panel.locator(".inbox-item").nth(1).getByRole("button", { name: STRINGS.inboxRemove }).click();
@@ -5305,4 +5305,116 @@ test("the support prompt answers once, through the host, and honours Don't ask a
   await page.getByRole("checkbox", { name: STRINGS.supportNever }).check();
   await page.getByRole("button", { name: STRINGS.supportReview }).click();
   expect(await lastPosted(page, "supportPrompt")).toEqual({ type: "supportPrompt", action: "review", never: true });
+});
+
+test("a form is sent only when every required question has an answer", async ({ page }) => {
+  await boot(page);
+  const option = (label: string) => ({ value: label, label });
+  const fields = [
+    { key: "q0", type: "string", title: "Your name", required: true },
+    { key: "q1", type: "multiselect", title: "Pick some", custom: true, options: [option("Alpha")] },
+    { key: "q2", type: "string", title: "Why Alpha", when: [{ key: "q1", op: "eq", value: "Alpha" }] },
+    { key: "q3", type: "string", title: "Colour", required: true, custom: true, options: [option("Red")] },
+  ];
+  const form = { id: "frm_rules", sessionID: S1, title: "Questions", metadata: {}, fields };
+  await host(page, { type: "session", session: { id: S1, busy: true, messages: [], permissions: [], forms: [form] } } as HostMessage);
+  const overlay = page.locator(".attention-overlay");
+  const next = overlay.getByRole("button", { name: STRINGS.attentionNext });
+  const submit = overlay.getByRole("button", { name: STRINGS.submit });
+
+  // Walk past the first question, then try to send from the last one: a custom choice needs its text.
+  await next.click();
+  await next.click();
+  await overlay.locator('input[type="radio"]').last().check();
+  await expect(submit).toBeDisabled();
+  await overlay.locator("input.text-input").fill("teal");
+  await submit.click();
+  await expect(overlay.getByText("Your name")).toBeVisible();
+  expect(await lastPosted(page, "formReply")).toBeUndefined();
+
+  // Enter moves to the next question instead of sending the form.
+  await overlay.locator("input.text-input").fill("Ada");
+  await page.keyboard.press("Enter");
+  await expect(overlay.getByText("Pick some")).toBeVisible();
+  expect(await lastPosted(page, "formReply")).toBeUndefined();
+
+  // The conditional question comes up with the answer it depends on, and leaves with it.
+  await expect(overlay.locator(".attention-count")).toHaveText("2 of 3");
+  await overlay.getByLabel("Alpha").check();
+  await expect(overlay.locator(".attention-count")).toHaveText("2 of 4");
+  await overlay.getByLabel("Alpha").uncheck();
+  await overlay.locator("input.text-input").fill("Gamma");
+  await page.keyboard.press("Enter");
+  await submit.click();
+  expect(await lastPosted(page, "formReply")).toMatchObject({ answer: { q0: "Ada", q1: ["Gamma"], q3: "teal" } });
+});
+
+test("files and text given back for another chat wait in that chat", async ({ page }) => {
+  await boot(page);
+  const open = (id: string) => host(page, { type: "session", session: { id, busy: false, messages: [], permissions: [], forms: [] } });
+  const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
+  const file = { uri: "file:///work/notes.md", name: "notes.md", kind: "file" as const };
+  await open(S1);
+  await input.fill("written later");
+  await open(S2);
+  await host(page, { type: "prefillDraft", sessionId: S1, text: "not sent", attachments: [file] });
+  await expect.poll(async () => await lastPosted(page, "saveDraft")).toMatchObject({ sessionId: S1, text: "not sent\n\nwritten later" });
+  await expect(input).toHaveValue("");
+  await expect(page.locator(".composer").getByText("notes.md")).toHaveCount(0);
+  await open(S1);
+  await expect(input).toHaveValue("not sent\n\nwritten later");
+  await expect(page.locator(".composer").getByText("notes.md")).toBeVisible();
+  await input.fill("");
+  await host(page, { type: "reverted", sessionId: S1, text: "again", attachments: [{ ...file, uri: "file:///work/b.md", name: "b.md" }] });
+  await expect(input).toHaveValue("again");
+  await expect(page.locator(".composer").getByText("b.md")).toBeVisible();
+});
+
+test("every skill named in a prompt is sent as a mention", async ({ page }) => {
+  await boot(page);
+  const skill = (id: string) => ({ id, name: id, description: id });
+  await host(page, {
+    type: "catalog",
+    models: MODELS as never,
+    agents: AGENTS as never,
+    skills: [skill("one"), skill("two")],
+  } as HostMessage);
+  const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
+  await input.fill("use /one and /two not /three");
+  await page.getByRole("button", { name: STRINGS.send, exact: true }).click();
+  expect(await lastPosted(page, "send")).toMatchObject({ text: "use @one and @two not /three" });
+});
+
+test("a step on a file with a long path opens that file, and the filter finds what grouped steps printed", async ({ page }) => {
+  await boot(page);
+  const path = `src/${"deeply-nested-folder/".repeat(9)}file.ts`;
+  const tool = (id: string, name: string, input: Record<string, unknown>, text: string) => ({
+    type: "tool" as const,
+    id,
+    name,
+    state: { status: "completed" as const, input, content: [{ type: "text" as const, text }], metadata: {} },
+    time: { created: 2 },
+  });
+  const messages = [
+    { id: "u1", type: "user", text: "look", time: { created: 1 } },
+    {
+      id: "a1",
+      type: "assistant",
+      agent: "build",
+      model: { id: "m", providerID: "p" },
+      content: [tool("t1", "read", { filePath: path }, "needle-one"), tool("t2", "read", { filePath: "b.ts" }, "needle-two")],
+      finish: "stop",
+      time: { created: 2, completed: 3 },
+    },
+    { id: "i1", type: "idle", outcome: "succeeded", time: { created: 4 } },
+  ];
+  await host(page, { type: "session", session: { id: S1, busy: false, messages, permissions: [], forms: [] } } as HostMessage);
+  await page.keyboard.press("Control+f");
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("needle-two");
+  // What was found inside a step is unfolded and marked, down to the output of the call.
+  await expect(page.locator(".conversation mark", { hasText: "needle-two" })).toBeVisible();
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("nested-folder");
+  await page.locator(".conversation .file-open").first().click();
+  expect(await lastPosted(page, "openToolFile")).toMatchObject({ path });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

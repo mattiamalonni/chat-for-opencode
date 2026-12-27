@@ -32,6 +32,19 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Web links:** addresses with an encoded `&`, `+` or `#` open as written, sign-in pages included.
 - **User — Sign-in:** a sign-in in progress is still there when you come back to the Accounts tab.
 - **User — Lighter list:** the history of a chat that has not changed is read once instead of at every refresh.
+- **User — File icons:** files show the icons of your theme again, VS Code's default one included.
+- **User — Questions:** `Enter` in a text answer goes to the next question instead of sending them all, multiple
+  choices take an answer of your own, a skipped required question is shown again, and forms with conditional
+  questions, empty optional answers or a link to open are no longer refused by OpenCode. Same in **Accounts**,
+  where multiple choices, default choices and decimal numbers now work.
+- **User — `!commands` in the history:** after a reload a finished command shows its output and how it ended,
+  instead of looking as if it were running; a failed compaction no longer looks completed.
+- **User — Files stay with their prompt:** regenerating sends a prompt with all its files, and rolling back or
+  editing a queued prompt puts them back in the composer. Files up to 20 MB can be dropped again.
+- **User — Search in the chat:** text found inside a folded step or in what a tool printed is unfolded and marked.
+- **User — Opening files:** steps on files with very long paths, images and other binary files now open.
+- **User — Background results:** a command containing quotes no longer shows raw XML.
+- **User — Skills:** every `/skill` in a prompt is recognised, not only the first one.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 

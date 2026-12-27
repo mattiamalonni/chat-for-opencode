@@ -3,8 +3,9 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import type { PromptFile } from "../shared/api";
 import type { Attachment, DroppedFile } from "../shared/protocol";
-import { MAX_ATTACHMENT_BYTES } from "./attachments";
+import { localPathFromUri, MAX_ATTACHMENT_BYTES } from "./attachments";
 import { attachmentFileName, evictOldestAttachments, isWithinDirectory, normalizePathKey } from "./tempAttachments";
 import { isWithinDirectoryReal } from "./pathSafety";
 import { describeError } from "../log/log";
@@ -61,10 +62,15 @@ export class AttachmentService {
 
   /** Persists inline bytes to an extension-owned temp file so its chip can be opened in an editor. */
   private async attachInline(name: string, base64: string, mime: string | undefined, detail?: string): Promise<void> {
+    const item = await this.stage(name, base64, mime, detail);
+    if (item) this.onAttachment(item);
+  }
+
+  private async stage(name: string, base64: string, mime: string | undefined, detail?: string): Promise<Attachment | undefined> {
     const bytes = Buffer.from(base64, "base64");
     if (bytes.length > MAX_ATTACHMENT_BYTES) {
       this.tooLarge(name);
-      return;
+      return undefined;
     }
     try {
       await fs.mkdir(this.tempDir, { recursive: true });
@@ -75,10 +81,36 @@ export class AttachmentService {
       evictOldestAttachments(this.tempAttachments, AttachmentService.MAX_TEMP_ATTACHMENTS, (oldest) => {
         void fs.unlink(oldest).catch(() => undefined);
       });
-      this.onAttachment({ uri: vscode.Uri.file(file).toString(), name, kind: "file", detail });
+      return { uri: vscode.Uri.file(file).toString(), name, kind: "file", detail };
     } catch (err) {
       this.unreadable(name, err instanceof Error ? err.message : String(err));
+      return undefined;
     }
+  }
+
+  /**
+   * The files of a prompt already sent, ready to be sent again: the original where it still exists,
+   * otherwise a new copy of the bytes the server kept.
+   */
+  async restore(files: PromptFile[]): Promise<Attachment[]> {
+    const items: Attachment[] = [];
+    for (const file of files) {
+      const uri = file.uri ?? file.source?.uri;
+      const target = uri?.startsWith("file:") ? localPathFromUri(uri) : undefined;
+      const name = file.name || (target ? path.basename(target) : "attachment");
+      const exists =
+        !!target &&
+        (await fs.stat(target).then(
+          () => true,
+          () => false,
+        ));
+      if (uri && exists) items.push({ uri, name, kind: "file" });
+      else if (file.data !== undefined) {
+        const item = await this.stage(name, file.data, file.mime);
+        if (item) items.push(item);
+      } else this.unreadable(name, uri ?? "");
+    }
+    return items;
   }
 
   private async attachUri(uri: vscode.Uri, name?: string): Promise<void> {
@@ -112,7 +144,7 @@ export class AttachmentService {
   async dropFiles(files: DroppedFile[]): Promise<void> {
     for (const file of files) {
       try {
-        if (file.base64) {
+        if (file.base64 !== undefined) {
           await this.attachInline(file.name, file.base64, file.mime, file.name);
           continue;
         }

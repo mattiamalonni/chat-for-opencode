@@ -1,3 +1,4 @@
+import { foldCase } from "../../shared/foldCase";
 import { toolOutputLabel } from "../../shared/toolOutput";
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
@@ -93,7 +94,7 @@ export function visibleResponseText(message: UiAssistantMessage): string {
 export function Highlight({ text, query }: { text: string; query: string }) {
   const needle = query.toLowerCase();
   if (!needle) return <>{text}</>;
-  const lower = text.toLowerCase();
+  const lower = foldCase(text);
   const children: (string | ComponentChildren)[] = [];
   let from = 0;
   let at = lower.indexOf(needle);

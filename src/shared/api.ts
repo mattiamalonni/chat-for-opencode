@@ -68,7 +68,16 @@ interface MessageBase {
 export interface UserMessage extends MessageBase {
   type: "user";
   text: string;
-  files?: { uri?: string; name?: string; source?: { type: string; uri?: string } }[];
+  files?: PromptFile[];
+}
+
+/** A file as the server keeps it: its bytes, and where they came from unless they were sent inline. */
+export interface PromptFile {
+  uri?: string;
+  name?: string;
+  source?: { type: string; uri?: string };
+  data?: string;
+  mime?: string;
 }
 
 export interface AssistantMessage extends MessageBase {
@@ -113,6 +122,14 @@ export interface OtherMessage extends MessageBase {
   model?: ModelRef;
   command?: string;
   name?: string;
+  /** How a `shell` command or a `compaction` stands (`running`, `exited`, `completed`, `failed`, …). */
+  status?: string;
+  /** Why a `compaction` failed. */
+  error?: StructuredError;
+  shellID?: string;
+  exit?: number | string;
+  /** What a finished `shell` command printed. */
+  output?: { output: string };
 }
 
 export type SessionMessage = UserMessage | AssistantMessage | IdleMessage | OtherMessage;

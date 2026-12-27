@@ -341,6 +341,7 @@ export class ChatController implements vscode.Disposable {
       setSessionLayout: (layout) => this.setSessionLayout(layout),
       setAutoApprove: (enabled) => this.permissionActions.set(enabled),
       dropFiles: (files) => this.fileActions.dropFiles(files),
+      cancelInbox: (sid, inboxId, edit) => this.promptActions.cancelInbox(sid, inboxId, edit),
       pickFiles: () => this.fileActions.pickFiles(),
       openFile: (file) => this.fileActions.openFile(file),
       openToolFile: (file) => this.fileActions.openToolFile(file),

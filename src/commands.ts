@@ -60,7 +60,7 @@ export function registerCommands(deps: CommandDependencies): vscode.Disposable[]
       }
       type HitItem = vscode.QuickPickItem & { hit: SessionSearchResult };
       const items: HitItem[] = hits.map((hit) => ({
-        label: hit.title,
+        label: hit.title || vscode.l10n.t("New session"),
         description: new Date(hit.updated).toLocaleString(),
         detail: hit.snippet,
         hit,

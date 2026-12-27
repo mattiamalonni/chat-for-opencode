@@ -17,6 +17,7 @@ import type {
   ModelRef,
   PermissionDecision,
   PermissionRequest,
+  PromptFile,
   SkillInfo,
   ServerInfo,
   SessionInfo,
@@ -214,6 +215,12 @@ export class OpenCodeClient {
       cursor = res.data.length > 0 ? (res.cursor?.next ?? undefined) : undefined;
     } while (cursor && out.length < max);
     return out.slice(0, max).reverse();
+  }
+
+  /** The files a prompt was sent with, bytes included: an inline one exists nowhere else. */
+  async promptFiles(id: string, messageID: string): Promise<PromptFile[]> {
+    const message = await this.call(() => this.api.session.message.get({ sessionID: id, messageID }));
+    return message.type === "user" ? (message.files ?? []) : [];
   }
 
   /** Messages added after `lastId`; `undefined` means the overlap was compacted away. */

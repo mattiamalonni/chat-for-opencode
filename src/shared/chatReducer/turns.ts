@@ -95,7 +95,8 @@ export function turnsFromHistory(messages: SessionMessage[], alreadySorted = fal
   // summary replaces the live step and every collapsible folds shut, even though the reply goes on.
   if (!openLast && current && current.ended === undefined && lastCompleted !== undefined) current.ended = lastCompleted;
   setTurnFiles(current, currentFiles);
-  return turns.filter((t) => (t.ended !== undefined || openLast) && t.tokens !== undefined);
+  // Before its first step ends the running turn has no tokens yet: it must be there to receive them.
+  return turns.filter((t) => t.tokens !== undefined || (openLast && t.ended === undefined));
 }
 
 export function closeOpenTurns(turns: TurnStats[], ended: number): TurnStats[] {

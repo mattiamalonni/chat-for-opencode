@@ -3,6 +3,11 @@ import { ACTION_IDS, SESSION_LAYOUTS } from "../../src/shared/protocol";
 import { isActionId, isHostMessage, isWebviewMessage } from "../../src/shared/protocolGuards";
 
 describe("webview → host boundary", () => {
+  it("accepts a dropped file of the largest size that can be attached", () => {
+    const base64 = "A".repeat(Math.ceil((20 * 1024 * 1024) / 3) * 4);
+    expect(isWebviewMessage({ type: "dropFiles", files: [{ name: "big.pdf", base64 }] })).toBe(true);
+  });
+
   it("accepts the messages the chat actually sends", () => {
     expect(isWebviewMessage({ type: "ready" })).toBe(true);
     expect(isWebviewMessage({ type: "send", text: "hello", attachments: [], context: [], delivery: "queue" })).toBe(true);
@@ -63,6 +68,16 @@ describe("webview → host boundary", () => {
 });
 
 describe("host → webview boundary", () => {
+  it("lets the icons of VS Code's default theme through", () => {
+    // Its font alone is 37 KB; every icon used to be refused with it.
+    const src = `data:font/woff;base64,${"A".repeat(50_000)}`;
+    const icon = { kind: "font", fontFamily: "seti", glyph: "x" };
+    expect(
+      isHostMessage({ type: "fileIcons", icons: { "a.ts": icon }, fonts: { seti: { family: "seti", src, format: "woff" } }, reset: false }),
+    ).toBe(true);
+    expect(isHostMessage({ type: "fileIcons", icons: { "a.ts": { kind: "svg", src } }, fonts: {}, reset: false })).toBe(true);
+  });
+
   const hello = { type: "session", session: { id: "s1", busy: false, messages: [], permissions: [], forms: [] } };
 
   it("checks the session list layout", () => {

@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
 import { Marked, type Token, type Tokens } from "marked";
 import { fileRefToOpenPath, findFileRefs } from "../shared/fileRef";
+import { foldCase } from "../shared/foldCase";
 import { MERMAID_BLOCK } from "./mermaid";
 
 function escapeHtml(s: string): string {
@@ -142,7 +143,7 @@ function highlightTextNodes(root: HTMLElement, query: string): void {
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
   for (const node of nodes) {
     const value = node.nodeValue ?? "";
-    const lower = value.toLowerCase();
+    const lower = foldCase(value);
     if (!lower.includes(needle)) continue;
     const fragment = document.createDocumentFragment();
     let from = 0;

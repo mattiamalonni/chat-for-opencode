@@ -254,6 +254,22 @@ export function App() {
   const searchQueries = useRef(new Map<string, string>());
   // So are the files attached to a message not sent yet, like its text. The new chat has the "" key.
   const attachmentDrafts = useRef(new Map<string, Attachment[]>());
+  const isOpen = (sid: string | undefined) => (sid ?? null) === (lastSessionId.current ?? null);
+  /** Adds files to the chat they belong to: the open one, or another where they wait to be seen. */
+  const attachTo = (sid: string | undefined, files: Attachment[]) => {
+    if (files.length === 0) return;
+    const merge = (prev: Attachment[]) => [...prev, ...files.filter((f) => !prev.some((a) => a.uri === f.uri))];
+    if (isOpen(sid)) setAttachments(merge);
+    else attachmentDrafts.current.set(sid ?? "", merge(attachmentDrafts.current.get(sid ?? "") ?? []));
+  };
+  /** Puts text above the draft of a chat that is not open, without losing what is written there. */
+  const addToDraft = (sid: string | undefined, text: string) => {
+    if (!text) return;
+    const written = getDraft(sid);
+    const next = written.trim() && written.trim() !== text.trim() ? `${text}\n\n${written}` : text;
+    setDraft(next, sid);
+    post({ type: "saveDraft", sessionId: sid, text: next });
+  };
 
   useEffect(() => {
     const requestResync = () => {
@@ -482,26 +498,23 @@ export function App() {
         case "reverted":
           // The prompt comes back above anything written meanwhile, which is not lost.
           if (msg.sessionId === lastSessionId.current) insert(msg.text, true);
-          else {
-            setDraft(msg.text, msg.sessionId);
-            post({ type: "saveDraft", sessionId: msg.sessionId, text: msg.text });
-          }
+          else addToDraft(msg.sessionId, msg.text);
+          attachTo(msg.sessionId, msg.attachments ?? []);
           announce(stringsRef.current.revertDone);
           break;
         case "draftRestored":
           if (msg.attachments) {
             const files = msg.attachments;
-            // The user has opened another chat meanwhile: the files wait in the one they belong to.
-            if ((msg.sessionId ?? null) !== (lastSessionId.current ?? null)) {
-              if (!msg.force) attachmentDrafts.current.set(msg.sessionId ?? "", files);
-            } else
-              setAttachments((prev) => {
-                const others = prev.filter((a) => !files.some((f) => f.uri === a.uri));
-                return msg.force ? others : [...others, ...files];
-              });
+            if (!msg.force) attachTo(msg.sessionId, files);
+            else if (isOpen(msg.sessionId)) setAttachments((prev) => prev.filter((a) => !files.some((f) => f.uri === a.uri)));
           }
           // Something else was written after the failure: the retry did not send it, so it stays.
           if (msg.force && msg.sent !== undefined && getDraft(msg.sessionId).trim() !== msg.sent.trim()) break;
+          if (!msg.force && !isOpen(msg.sessionId)) {
+            // Whatever is already waiting in that chat was written after the prompt that failed.
+            addToDraft(msg.sessionId, msg.text);
+            break;
+          }
           setDraft(msg.text, msg.sessionId);
           // Normal restore only fills an empty composer; a successful retry force-clears the text
           // it put back, without clobbering anything the user typed in the meantime.
@@ -518,18 +531,13 @@ export function App() {
           setRevealMessageId(msg.messageId);
           break;
         case "prefillDraft":
-          setTemplatePending(!!msg.template);
-          if ((msg.sessionId ?? null) === (lastSessionId.current ?? null)) {
-            if (msg.text) insert(msg.text);
-          } else {
-            setDraft(msg.text, msg.sessionId);
-            post({ type: "saveDraft", sessionId: msg.sessionId, text: msg.text });
+          if (!isOpen(msg.sessionId)) addToDraft(msg.sessionId, msg.text);
+          else if (msg.text) {
+            // Files alone, or text added below a library prompt, leave its variables to be filled.
+            if (msg.template) setTemplatePending(true);
+            insert(msg.text);
           }
-          setAttachments((prev) => {
-            const next = [...prev];
-            for (const item of msg.attachments) if (!next.some((a) => a.uri === item.uri)) next.push(item);
-            return next;
-          });
+          attachTo(msg.sessionId, msg.attachments);
           setFocusToken((n) => n + 1);
           break;
         case "synced":
@@ -745,13 +753,15 @@ export function App() {
   );
   const send = (text: string, delivery?: "steer" | "queue") => {
     const ctx = context.filter((c) => selectedContext.has(c.id));
-    const skillCommand = /(^|\s)\/(\S+)(?=\s|$)/.exec(text);
-    const isCommand = skillCommand && catalog.commands.some((item) => item.name === skillCommand[2]);
-    const skill = !isCommand && skillCommand && catalog.skills.find((item) => item.id === skillCommand[2]);
-    const prompt =
-      skillCommand && skill
-        ? `${text.slice(0, skillCommand.index)}${skillCommand[1]}@${skill.id}${text.slice(skillCommand.index + skillCommand[0].length)}`
-        : text;
+    // A skill picked as `/skill` is mentioned as `@skill`, wherever it is; a command keeps its text.
+    const isCommand = catalog.commands.some((item) => item.name === /^\s*\/(\S+)/.exec(text)?.[1]);
+    const prompt = isCommand
+      ? text
+      : text.replace(/(^|\s)\/(\S+)(?=\s|$)/g, (token, space: string, name: string) =>
+          catalog.skills.some((item) => item.id === name) && !catalog.commands.some((item) => item.name === name)
+            ? `${space}@${name}`
+            : token,
+        );
     // Only a library prompt's variables are filled: `$diff` typed by hand (say, in a shell snippet)
     // is sent as written.
     const resolveVariables = templatePending && hasPromptVariables(prompt);
@@ -906,7 +916,7 @@ export function App() {
   const editQueued = (item: InboxItem) => {
     const sid = chat.sessionId;
     if (!sid || item.type !== "user" || typeof item.payload.text !== "string") return;
-    post({ type: "cancelInbox", sessionId: sid, inboxId: item.id });
+    post({ type: "cancelInbox", sessionId: sid, inboxId: item.id, edit: true });
     insert(item.payload.text, true);
     setNotice(undefined);
     setFocusToken((n) => n + 1);

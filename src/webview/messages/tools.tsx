@@ -36,7 +36,7 @@ function toolStepPath(part: ToolPart): string | undefined {
   const input = toolObject(part);
   for (const key of ["filePath", "path", "file"]) {
     const value = input[key];
-    if (typeof value === "string" && value.trim()) return value.trim().split("\n")[0].slice(0, 120);
+    if (typeof value === "string" && value.trim()) return value.trim().split("\n")[0];
   }
   return undefined;
 }

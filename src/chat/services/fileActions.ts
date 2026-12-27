@@ -1,6 +1,8 @@
+import * as fs from "node:fs/promises";
 import * as vscode from "vscode";
 import type { Attachment, DroppedFile, HostMessage } from "../../shared/protocol";
 import { openUrl } from "../../openUrl";
+import type { PromptFile } from "../../shared/api";
 import type { AttachmentService } from "../attachmentService";
 import { translatedStrings } from "./controllerSupport";
 import type { ControllerState } from "./controllerState";
@@ -39,6 +41,10 @@ export class ChatFileActions {
     await this.d.attachments.dropFiles(files);
   }
 
+  restoreFiles(files: PromptFile[]): Promise<Attachment[]> {
+    return this.d.attachments.restore(files);
+  }
+
   async pickFiles(): Promise<void> {
     await this.d.attachments.pickFiles();
   }
@@ -69,7 +75,26 @@ export class ChatFileActions {
       d.logWarn(`[chat] blocked an attempt to open a file outside the workspace: ${target.uri.fsPath}`);
       return;
     }
-    const doc = await vscode.workspace.openTextDocument(target.uri.with({ query: "" }));
+    await this.show(target);
+  }
+
+  private async show(target: { uri: vscode.Uri; line?: number }): Promise<void> {
+    const uri = target.uri.with({ query: "" });
+    let doc: vscode.TextDocument;
+    try {
+      doc = await vscode.workspace.openTextDocument(uri);
+    } catch (err) {
+      // An image, a PDF or another binary file is no text document, but VS Code has an editor for it.
+      if (
+        !(await fs.stat(uri.fsPath).then(
+          (s) => s.isFile(),
+          () => false,
+        ))
+      )
+        throw err;
+      await vscode.commands.executeCommand("vscode.open", uri);
+      return;
+    }
     const editor = await vscode.window.showTextDocument(doc, { preview: true });
     if (target.line !== undefined) this.revealLine(editor, target.line);
   }
@@ -80,10 +105,7 @@ export class ChatFileActions {
    */
   async openToolFile(p: string): Promise<void> {
     const target = this.fileTarget(p);
-    if (!target) return;
-    const doc = await vscode.workspace.openTextDocument(target.uri.with({ query: "" }));
-    const editor = await vscode.window.showTextDocument(doc, { preview: true });
-    if (target.line !== undefined) this.revealLine(editor, target.line);
+    if (target) await this.show(target);
   }
 
   revealLine(editor: vscode.TextEditor, line: number): void {

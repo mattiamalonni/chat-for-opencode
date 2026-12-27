@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { FormField, FormRequest, FormValue, PermissionRequest } from "../../shared/api";
 import { fileRefToOpenPath, fileRefToPath, isFileRef } from "../../shared/fileRef";
-import { fieldApplies } from "../../shared/formWhen";
+import { CUSTOM_ANSWER } from "../../shared/formWhen";
 
 import { isolateKeys } from "../env";
 
@@ -111,38 +111,10 @@ export function initialValue(f: FormField): FormValue | undefined {
   return undefined;
 }
 
-/** External fields render only a link and carry no answer, so they must never block Submit. */
-function isMissing(f: FormField, v: FormValue | undefined): boolean {
-  if (f.type === "external") return false;
-  if (v === undefined || v === "") return true;
-  // `initialValue` gives multiselects an empty array, so a required one must not be submittable
-  // before the user has picked anything.
-  if (f.type === "multiselect" && Array.isArray(v) && v.length === 0) return true;
-  return (f.type === "number" || f.type === "integer") && typeof v === "number" && !Number.isFinite(v);
-}
-
 function numericValue(raw: string): FormValue | undefined {
   if (raw === "") return undefined;
   const n = Number(raw);
   return Number.isFinite(n) ? n : undefined;
-}
-
-/** Collects every field (including hidden ones with their defaults) into the single form reply. */
-export function buildFormAnswer(
-  form: FormRequest,
-  values: Record<string, FormValue | undefined>,
-  custom: Record<string, string>,
-): Record<string, FormValue> {
-  const answer: Record<string, FormValue> = {};
-  for (const f of form.fields) {
-    // A visible field whose `when` rules do not hold was never shown: it carries no answer.
-    if (!f.hidden && !fieldApplies(f, values)) continue;
-    let v = values[f.key];
-    // Only rewrite our sentinel when it is not a legitimate option value.
-    if (v === "__custom__" && !f.options?.some((o) => o.value === "__custom__")) v = custom[f.key] ?? "";
-    if (v !== undefined) answer[f.key] = v;
-  }
-  return answer;
 }
 
 /**
@@ -157,6 +129,7 @@ export function QuestionCard({
   field,
   value,
   custom,
+  missing,
   busy,
   last,
   onChange,
@@ -169,6 +142,8 @@ export function QuestionCard({
   field?: FormField;
   value: FormValue | undefined;
   custom: string;
+  /** This field must be answered and is not yet. */
+  missing: boolean;
   busy: boolean;
   last: boolean;
   onChange: (v: FormValue | undefined) => void;
@@ -180,7 +155,6 @@ export function QuestionCard({
   const t = useT();
   const failed = useReplyFailed("form", form.id);
   const disabled = busy && !failed;
-  const missing = field ? field.required && isMissing(field, value) : false;
   const labelId = `form-${form.id}`;
   return (
     <form
@@ -188,7 +162,10 @@ export function QuestionCard({
       aria-labelledby={labelId}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!disabled && !missing) onSubmit();
+        // Enter in a text field sends a form even without a submit button: move on like "Next" does.
+        if (missing) return;
+        if (!last) onNext();
+        else if (!disabled) onSubmit();
       }}
     >
       <div class="card-title" id={labelId}>
@@ -252,6 +229,10 @@ function FieldInput(props: {
   }
   if (f.type === "multiselect") {
     const selected = Array.isArray(value) ? value : [];
+    const pickCustom = (on: boolean) => {
+      if (on !== selected.includes(CUSTOM_ANSWER))
+        onChange(on ? [...selected, CUSTOM_ANSWER] : selected.filter((x) => x !== CUSTOM_ANSWER));
+    };
     return (
       <fieldset class="field">
         <legend>{label}</legend>
@@ -270,6 +251,29 @@ function FieldInput(props: {
             </span>
           </label>
         ))}
+        {f.custom && (
+          <label class="option">
+            <input
+              type="checkbox"
+              checked={selected.includes(CUSTOM_ANSWER)}
+              aria-label={t("customAnswer")}
+              onChange={(e) => pickCustom((e.target as HTMLInputElement).checked)}
+            />
+            <input
+              type="text"
+              class="text-input"
+              placeholder={t("customAnswer")}
+              value={props.custom}
+              onInput={(e) => {
+                const text = (e.target as HTMLInputElement).value;
+                props.onCustom(text);
+                pickCustom(text.trim() !== "");
+              }}
+              onKeyDown={isolateKeys}
+              onKeyUp={isolateKeys}
+            />
+          </label>
+        )}
       </fieldset>
     );
   }
@@ -288,13 +292,13 @@ function FieldInput(props: {
         ))}
         {f.custom && (
           <label class="option">
-            <input type="radio" name={id} checked={value === "__custom__"} onChange={() => onChange("__custom__")} />
+            <input type="radio" name={id} checked={value === CUSTOM_ANSWER} onChange={() => onChange(CUSTOM_ANSWER)} />
             <input
               type="text"
               class="text-input"
               placeholder={t("customAnswer")}
               value={props.custom}
-              onFocus={() => onChange("__custom__")}
+              onFocus={() => onChange(CUSTOM_ANSWER)}
               onInput={(e) => props.onCustom((e.target as HTMLInputElement).value)}
               onKeyDown={isolateKeys}
               onKeyUp={isolateKeys}
