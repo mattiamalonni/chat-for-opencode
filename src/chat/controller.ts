@@ -879,12 +879,6 @@ export class ChatController implements vscode.Disposable {
     this.eventRouter.route(event);
   }
 
-  /**
-   * The event stream is live-only, so a missed terminal event can leave the webview showing an
-   * incomplete turn forever. After each turn, re-read the session and replace the webview state.
-   * Skipped when another prompt starts meanwhile, since its live events are newer than the snapshot.
-   */
-
   async refreshSessions(): Promise<void> {
     await this.sessionList.refresh();
     // Keep the ownership map warm so the first event of a session in this folder is not dropped.
@@ -920,8 +914,6 @@ export class ChatController implements vscode.Disposable {
 
   // ---- commands ---------------------------------------------------------------------------
 
-  /** A folder switch, server reset or dispose also ends the connection epoch and the picker. */
-
   async newSession(): Promise<void> {
     await this.connectionService.newSession();
   }
@@ -929,8 +921,6 @@ export class ChatController implements vscode.Disposable {
   async reconnect(): Promise<void> {
     await this.connectionService.reconnect();
   }
-
-  /** Tears down the server/stream/client without binding a new connection. */
 
   async resetServers(): Promise<void> {
     await this.connectionService.resetServers();
@@ -950,8 +940,6 @@ export class ChatController implements vscode.Disposable {
     await this.serverActions.setPassword();
   }
 
-  /** Explain the terminal hand-off before it happens: sign-in is a prerequisite, not a side quest. */
-
   async runAction(id: ActionId): Promise<void> {
     await this.serverActions.run(id);
   }
@@ -961,8 +949,6 @@ export class ChatController implements vscode.Disposable {
   private async handle(msg: WebviewMessage): Promise<void> {
     await this.commandHandler.handle(msg);
   }
-
-  /** Returns false when the prompt never reached the server (no notice is posted for stale loads). */
 
   async dispose(): Promise<void> {
     // Use the hard detach: `detachServerOnly()` left `connecting` alive, so a `server.ensure()` still
