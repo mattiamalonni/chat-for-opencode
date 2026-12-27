@@ -17,6 +17,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Apply to file:** Markdown and SQL with a `--- ` line are no longer mistaken for a patch, a patch
   that cannot be read is refused, the file list goes past 200 files, and a broken link that points outside
   the workspace is blocked.
+- **User — Diffs and patches:** patches for files with Windows line endings now apply and open as full
+  diffs, a file that mixes line endings keeps them, a patch with wrong line numbers or counts still applies, and a
+  patch that covers several files is refused instead of being tried on one of them.
 - **User — Connection:** a server that stops while the chat is loading is reported instead of shown as connected.
 - **User — Support prompt:** pressing Escape as soon as the prompt appears now always closes it.
 - **User — Faster streaming:** long replies and long conversations stay smooth while a reply is being written

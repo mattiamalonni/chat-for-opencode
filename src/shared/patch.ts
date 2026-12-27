@@ -8,11 +8,30 @@ interface Hunk {
 
 const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
-/** Parses the hunks of a single-file unified diff (git or plain `Index:` style). */
+/** Every hunk of a unified diff (git or plain `Index:` style), whichever file it belongs to. */
 export function parseHunks(patch: string): Hunk[] {
-  const hunks: Hunk[] = [];
+  return parseFiles(patch).flat();
+}
+
+/**
+ * The hunks of each file in a unified diff. The line counts of a hunk header are only a hint:
+ * models often get them wrong, and strict parsers (jsdiff) refuse such patches outright.
+ */
+function parseFiles(patch: string): Hunk[][] {
+  const files: Hunk[][] = [];
+  let hunks: Hunk[] | undefined;
   let current: Hunk | undefined;
-  for (const line of patch.split("\n")) {
+  const source = patch.split("\n");
+  if (source.at(-1) === "") source.pop();
+  for (const [i, line] of source.entries()) {
+    // The header of the next file. A removed `-- x` line looks like one, so inside a hunk that
+    // still misses lines it is content.
+    const header = line.startsWith("--- ") && !!source[i + 1]?.startsWith("+++ ");
+    if (/^(?:diff --git |Index: )/.test(line) || (header && (!current || isComplete(current)))) {
+      hunks = undefined;
+      current = undefined;
+      continue;
+    }
     const m = HUNK_RE.exec(line);
     if (m) {
       current = {
@@ -22,6 +41,7 @@ export function parseHunks(patch: string): Hunk[] {
         newLines: m[4] === undefined ? 1 : Number(m[4]),
         lines: [],
       };
+      if (!hunks) files.push((hunks = []));
       hunks.push(current);
       continue;
     }
@@ -37,30 +57,49 @@ export function parseHunks(patch: string): Hunk[] {
     else if (line === "") current.lines.push(" ");
   }
   // Drop trailing blank context lines produced by the final newline of the patch.
-  for (const h of hunks) {
+  for (const h of files.flat()) {
     while (h.lines.length > 0 && countSide(h, "old") > h.oldLines && h.lines[h.lines.length - 1] === " ") {
       h.lines.pop();
     }
   }
-  return hunks;
+  return files;
+}
+
+function isComplete(h: Hunk): boolean {
+  return countSide(h, "old") >= h.oldLines && countSide(h, "new") >= h.newLines;
 }
 
 function countSide(h: Hunk, side: "old" | "new"): number {
   return h.lines.filter((l) => l[0] === " " || l[0] === (side === "old" ? "-" : "+")).length;
 }
 
+/** The text of a hunk line: without its sign, its "no newline" mark and its carriage return. */
+function hunkText(raw: string): string {
+  return (raw.endsWith("\u0000") ? raw.slice(0, -1) : raw).slice(1).replace(/\r$/, "");
+}
+
 /**
  * Applies a unified patch to `content`.
  * `reverse: true` turns the "new" side back into the "old" one (used to reconstruct the
- * original of an already applied change). Returns `undefined` when a hunk does not match.
+ * original of an already applied change). Returns `undefined` when a hunk does not match, or when
+ * the patch covers several files: `content` is only one of them.
+ *
+ * Line endings never decide a match. Lines the patch does not touch keep theirs; a new line takes the
+ * ending the patch gives it, or that of the lines around it when the patch carries none.
  */
 export function applyPatch(content: string, patch: string, opts: { reverse?: boolean } = {}): string | undefined {
-  const hunks = parseHunks(patch);
-  if (hunks.length === 0) return content;
-  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  // A patch that is itself saved with CRLF says nothing about the file's endings.
+  const files = parseFiles(/^@@.*\r$/m.test(patch) ? patch.replace(/\r\n/g, "\n") : patch);
+  if (files.length === 0) return content;
+  if (files.length > 1) return undefined;
+  const hunks = files[0];
+  const patchHasEndings = hunks.some((h) => h.lines.some((raw) => /\r\0?$/.test(raw)));
   const hadTrailingNewline = content.endsWith("\n");
-  const lines = content.length === 0 ? [] : content.replace(/\r\n/g, "\n").split("\n");
+  const lines = content.length === 0 ? [] : content.split("\n");
   if (hadTrailingNewline) lines.pop();
+  // The last line may get a successor: give it the ending of the one before it for now.
+  else if (lines.at(-2)?.endsWith("\r")) lines[lines.length - 1] += "\r";
+  const bare = lines.map((line) => line.replace(/\r$/, ""));
 
   const from = opts.reverse ? "+" : "-";
   const to = opts.reverse ? "-" : "+";
@@ -69,29 +108,26 @@ export function applyPatch(content: string, patch: string, opts: { reverse?: boo
   let endsWithoutNewline = !hadTrailingNewline && content.length > 0;
 
   for (const h of hunks) {
-    const expected: string[] = [];
-    const replacement: string[] = [];
-    let replacementNoNewline = false;
-    for (const raw of h.lines) {
-      const noNl = raw.endsWith("\u0000");
-      const text = (noNl ? raw.slice(0, -1) : raw).slice(1);
-      const kind = raw[0];
-      if (kind === " " || kind === from) expected.push(text);
-      if (kind === " " || kind === to) {
-        replacement.push(text);
-        replacementNoNewline = noNl;
-      }
-    }
+    const expected = h.lines.filter((raw) => raw[0] === " " || raw[0] === from).map(hunkText);
     const start = (opts.reverse ? h.newStart : h.oldStart) - (expected.length === 0 ? 0 : 1);
-    const at = findMatch(lines, expected, Math.max(start, cursor), cursor);
+    const at = findMatch(bare, expected, Math.max(start, cursor), cursor);
     if (at === undefined) return undefined;
-    out.push(...lines.slice(cursor, at), ...replacement);
-    cursor = at + expected.length;
-    if (cursor >= lines.length) endsWithoutNewline = replacementNoNewline;
+    out.push(...lines.slice(cursor, at));
+    cursor = at;
+    const ending = (lines[at] ?? lines[at - 1])?.endsWith("\r") ? "\r" : "";
+    let noNewline = false;
+    for (const raw of h.lines) {
+      if (raw[0] === " ") out.push(lines[cursor]);
+      else if (raw[0] === to) out.push(hunkText(raw) + (patchHasEndings ? (/\r\0?$/.test(raw) ? "\r" : "") : ending));
+      if (raw[0] !== to) cursor++;
+      if (raw[0] !== from) noNewline = raw.endsWith("\u0000");
+    }
+    if (cursor >= lines.length) endsWithoutNewline = noNewline;
   }
   out.push(...lines.slice(cursor));
   if (out.length === 0) return "";
-  return out.join(eol) + (endsWithoutNewline ? "" : eol);
+  const text = out.join("\n");
+  return endsWithoutNewline ? text.replace(/\r$/, "") : `${text}\n`;
 }
 
 function findMatch(lines: string[], expected: string[], preferred: number, min: number): number | undefined {
@@ -101,7 +137,7 @@ function findMatch(lines: string[], expected: string[], preferred: number, min: 
     return true;
   };
   if (matches(preferred)) return preferred;
-  for (let delta = 1; delta < lines.length + 1; delta++) {
+  for (let delta = 1; delta <= Math.max(preferred, lines.length); delta++) {
     if (matches(preferred - delta)) return preferred - delta;
     if (matches(preferred + delta)) return preferred + delta;
   }
@@ -111,7 +147,7 @@ function findMatch(lines: string[], expected: string[], preferred: number, min: 
 function appendHunkLines(hunks: ReturnType<typeof parseHunks>, before: string[], after: string[]): void {
   for (const h of hunks) {
     for (const raw of h.lines) {
-      const text = (raw.endsWith("\u0000") ? raw.slice(0, -1) : raw).slice(1);
+      const text = hunkText(raw);
       if (raw[0] !== "+") before.push(text);
       if (raw[0] !== "-") after.push(text);
     }
@@ -159,7 +195,7 @@ export function diffRows(patch: string): DiffRow[] {
     let before = hunk.oldStart;
     let after = hunk.newStart;
     for (const raw of hunk.lines) {
-      const text = (raw.endsWith("\u0000") ? raw.slice(0, -1) : raw).slice(1).replace(/\r$/, "");
+      const text = hunkText(raw);
       if (raw[0] === "+") rows.push({ kind: "add", line: after++, text });
       else if (raw[0] === "-") rows.push({ kind: "del", line: before++, text });
       else {
