@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "preact/hooks";
 import type { AgentInfo, CommandSuggestion, FileDiff, InboxItem, ModelInfo, ModelRef, ServerEvent, SkillSuggestion } from "../shared/api";
 import {
   chatReducer,
@@ -53,6 +53,9 @@ import {
   setDraft,
   setSessionSide,
 } from "./vscode";
+
+/** Shared: `toLocaleString` builds a new formatter on every call, which is slow over a long timeline. */
+const turnDate = new Intl.DateTimeFormat([], { dateStyle: "short", timeStyle: "short" });
 
 /** Bounded queue: a hidden webview gets no requestAnimationFrame, so SSE events cannot drain. */
 const MAX_QUEUED_EVENTS = 500;
@@ -696,17 +699,23 @@ export function App() {
     [changedFiles],
   );
   const changesDismissed = dismissedChanges !== null && dismissedChanges === changesSignature;
+  // The user's messages only change with a new prompt, not with every streamed token: keep the same
+  // array until then, so the history and the timeline below are not rebuilt on every frame.
+  const lastPrompts = useRef<UiUserMessage[]>([]);
+  const userPrompts = useMemo(() => {
+    const next = chat.messages.filter((m): m is UiUserMessage => m.kind === "user");
+    const prev = lastPrompts.current;
+    if (prev.length === next.length && prev.every((m, i) => m === next[i])) return prev;
+    return (lastPrompts.current = next);
+  }, [chat.messages]);
   // Prompts already sent in this session, oldest first, for the composer's Up/Down history.
-  const promptHistory = useMemo(
-    () => chat.messages.filter((m): m is UiUserMessage => m.kind === "user").map((m) => m.text),
-    [chat.messages],
-  );
+  const promptHistory = useMemo(() => userPrompts.map((m) => m.text), [userPrompts]);
   const timelineItems = useMemo(
     () =>
       sessionTimeline(chat).map((entry) => {
         // One line under the title: beside it, the figures would leave the prompt no room in a narrow view.
         const details = [
-          new Date(entry.started).toLocaleString([], { dateStyle: "short", timeStyle: "short" }),
+          turnDate.format(entry.started),
           entry.steps === undefined ? "" : entry.steps === 1 ? t("stepCountOne") : t("stepCount", entry.steps),
           entry.tokens !== undefined ? t("tokens", formatTokens(entry.tokens)) : "",
           entry.changes ? (entry.changes === 1 ? t("timelineChangesOne") : t("timelineChanges", entry.changes)) : "",
@@ -719,7 +728,7 @@ export function App() {
           description: details,
         };
       }),
-    [chat.turns, chat.messages, t("stepCount", ""), t("tokens", ""), t("timelineChanges", ""), t("untitled")],
+    [chat.turns, userPrompts, t("stepCount", ""), t("tokens", ""), t("timelineChanges", ""), t("untitled")],
   );
   /** Jump to the turn's prompt and give the composer back the focus. */
   const revealTurn = (id: string) => {
@@ -820,13 +829,16 @@ export function App() {
     }
     return entries;
   }, [subagents]);
-  const openSubagent = (sessionId: string, label?: string) => {
+  // Every tool card reads this from a context: a new function on each render would redraw them all.
+  const currentSubagents = useRef(subagentEntries);
+  currentSubagents.current = subagentEntries;
+  const openSubagent = useCallback((sessionId: string, label?: string) => {
     setSubagentStack((prev) => pushSubagentSession(prev, sessionId));
     if (label) setSubagentLabels((prev) => (prev[sessionId] === label ? prev : { ...prev, [sessionId]: label }));
     // A past child has no live stream; reuse the same on-demand fetch the inline card uses.
-    const entry = subagentEntries[sessionId];
+    const entry = currentSubagents.current[sessionId];
     if (!entry || entry.state.messages.length === 0) post({ type: "refreshSubagent", sessionId });
-  };
+  }, []);
   const connected = status.status === "connected" || status.status === "reconnecting";
   const title = chat.title || sessions.find((s) => s.id === chat.sessionId)?.title || strings.untitled;
   // Inline attachments are sent as data URLs; their decoded content costs tokens too.

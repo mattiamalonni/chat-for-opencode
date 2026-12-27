@@ -19,6 +19,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   the workspace is blocked.
 - **User — Connection:** a server that stops while the chat is loading is reported instead of shown as connected.
 - **User — Support prompt:** pressing Escape as soon as the prompt appears now always closes it.
+- **User — Faster streaming:** long replies and long conversations stay smooth while a reply is being written
+  (a 40 KB reply went from about 24 to 7 ms of work per frame in our benchmark), and a diagram or a text
+  selection above the new text stays in place.
 - **Internal — Robustness and tests:** every session refresh now ignores answers from a replaced
   connection, a restarted event stream starts with a fresh backoff, the coverage floors are higher, and pull requests run CI on Linux.
 - **Internal — Dependencies:** updated dompurify, highlight.js, marked and preact.

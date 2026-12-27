@@ -1,10 +1,10 @@
 import { toolOutputLabel } from "../../shared/toolOutput";
 import type { ComponentChildren } from "preact";
-import { useMemo, useRef } from "preact/hooks";
+import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { type TextPart, type UiAssistantMessage, type UiMessage } from "../../shared/chatReducer";
 
 import { useT } from "../i18n";
-import { renderMarkdown } from "../markdown";
+import { renderMarkdownBlocks } from "../markdown";
 import { useMermaidDiagrams } from "../mermaid";
 
 /** URI decoding can throw on malformed escapes; never let that take down the whole chat. */
@@ -24,16 +24,35 @@ export function splitFilePath(path: string): { name: string; dir: string } {
 }
 
 export function Markdown({ text }: { text: string }) {
-  const html = useMemo(() => renderMarkdown(text), [text]);
-  return <MarkdownHtml html={html} />;
+  const blocks = useMemo(() => renderMarkdownBlocks(text), [text]);
+  return <MarkdownHtml blocks={blocks} />;
 }
 
-/** Rendered Markdown plus the DOM passes that need a live element (Mermaid diagrams). */
-function MarkdownHtml({ html }: { html: string }) {
+/**
+ * Rendered Markdown plus the DOM passes that need a live element (Mermaid diagrams). Blocks that did
+ * not change keep their DOM nodes: a streaming reply replaces only its tail, so a selection or a
+ * drawn diagram above it survives. Preact renders the element empty and never touches its children.
+ */
+function MarkdownHtml({ blocks }: { blocks: string[] }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
-  useMermaidDiagrams(ref, html, { source: t("diagramSource"), diagram: t("diagramAlt") });
-  return <div class="md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
+  const shown = useRef<{ html: string; nodes: ChildNode[] }[]>([]);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    let same = 0;
+    while (same < blocks.length && shown.current[same]?.html === blocks[same]) same++;
+    for (const block of shown.current.splice(same)) for (const node of block.nodes) node.remove();
+    for (const html of blocks.slice(same)) {
+      const holder = document.createElement("div");
+      holder.innerHTML = html; // sanitised by `renderMarkdownBlocks`
+      const nodes = [...holder.childNodes];
+      root.append(...nodes);
+      shown.current.push({ html, nodes });
+    }
+  }, [blocks]);
+  useMermaidDiagrams(ref, blocks, { source: t("diagramSource"), diagram: t("diagramAlt") });
+  return <div class="md" ref={ref} />;
 }
 
 /**
@@ -95,9 +114,9 @@ export function Highlight({ text, query }: { text: string; query: string }) {
 
 /**
  * Search marks the text *inside* the rendered Markdown, so bold/code/links keep their formatting.
- * `renderMarkdown` sanitises first and marks text nodes afterwards; no untrusted HTML is reparsed.
+ * `renderMarkdownBlocks` sanitises first and marks text nodes afterwards; no untrusted HTML is reparsed.
  */
 export function SearchableMarkdown({ text, query }: { text: string; query: string }) {
-  const html = useMemo(() => renderMarkdown(text, query), [text, query]);
-  return <MarkdownHtml html={html} />;
+  const blocks = useMemo(() => renderMarkdownBlocks(text, query), [text, query]);
+  return <MarkdownHtml blocks={blocks} />;
 }

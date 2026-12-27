@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
-import { Marked, type Tokens } from "marked";
+import { Marked, type Token, type Tokens } from "marked";
 import { fileRefToOpenPath, findFileRefs } from "../shared/fileRef";
 import { MERMAID_BLOCK } from "./mermaid";
 
@@ -11,8 +11,9 @@ function escapeHtml(s: string): string {
 /** Beyond this a code block is escaped, not highlighted: hljs tokenises the whole string on every
  * streaming frame, so a huge paste can dominate render time. Tool output already has a similar cap. */
 const MAX_HIGHLIGHT_CHARS = 20_000;
-/** Bound the render cache by both entries and rough size; streamed deltas are all distinct keys. */
-const MAX_CACHE_ENTRIES = 300;
+/** Bound the render cache by both entries and rough size; streamed deltas are all distinct keys. One
+ * long reply alone holds hundreds of blocks: a cache smaller than that would drop and redo them all. */
+const MAX_CACHE_ENTRIES = 3000;
 const MAX_CACHE_CHARS = 2_000_000;
 
 let copyLabel = "Copy";
@@ -160,6 +161,58 @@ function highlightTextNodes(root: HTMLElement, query: string): void {
   }
 }
 
+/** A hit moves to the end, so the blocks on screen outlive the partial ones left by streaming. */
+function recall(key: string): string | undefined {
+  const html = cache.get(key);
+  if (html === undefined) return undefined;
+  cache.delete(key);
+  cache.set(key, html);
+  return html;
+}
+
+function remember(key: string, html: string): string {
+  cache.set(key, html);
+  cacheChars += key.length + html.length;
+  while (cache.size > MAX_CACHE_ENTRIES || cacheChars > MAX_CACHE_CHARS) {
+    const oldest = cache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    cacheChars -= oldest.length + (cache.get(oldest)?.length ?? 0);
+    cache.delete(oldest);
+  }
+  return html;
+}
+
+function hasRawHtml(tokens: Token[]): boolean {
+  let found = false;
+  marked.walkTokens(tokens, (token) => {
+    if (token.type === "html") found = true;
+  });
+  return found;
+}
+
+/**
+ * The same HTML as `renderMarkdown`, split into the top-level blocks of the document. Each block is
+ * rendered, sanitised and cached on its own, so a streaming reply only pays for the block that is
+ * still growing instead of the whole text on every frame.
+ *
+ * Raw HTML may open a tag in one block and close it in another, so such a document stays whole.
+ */
+export function renderMarkdownBlocks(source: string, query = ""): string[] {
+  if (query.trim()) return [renderMarkdown(source, query)];
+  const tokens = marked.lexer(source);
+  // Consecutive top-level `text` tokens are joined by the parser: they cannot be rendered apart.
+  if (tokens.some((token) => token.type === "text") || (/<[a-z!/?]/i.test(source) && hasRawHtml(tokens))) return [renderMarkdown(source)];
+  // A link definition can change blocks that come before it.
+  const links = Object.keys(tokens.links).length > 0 ? JSON.stringify(tokens.links) : "";
+  const blocks: string[] = [];
+  for (const token of tokens) {
+    if (token.type === "space" || token.type === "def") continue;
+    const key = `\0${token.type}\0${links}\0${token.raw}`;
+    blocks.push(recall(key) ?? remember(key, finishHtml(marked.parser([token]))));
+  }
+  return blocks;
+}
+
 /**
  * Markdown → sanitised HTML, optionally with search matches marked. The cache only holds the
  * unmarked variant: a query changes far more often than a message and marking is cheap.
@@ -167,10 +220,15 @@ function highlightTextNodes(root: HTMLElement, query: string): void {
 export function renderMarkdown(source: string, query = ""): string {
   const search = query.trim().toLowerCase();
   if (!search) {
-    const hit = cache.get(source);
+    const hit = recall(source);
     if (hit !== undefined) return hit;
   }
-  const raw = marked.parse(source, { async: false }) as string;
+  const html = finishHtml(marked.parse(source, { async: false }) as string, search);
+  return search ? html : remember(source, html);
+}
+
+/** Untrusted HTML from the Markdown parser → what the chat shows. Every path goes through here. */
+function finishHtml(raw: string, search = ""): string {
   // Sanitise the model's HTML *before* linkifying. DOMPurify keeps `data-*` attributes by default,
   // so adding our `data-file` links first would let a crafted `<a data-file="...">` in a reply
   // survive as a clickable local-file link. FORBID_ATTR is defence in depth for the same reason.
@@ -192,15 +250,5 @@ export function renderMarkdown(source: string, query = ""): string {
   replaceBlockedImages(dom.body);
   linkifyFileRefs(dom.body);
   highlightTextNodes(dom.body, search);
-  const html = dom.body.innerHTML;
-  if (search) return html;
-  cache.set(source, html);
-  cacheChars += source.length + html.length;
-  while (cache.size > MAX_CACHE_ENTRIES || cacheChars > MAX_CACHE_CHARS) {
-    const oldest = cache.keys().next().value as string | undefined;
-    if (oldest === undefined) break;
-    cacheChars -= oldest.length + (cache.get(oldest)?.length ?? 0);
-    cache.delete(oldest);
-  }
-  return html;
+  return dom.body.innerHTML;
 }

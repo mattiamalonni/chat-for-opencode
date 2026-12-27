@@ -116,14 +116,19 @@ export function renderMermaid(source: string): Promise<string | undefined> {
 export const MERMAID_BLOCK = "mermaid-block";
 
 /**
- * Replaces Mermaid code blocks inside `ref` with their diagram once they render. `html` is the
- * rendered Markdown: a new value means Preact rebuilt the block, so the work starts again.
+ * Replaces Mermaid code blocks inside `ref` with their diagram once they render. `content`
+ * is the rendered Markdown: a new value may have rebuilt some blocks, so the work starts again for
+ * those without a diagram.
  */
-export function useMermaidDiagrams(ref: RefObject<HTMLElement | null>, html: string, labels: { source: string; diagram: string }): void {
+export function useMermaidDiagrams(
+  ref: RefObject<HTMLElement | null>,
+  content: unknown,
+  labels: { source: string; diagram: string },
+): void {
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
-    const blocks = [...root.querySelectorAll<HTMLElement>(`.code-block.${MERMAID_BLOCK}`)];
+    const blocks = [...root.querySelectorAll<HTMLElement>(`.code-block.${MERMAID_BLOCK}:not(.has-diagram)`)];
     if (blocks.length === 0) return;
     let cancelled = false;
     const run = () => {
@@ -160,5 +165,5 @@ export function useMermaidDiagrams(ref: RefObject<HTMLElement | null>, html: str
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [ref, html, labels.source, labels.diagram]);
+  }, [ref, content, labels.source, labels.diagram]);
 }

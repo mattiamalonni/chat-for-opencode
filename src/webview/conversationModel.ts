@@ -230,6 +230,48 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[]): Co
   return items;
 }
 
+/** Stable identity of a conversation item; plain messages are keyed by their id. */
+export function itemKey(item: ConversationItem): string {
+  return item.kind === "message" ? item.message.id : item.key;
+}
+
+function sameList<T>(a: readonly T[] = [], b: readonly T[] = []): boolean {
+  return a === b || (a.length === b.length && a.every((value, i) => value === b[i]));
+}
+
+/** Same fields with the same values; arrays are compared by their elements. */
+function sameFields(a: object, b: object): boolean {
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => {
+      const x = left[key];
+      const y = right[key];
+      return x === y || (Array.isArray(x) && Array.isArray(y) && sameList(x, y));
+    })
+  );
+}
+
+/**
+ * `conversationItems` builds every item anew. Hand back the previous object for each one that did not
+ * change, so a streamed token gives a new identity only to the item it belongs to.
+ */
+export function reuseItems(previous: ConversationItem[], next: ConversationItem[]): ConversationItem[] {
+  const byKey = new Map(previous.map((item) => [itemKey(item), item]));
+  return next.map((item) => {
+    const before = byKey.get(itemKey(item));
+    if (!before || before.kind !== item.kind) return item;
+    if (item.kind === "step" && before.kind === "step") {
+      const step = { ...item, details: reuseItems(before.details, item.details) };
+      return sameFields(before, step) ? before : step;
+    }
+    if (item.kind === "turnStats" && before.kind === "turnStats") return sameFields(before.stats, item.stats) ? before : item;
+    return sameFields(before, item) ? before : item;
+  });
+}
+
 /** Text of a rendered conversation item, for the header's filter. */
 export function itemSearchText(item: ConversationItem): string {
   switch (item.kind) {
