@@ -541,6 +541,8 @@ export class ChatSessionService {
       const diff = await this.d.refreshActions.refreshChanges();
       this.d.observeContract({ diff });
     }
+    // A chat that waits for an answer must show it: read again what could not be read.
+    if (!rawPermissions || !rawForms) this.scheduleReconcile();
     // Idempotent: a session opened without a connection change (e.g. after New Session + prompt)
     // still needs to follow turns started by other clients sharing the same on-disk storage.
     this.startLivePoll();

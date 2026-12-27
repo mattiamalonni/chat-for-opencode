@@ -21,9 +21,10 @@ function cap(text: string): string {
 }
 
 export function formatPromptDiff(diff: WorkingDiff): string {
+  // Only the diff is cut: the notes after it are what tells the model something is missing.
   const note = diff.truncated ? "\n(diff truncated)" : "";
   const untracked = diff.untracked.length > 0 ? `\nUntracked files: ${diff.untracked.join(", ")}` : "";
-  return cap(`${diff.diff || "(no tracked changes)"}${note}${untracked}`);
+  return `${cap(diff.diff) || "(no tracked changes)"}${note}${untracked}`;
 }
 
 export function formatPromptDiagnostics(items: readonly PromptDiagnostic[]): string {

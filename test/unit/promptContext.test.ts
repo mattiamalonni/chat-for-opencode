@@ -12,6 +12,12 @@ describe("$diff prompt variable", () => {
     expect(formatPromptDiff({ diff: "", truncated: false, untracked: [] })).toBe("(no tracked changes)");
   });
 
+  it("still names the untracked files after a very long diff", () => {
+    const text = formatPromptDiff({ diff: "x".repeat(20_000), truncated: true, untracked: ["new.ts"] });
+    expect(text).toContain("… truncated");
+    expect(text.endsWith("(diff truncated)\nUntracked files: new.ts")).toBe(true);
+  });
+
   it("caps very long diffs", () => {
     expect(formatPromptDiff({ diff: "x".repeat(12_100), truncated: false, untracked: [] })).toContain("… truncated");
   });

@@ -532,8 +532,9 @@ export class ChatCommandHandler {
       default: {
         if (!sid || !h.getClient()) return refuse(h.t("There is no turn to undo."));
         if (h.execution.turnOpen) return refuse(h.t("Wait for the current response to finish before undoing a turn."));
-        const messages = await h.getClient()!.messages(sid, 200);
-        const last = [...messages].reverse().find((m) => m.type === "user");
+        const lastPrompt = async (max?: number) => (await h.getClient()!.messages(sid, max)).reverse().find((m) => m.type === "user");
+        // A turn of many steps can fill the latest messages on its own.
+        const last = (await lastPrompt(200)) ?? (await lastPrompt());
         if (!last || last.type !== "user") return refuse(h.t("There is no turn to undo."));
         if (attachments.length) h.prefillDraft("", attachments);
         // A typed `/undo` leaves the composer empty: the rollback puts the undone prompt there.

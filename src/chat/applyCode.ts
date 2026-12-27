@@ -21,13 +21,14 @@ export function looksLikePatch(text: string): boolean {
   return PATCH_HEADER.test(text) || parseHunks(text).length > 0;
 }
 
-/** Full-file blocks are written verbatim; unified diffs are applied to the current file. */
+/** Full-file blocks are written as they are; unified diffs are applied to the current file. */
 export function buildProposal(current: string, text: string): CodeProposal | undefined {
   if (looksLikePatch(text)) {
     const applied = parseHunks(text).length > 0 ? applyPatch(current, text) : undefined;
     return applied === undefined ? undefined : { mode: "patch", content: applied };
   }
-  return { mode: "file", content: text };
+  // A code block comes without its last line break, which a text file needs.
+  return { mode: "file", content: text === "" || text.endsWith("\n") ? text : `${text}\n` };
 }
 
 export interface ApplyCodeHooks<TUri = unknown> {

@@ -97,7 +97,8 @@ function dedupeKey(entry: DroppedFile): string {
     }
     return entry.uri;
   }
-  return `blob:${entry.name}`;
+  // Files from different folders can share a name: only the same content is the same file.
+  return `blob:${entry.name}:${entry.base64 ?? ""}`;
 }
 
 /**

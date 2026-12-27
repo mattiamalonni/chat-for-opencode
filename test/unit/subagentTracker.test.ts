@@ -97,6 +97,13 @@ describe("SubagentTracker", () => {
       expect(post.mock.calls.slice(-2).map(([m]) => m.type)).toEqual(["subagent", "subagentEvent"]);
     });
 
+    it.each(["permissions", "forms", "getSession"] as const)("keeps what the child is asking when %s cannot be read", async (call) => {
+      const { t, post, client } = await running();
+      client[call].mockRejectedValueOnce(new Error("boom"));
+      await t.refresh();
+      expect(snapshots(post)).toHaveLength(1);
+    });
+
     it("keeps the conversation on screen when its history cannot be read", async () => {
       const { t, post, client } = await running();
       client.messages.mockRejectedValueOnce(new Error("boom"));

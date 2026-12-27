@@ -241,6 +241,9 @@ export function subagentView(part: ToolPart, child?: ChatState, meta?: SubagentM
   let status: SubagentStatus;
   if (part.status === "error" || metaStatus === "error") status = "error";
   else if (metaStatus === "cancelled") status = "cancelled";
+  // The call of a background subagent returns at once: the subagent itself is what is still at work.
+  else if (part.status === "completed" && metaStatus === "running" && child?.busy && !(sessionId && reports?.[sessionId]))
+    status = "running";
   else if (part.status === "completed" || metaStatus === "completed") status = "completed";
   else if (child && !child.busy && messages.length > 0) status = "completed";
   else if (part.status === "streaming" && !child) status = "pending";
@@ -273,7 +276,8 @@ export function subagentView(part: ToolPart, child?: ChatState, meta?: SubagentM
   const started = messages[0]?.created;
   let ended: number | undefined;
   if (started !== undefined && child && !child.busy) {
-    ended = messages[messages.length - 1].created;
+    // A message is dated when it starts: the last step can go on long after that.
+    ended = Math.max(messages[messages.length - 1].created, child.turns.at(-1)?.ended ?? 0);
   }
 
   return {

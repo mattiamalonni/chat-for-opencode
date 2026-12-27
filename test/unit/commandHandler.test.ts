@@ -161,6 +161,15 @@ describe("ChatCommandHandler", () => {
     expect(hooks.send).not.toHaveBeenCalled();
   });
 
+  it("/undo finds the prompt of a turn longer than the latest messages", async () => {
+    const { handler, hooks, client } = setup({ confirmDanger: vi.fn(async () => "Roll back") });
+    const steps = Array.from({ length: 200 }, (_, i) => ({ id: `a${i}`, type: "assistant", time: { created: i + 2 } }));
+    const all = [{ id: "u1", type: "user", text: "long job", time: { created: 1 } }, ...steps];
+    client.messages.mockImplementation((async (_id: string, max = 2000) => all.slice(-max)) as never);
+    await handler.handle(msg({ type: "send", text: "/undo", attachments: [], context: [] }));
+    expect(hooks.revertToTurn).toHaveBeenCalledWith("s1", "u1", "long job", true);
+  });
+
   it("/undo is refused while the agent is working", async () => {
     const { handler, hooks, client } = setup();
     hooks.execution.start("s1");

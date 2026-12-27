@@ -52,6 +52,8 @@ import {
   getDraft,
   setDraft,
   setSessionSide,
+  getAttachments,
+  setSavedAttachments,
 } from "./vscode";
 
 /** Shared: `toLocaleString` builds a new formatter on every call, which is slow over a long timeline. */
@@ -253,15 +255,23 @@ export function App() {
   // The message filter is kept per session: switching between chats preserves it.
   const searchQueries = useRef(new Map<string, string>());
   // So are the files attached to a message not sent yet, like its text. The new chat has the "" key.
-  const attachmentDrafts = useRef(new Map<string, Attachment[]>());
+  const attachmentDrafts = useRef(getAttachments());
   const isOpen = (sid: string | undefined) => (sid ?? null) === (lastSessionId.current ?? null);
   /** Adds files to the chat they belong to: the open one, or another where they wait to be seen. */
   const attachTo = (sid: string | undefined, files: Attachment[]) => {
     if (files.length === 0) return;
     const merge = (prev: Attachment[]) => [...prev, ...files.filter((f) => !prev.some((a) => a.uri === f.uri))];
-    if (isOpen(sid)) setAttachments(merge);
-    else attachmentDrafts.current.set(sid ?? "", merge(attachmentDrafts.current.get(sid ?? "") ?? []));
+    if (isOpen(sid)) return setAttachments(merge);
+    attachmentDrafts.current.set(sid ?? "", merge(attachmentDrafts.current.get(sid ?? "") ?? []));
+    setSavedAttachments(attachmentDrafts.current);
   };
+  // With the redraw, not after it: the view can be discarded at any moment.
+  useLayoutEffect(() => {
+    // Before a chat is loaded there is nothing to save, only what was saved to restore.
+    if (lastSessionId.current === undefined) return;
+    attachmentDrafts.current.set(lastSessionId.current ?? "", attachments);
+    setSavedAttachments(attachmentDrafts.current);
+  }, [attachments]);
   /** Puts text above the draft of a chat that is not open, without losing what is written there. */
   const addToDraft = (sid: string | undefined, text: string) => {
     if (!text) return;
@@ -366,10 +376,11 @@ export function App() {
             setSubagentStack([]);
             setSubagentLabels({});
             setAttachments((prev) => {
+              const waiting = attachmentDrafts.current.get(id ?? "") ?? [];
               // Attached while OpenCode was starting: they belong to the chat that has just opened.
-              if (previous === undefined) return prev;
+              if (previous === undefined) return [...waiting, ...prev.filter((f) => !waiting.some((a) => a.uri === f.uri))];
               attachmentDrafts.current.set(previous ?? "", prev);
-              return attachmentDrafts.current.get(id ?? "") ?? [];
+              return waiting;
             });
             setChanges([]);
             setInbox([]);

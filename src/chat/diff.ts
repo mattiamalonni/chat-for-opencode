@@ -5,7 +5,8 @@ import { applyPatch, hunksSides, sidesFromPatch } from "../shared/patch";
 import { resolveWithinWorkspace } from "./workspacePath";
 
 export const DIFF_SCHEME = "opencode-diff";
-const MAX_VIRTUAL_DOCS = 200;
+/** More than the files one combined diff can hold (500): evicting some while it is being built would show them blank. */
+const MAX_VIRTUAL_DOCS = 1000;
 
 /** Serves the read-only "other side" of OpenCode diffs as virtual documents. */
 export class DiffService implements vscode.TextDocumentContentProvider {
@@ -116,15 +117,20 @@ export class DiffService implements vscode.TextDocumentContentProvider {
         if (!patch) continue;
         const target = await this.resolveTarget(root, file);
         if (!target) continue;
-        let current: string;
+        let current: string | undefined;
         try {
           current = new TextDecoder().decode(await vscode.workspace.fs.readFile(target));
         } catch {
+          current = undefined;
+        }
+        const original = current === undefined ? undefined : applyPatch(current, patch, { reverse: true });
+        if (original !== undefined) {
+          changes.push([target, this.virtual(file, "before", original), target]);
           continue;
         }
-        const original = applyPatch(current, patch, { reverse: true });
-        if (original === undefined) continue;
-        changes.push([target, this.virtual(file, "before", original), target]);
+        // Deleted, or changed again since: show what the patch says instead of leaving the file out.
+        const { before, after } = sidesFromPatch(patch);
+        if (before || after) changes.push([target, this.virtual(file, "before", before), this.virtual(file, "after", after)]);
       }
       if (changes.length > 0) {
         try {

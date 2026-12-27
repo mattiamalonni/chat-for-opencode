@@ -184,6 +184,26 @@ describe("subagents", () => {
     expect(view.activity.kind === "text" && view.activity.text).toContain("# Project Structure Analysis Report");
   });
 
+  it("shows a background child as running until it ends, and how long it took", () => {
+    const bg = fixture("real-sse-subagent-background.jsonl");
+    const parentId = "ses_e0cfd7ffaffem5qaFtNbJsTQHB";
+    const backgroundId = "ses_e0cfd6f15ffeP8bUsSdo7bEvEK";
+    const childEvents = bg.filter((e) => eventSessionId(e) === backgroundId);
+    const launched = bg.findIndex((e) => e.type === "session.tool.success" && eventSessionId(e) === parentId);
+    const parent = chatReducer(open(parentId), { type: "events", events: bg.slice(0, launched + 1) });
+    const tool = parent.messages
+      .flatMap((m) => (m.kind === "assistant" ? m.parts : []))
+      .find((p) => p.kind === "tool" && isSubagentTool(p));
+    if (tool?.kind !== "tool") throw new Error("no subagent call");
+    const half = chatReducer(open(backgroundId), { type: "events", events: childEvents.slice(0, Math.floor(childEvents.length / 2)) });
+    expect(tool.status).toBe("completed");
+    expect(subagentView(tool, half).status).toBe("running");
+    const whole = chatReducer(open(backgroundId), { type: "events", events: childEvents });
+    const view = subagentView(tool, whole);
+    expect(view.status).toBe("completed");
+    expect(view.ended).toBe(childEvents.find((e) => e.type === "session.execution.succeeded")!.created);
+  });
+
   it("reports a running activity while the child is mid-tool", () => {
     const childEvents = events.filter((e) => eventSessionId(e) === childId);
     const called = childEvents.findIndex((e) => e.type === "session.tool.called");
