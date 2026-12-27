@@ -39,9 +39,8 @@ function insertSorted(list: UiMessage[], msg: UiMessage): UiMessage[] {
   return copy;
 }
 
-/** Move a queued prompt into the conversation once the server actually delivers it. */
 /**
- * Moves a queued prompt into the conversation. It is placed where it was delivered, not where it
+ * Moves a queued prompt into the conversation once the server delivers it. It is placed where it was delivered, not where it
  * was accepted: a prompt queued while the previous turn was still working would otherwise land
  * between that turn's steps and split it in two.
  */

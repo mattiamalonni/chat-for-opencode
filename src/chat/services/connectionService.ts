@@ -52,11 +52,6 @@ export class ChatConnectionService {
     this.d.state.connectionAbort = undefined;
   }
 
-  /**
-   * Host-side execution state, for the status bar and completion notifications. Deliberately
-   * separate from `post()`: the webview already receives events, the editor chrome does not.
-   */
-
   async onWorkspaceTrustChanged(trusted: boolean): Promise<void> {
     if (trusted) {
       if (this.d.chatViews.hasPrimary) await this.connect();
@@ -111,12 +106,7 @@ export class ChatConnectionService {
     this.d.state.catalogRetries = 0;
   }
 
-  /**
-   * The event stream is live-only, so a missed terminal event can leave the webview showing an
-   * incomplete turn forever. After each turn, re-read the session and replace the webview state.
-   * Skipped when another prompt starts meanwhile, since its live events are newer than the snapshot.
-   */
-
+  /** A folder switch, server reset or dispose also ends the connection epoch and the picker. */
   invalidateConnection(): void {
     this.d.lifecycle.generations.connect.bump();
     this.d.lifecycle.generations.sessions.bump();

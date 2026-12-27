@@ -39,8 +39,3 @@ export function parseJobInfo(raw: unknown): JobInfo | undefined {
 export function isPendingJob(job: JobInfo): boolean {
   return job.status === "running";
 }
-
-/** Human-readable one-liner for a pending job card. */
-export function jobLabel(job: JobInfo): string {
-  return job.title || job.command || job.description || job.kind;
-}
