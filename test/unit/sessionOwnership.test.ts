@@ -27,6 +27,17 @@ describe("SessionOwnershipService", () => {
     expect(service.owns("child")).toBe(true);
   });
 
+  it("knows the same Windows folder with either slash", () => {
+    const platform = vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    try {
+      const { service } = setup("c:\\Work\\a");
+      service.learn(asInfo("s2", "C:/work/a/"));
+      expect(service.owns("s2")).toBe(true);
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
   it("rejects sessions belonging to another workspace", () => {
     const { service } = setup();
     service.learn(asInfo("foreign", "/work/b"));

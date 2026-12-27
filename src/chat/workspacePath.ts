@@ -1,3 +1,4 @@
+import { folderPath } from "./folderPath";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { isWithinDirectory } from "./tempAttachments";
@@ -11,7 +12,9 @@ import { isWithinDirectoryReal } from "./pathSafety";
  */
 export async function isWithinWorkspace(file: string): Promise<boolean> {
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
-    if (isWithinDirectory(file, folder.uri.fsPath) && (await isWithinDirectoryReal(file, folder.uri.fsPath))) return true;
+    // OpenCode names files under the long path of a folder opened through a Windows short name.
+    const inside = isWithinDirectory(file, folder.uri.fsPath) || isWithinDirectory(file, folderPath(folder));
+    if (inside && (await isWithinDirectoryReal(file, folder.uri.fsPath))) return true;
   }
   return false;
 }

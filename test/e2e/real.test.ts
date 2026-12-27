@@ -3,6 +3,7 @@
  * Model selection: OC_E2E_MODEL="provider/model" or the first free OpenCode model.
  * `test:host` sets OC_E2E_LOCAL to use a scripted model on localhost instead: see localModel.ts.
  */
+import { longPath } from "../../src/chat/folderPath";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,8 +43,8 @@ describe("embedded OpenCode SDK", () => {
   const events: ServerEvent[] = [];
 
   beforeAll(async () => {
-    // `.native` also expands a Windows short name (`RUNNER~1`): Node aborts when it watches such a folder.
-    dir = realpathSync.native(mkdtempSync(join(tmpdir(), "oc-e2e-")));
+    // On Windows runners the temporary folder has a short name (`RUNNER~1`): expand it like the extension does.
+    dir = longPath(realpathSync(mkdtempSync(join(tmpdir(), "oc-e2e-"))));
     execFileSync("git", ["init", "-q"], { cwd: dir });
     if (process.env.OC_E2E_LOCAL) {
       local = await startLocalModel();

@@ -1,3 +1,4 @@
+import { isImeKey } from "../shared/keys";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isolateKeys } from "./env";
@@ -242,6 +243,8 @@ export function Picker(props: PickerProps) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     isolateKeys(e);
+    // Enter, Escape and the arrows belong to the input method while it composes a word.
+    if (isImeKey(e)) return;
     if (subItems) {
       onSubKeyDown(e, subItems.length);
       return;

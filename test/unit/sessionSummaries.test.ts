@@ -35,6 +35,15 @@ describe("session list summaries", () => {
     expect(client.messages).toHaveBeenCalledTimes(1);
   });
 
+  it("says that a search failed instead of finding nothing", async () => {
+    const { s, client } = service();
+    client.listSessionsPage.mockRejectedValue(new Error("boom"));
+    await expect(s.search("hello")).rejects.toThrow("boom");
+    // Later pages only add to what was found.
+    client.listSessionsPage.mockResolvedValueOnce({ items: [busy], next: "2" });
+    expect(await s.search("session")).toHaveLength(1);
+  });
+
   it("always refreshes the open session", async () => {
     const { s, client } = service("s1");
     await s.refresh();

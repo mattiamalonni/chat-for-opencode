@@ -1,3 +1,4 @@
+import { folderPath } from "./folderPath";
 import * as vscode from "vscode";
 import { OpenCodeClient } from "../client/http";
 import { CatalogService } from "./catalogService";
@@ -200,7 +201,7 @@ export class ChatController implements vscode.Disposable {
     this.subagents = new SubagentTracker(
       () => this.client,
       () => this.state.sessionId,
-      () => this.state.folder?.uri.fsPath,
+      () => this.state.folder && folderPath(this.state.folder),
       this.lifecycle.generations.child,
       (msg) => this.post(msg),
       (line) => output.warn(line),
@@ -209,7 +210,7 @@ export class ChatController implements vscode.Disposable {
     );
     this.sessionList = new SessionListService(
       () => this.client,
-      () => this.state.folder?.uri.fsPath,
+      () => this.state.folder && folderPath(this.state.folder),
       () => this.state.sessionId,
       this.lifecycle.generations.sessions,
       (msg) => this.post(msg),
@@ -245,7 +246,7 @@ export class ChatController implements vscode.Disposable {
     );
     this.ownership = new SessionOwnershipService(
       () => this.client,
-      () => this.state.folder?.uri.fsPath,
+      () => this.state.folder && folderPath(this.state.folder),
       () => this.state.sessionId,
       (line) => output.warn(line),
     );
@@ -390,7 +391,7 @@ export class ChatController implements vscode.Disposable {
       permissions: this.permissions,
       subagents: this.subagents,
       getClient: () => this.client,
-      getDirectory: () => this.state.folder?.uri.fsPath,
+      getDirectory: () => this.state.folder && folderPath(this.state.folder),
       post: (msg) => this.post(msg),
       postSessionEvent: (sid, event) => this.postSessionEvent(sid, event),
       postExternal: (event, sid) => this.externalAttention.observe(event, sid, false, false),
@@ -581,6 +582,9 @@ export class ChatController implements vscode.Disposable {
 
   /** Search session titles and message bodies across the workspace (delegated to the picker service). */
   async searchSessions(query: string, maxSessions = 200): Promise<SessionSearchResult[]> {
+    // From the palette the chat may not have been opened yet.
+    if (!this.client) await this.connect();
+    if (!this.client) throw new Error(translatedStrings()["error.connectionLost"]);
     // A new query supersedes the previous one; do not leave its history fetches running.
     return this.sessionList.search(query, maxSessions);
   }

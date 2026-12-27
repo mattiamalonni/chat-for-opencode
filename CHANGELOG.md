@@ -60,6 +60,14 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Apply to file:** the file keeps its final line break.
 - **User — `$diff`:** the names of untracked files are kept when the diff is too long.
 - **User — `/undo`:** works after a turn of more than 200 messages too.
+- **User — Windows:** a folder opened through a short path (such as `C:\Users\RUNNER~1\…`) no longer closes the
+  extensions of the window, and requests from its other chats are recognised whichever slash the path uses.
+- **User — Typing with an input method:** in Japanese, Chinese or Korean, confirming or cancelling a word with Enter or
+  Escape no longer saves a chat's title, picks a model, closes the search or stops the reply.
+- **User — Renaming a chat:** Escape cancels the new title only, instead of closing the whole list.
+- **User — External server:** a late answer no longer leaves the chat on "reconnecting" after the connection is back.
+- **User — Search in all conversations:** works before the chat is opened, and says when it failed instead of
+  reporting no match.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 

@@ -9,6 +9,7 @@ vi.mock("vscode", () => ({
 
 import { ConnectionSupervisor, type SupervisorHooks } from "../../src/chat/connectionSupervisor";
 import { Generation } from "../../src/chat/generation";
+import { ExternalServer } from "../../src/server/server";
 import { fakeLog } from "./fakeLog";
 
 const folder = { uri: { toString: () => "file:///work", fsPath: "/work" }, name: "work", index: 0 } as never;
@@ -59,6 +60,22 @@ describe("ConnectionSupervisor", () => {
     sup.onStreamStatus("reconnecting", new Error("dropped"));
     sup.onStreamStatus("connected");
     expect(h.onStreamReconnect).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["connected", false],
+    ["idle", false],
+    ["reconnecting", true],
+  ] as const)("reports a late failed check of the server while %s: %s", async (status, reported) => {
+    const { hooks: h } = hooks({ getStatus: () => status });
+    const sup = new ConnectionSupervisor(h);
+    const info = vi.fn().mockRejectedValue(new Error("timeout"));
+    Object.assign(sup, { server: Object.create(ExternalServer.prototype), client: { info } });
+    sup.onStreamStatus("reconnecting", new Error("dropped"));
+    vi.mocked(h.setStatus).mockClear();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(info).toHaveBeenCalledOnce();
+    expect(vi.mocked(h.setStatus).mock.calls.length > 0).toBe(reported);
   });
 
   it("marks the connection stale after detach so late callbacks are ignored", async () => {

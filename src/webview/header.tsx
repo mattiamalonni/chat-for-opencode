@@ -1,3 +1,4 @@
+import { isImeKey } from "../shared/keys";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { FolderInfo } from "../shared/protocol";
@@ -142,6 +143,7 @@ export function Header(props: {
             value={props.searchQuery}
             onInput={(e) => props.onSearchChange((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => {
+              if (isImeKey(e)) return isolateKeys(e);
               if (e.key === "Escape") {
                 e.preventDefault();
                 e.stopPropagation();
