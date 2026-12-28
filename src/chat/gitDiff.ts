@@ -23,6 +23,8 @@ export interface WorkingDiff {
   diff: string;
   truncated: boolean;
   untracked: string[];
+  /** Untracked files beyond the ones listed. */
+  moreUntracked?: number;
 }
 
 /** Runs git from the workspace folder; `undefined` means "no repository here", not an error. */
@@ -53,6 +55,7 @@ export async function workingDiff(cwd: string, run: GitRunner = defaultGitRunner
 
   const truncated = diff.length > MAX_DIFF_CHARS;
   if (truncated) diff = `${diff.slice(0, MAX_DIFF_CHARS)}\n… (diff truncated at ${MAX_DIFF_CHARS} characters)`;
-  if (untracked.length > MAX_UNTRACKED) untracked.length = MAX_UNTRACKED;
-  return { diff: diff.trimEnd(), truncated, untracked };
+  const moreUntracked = Math.max(0, untracked.length - MAX_UNTRACKED);
+  if (moreUntracked > 0) untracked.length = MAX_UNTRACKED;
+  return { diff: diff.trimEnd(), truncated, untracked, ...(moreUntracked > 0 ? { moreUntracked } : {}) };
 }

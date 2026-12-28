@@ -24,6 +24,13 @@ describe("$diff prompt variable", () => {
 });
 
 describe("$problems prompt variable", () => {
+  it("puts errors first and says how many problems were left out", () => {
+    const at = (severity: number, message: string) => ({ uri: "/a.ts", startLine: 0, message, severity });
+    const text = formatPromptDiagnostics([...Array.from({ length: 45 }, () => at(3, "hint")), at(0, "broken")]);
+    expect(text.split("\n")[0]).toContain("Error at /a.ts:1: broken");
+    expect(text.split("\n").at(-1)).toBe("(6 more not shown)");
+  });
+
   it("formats diagnostics with severity, path and line", () => {
     expect(formatPromptDiagnostics([{ uri: "/work/src/app.ts", startLine: 3, message: " unused import ", severity: 1 }])).toBe(
       "- Warning at /work/src/app.ts:4: unused import",

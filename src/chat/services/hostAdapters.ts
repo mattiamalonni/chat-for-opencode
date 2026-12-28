@@ -74,7 +74,10 @@ export function createApplyCodeService(d: ApplyCodeAdapterDeps): ApplyCodeServic
     },
     resolve: (targetPath) => d.resolve(targetPath),
     pickPath: async (candidates) => {
-      const files = await vscode.workspace.findFiles("**/*", "**/node_modules/**", MAX_PICK_FILES);
+      // Only the chat's folder: the pick is a path inside it, so a file of another one would name the wrong file.
+      const folder = d.getFolder();
+      const include = folder ? new vscode.RelativePattern(folder, "**/*") : "**/*";
+      const files = await vscode.workspace.findFiles(include, "**/node_modules/**", MAX_PICK_FILES);
       const items = [...new Set([...candidates, ...files.map((uri) => vscode.workspace.asRelativePath(uri, false))])];
       return vscode.window.showQuickPick(items, { placeHolder: vscode.l10n.t("Choose a file to apply this code to") });
     },

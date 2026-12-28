@@ -214,22 +214,35 @@ export function AttentionOverlay({
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const shownAt = useRef(0);
-  const [index, setIndex] = useState(0);
+  // The card on screen, by id: a request added before it must not push it away on its own.
+  const [currentId, setCurrentId] = useState<string>();
+  const lastIndex = useRef(0);
+  const found = ordered.findIndex((item) => item.id === currentId);
+  // An answered card leaves its place to the one after it.
+  const activeIndex = found !== -1 ? found : Math.min(lastIndex.current, ordered.length - 1);
+  const active = ordered[activeIndex];
+  const setIndex = (index: number) => setCurrentId(ordered[index]?.id);
   const shownRequests = useRef<string[]>([]);
   useEffect(() => {
     const ids = [...new Set(ordered.map((i) => i.requestId))];
     const added = ids.some((id) => !shownRequests.current.includes(id));
     shownRequests.current = ids;
-    // A new request takes the spotlight; answering one just shifts the queue.
-    setIndex((prev) => (added ? 0 : Math.min(prev, Math.max(0, ordered.length - 1))));
+    const el = document.activeElement;
+    const answering = isWriting(el) && !!sectionRef.current?.contains(el);
+    // A new request takes the spotlight, unless an answer is being written: its keys would reach the
+    // new card. Answering one just shifts the queue.
+    if (added && !answering) setCurrentId(ordered[0]?.id);
+    // Runs after the paint: a move to another card made meanwhile stays.
+    else setCurrentId((id) => (ordered.some((item) => item.id === id) ? id : active?.id));
   }, [ordered]);
+  useEffect(() => {
+    lastIndex.current = Math.max(0, activeIndex);
+  }, [activeIndex]);
 
   // Keyboard users should land on the request instead of tabbing through the whole transcript while
   // the turn is blocked. Focus moves only when a *new* card takes the spotlight (or after answering
   // one), never on every streamed token that re-renders the same card. Text being typed keeps the
   // focus: moving it would turn a "1" or a "3" of that text into an approval or a rejection.
-  const activeIndex = ordered.length > 0 ? Math.min(index, ordered.length - 1) : -1;
-  const active = ordered[activeIndex];
   useEffect(() => {
     if (!active?.id) return;
     shownAt.current = Date.now();

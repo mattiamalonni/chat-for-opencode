@@ -74,6 +74,11 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — `@` and `/` suggestions:** moving the caret elsewhere closes them, instead of replacing text around it.
 - **User — Reading a reply:** an approval request, a long prompt or a diagram no longer hides the end of the reply.
 - **User — Finding a session:** the filter reads more pages until one matches, not just one.
+- **User — Answering a question:** an approval request that arrives while you write an answer waits for it, instead
+  of taking its place and the keys you were typing.
+- **User — Apply to file:** with several folders open, the picker lists the files of the chat's folder only: a file
+  picked from another one was looked for in the wrong place.
+- **User — `$problems` and `$diff`:** errors come first, and the text says how many problems or new files are left out.
 - **User — Turn summary:** a turn that was compacted halfway shows its summary once, at its end.
 - **User — Accounts:** a saved API key takes you back to the list of accounts.
 - **User — Attaching files:** a file that cannot be read says so instead of not appearing.

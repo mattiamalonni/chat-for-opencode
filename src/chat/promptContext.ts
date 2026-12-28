@@ -5,6 +5,7 @@ import type { WorkingDiff } from "./gitDiff";
  * prompt text itself — there is no chip, no protocol message and no data URI involved.
  */
 const MAX_PROMPT_CONTEXT = 12_000;
+const MAX_DIAGNOSTICS = 40;
 const SEVERITY = ["Error", "Warning", "Information", "Hint"];
 
 export interface PromptDiagnostic {
@@ -23,7 +24,8 @@ function cap(text: string): string {
 export function formatPromptDiff(diff: WorkingDiff): string {
   // Only the diff is cut: the notes after it are what tells the model something is missing.
   const note = diff.truncated ? "\n(diff truncated)" : "";
-  const untracked = diff.untracked.length > 0 ? `\nUntracked files: ${diff.untracked.join(", ")}` : "";
+  const more = diff.moreUntracked ? ` and ${diff.moreUntracked} more` : "";
+  const untracked = diff.untracked.length > 0 ? `\nUntracked files: ${diff.untracked.join(", ")}${more}` : "";
   return `${cap(diff.diff) || "(no tracked changes)"}${note}${untracked}`;
 }
 
@@ -31,9 +33,11 @@ export function formatPromptDiagnostics(items: readonly PromptDiagnostic[]): str
   const text =
     items.length === 0
       ? "No diagnostics reported for the active file."
-      : items
-          .slice(0, 40)
+      : [...items]
+          .sort((a, b) => a.severity - b.severity)
+          .slice(0, MAX_DIAGNOSTICS)
           .map((d) => `- ${SEVERITY[d.severity] ?? "Diagnostic"} at ${d.uri}:${d.startLine + 1}: ${d.message.replace(/\s+/g, " ").trim()}`)
           .join("\n");
-  return cap(text);
+  const left = items.length - MAX_DIAGNOSTICS;
+  return left > 0 ? `${cap(text)}\n(${left} more not shown)` : cap(text);
 }
