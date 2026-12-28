@@ -44,6 +44,12 @@ test("posts a ready message and sends a key without keeping it in the input", as
     answer: {},
   });
   expect(await page.locator("#connect-key").inputValue()).toBe("");
+  // Refused: the form stays for another try. Accepted: back to the list, where the account is.
+  await host(page, { type: "notice", kind: "error", message: "Invalid key" });
+  await expect(page.locator("#connect-key")).toBeVisible();
+  await host(page, { type: "notice", kind: "success", message: STRINGS.connectSuccess });
+  await expect(page.locator("#connect-key")).toHaveCount(0);
+  await expect(page.locator(".connect-provider").first()).toBeVisible();
 });
 
 test("renders provider form fields and OAuth attempts", async ({ page }) => {

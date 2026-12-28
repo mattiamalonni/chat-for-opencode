@@ -145,6 +145,8 @@ function stepBlocks(groups: ConversationItem[][], liveIndex: number, turnKey = "
 export function conversationItems(messages: UiMessage[], turns: TurnStats[]): ConversationItem[] {
   const items: ConversationItem[] = [];
   let turn: UiAssistantMessage[] = [];
+  /** The last summary emitted: a turn that goes on after a compaction or a notice moves it to its end. */
+  let summary: { id: string; index: number; messages: UiAssistantMessage[] } | undefined;
 
   const flushTurn = () => {
     if (turn.length === 0) return;
@@ -207,14 +209,23 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[]): Co
       groups[groups.length - 1].push({ kind: "status", key: `typing:${last.id}`, message: last, typing: true });
     }
 
-    const stats = statsForTurn(turns, turn);
+    let stats = statsForTurn(turns, turn);
+    let summarized = turn;
+    if (stats && summary?.id === stats.id) {
+      items.splice(summary.index, 1);
+      summarized = [...summary.messages, ...turn];
+      stats = statsForTurn(turns, summarized);
+    }
     // While the reply streams, its current step stays open so the work is visible. The moment the
     // turn ends, every fold closes — the answer itself is prose and stays on screen, while the
     // thoughts/tools of all steps, including the last one, are available on demand.
     const liveIndex = stats ? -1 : groups.length - 1;
     // The first assistant message id is stable for the whole turn, including while it streams.
     items.push(...stepBlocks(groups, liveIndex, turn[0]?.id));
-    if (stats) items.push({ kind: "turnStats", key: `stats:${stats.id}`, stats });
+    if (stats) {
+      summary = { id: stats.id, index: items.length, messages: summarized };
+      items.push({ kind: "turnStats", key: `stats:${stats.id}`, stats });
+    }
     turn = [];
   };
 

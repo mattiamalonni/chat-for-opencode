@@ -689,6 +689,7 @@ export class ChatController implements vscode.Disposable {
       client.defaultModel().catch(() => null),
       client.agents().catch(() => this.catalog.agents),
     ]);
+    if (client !== this.client) return;
     this.catalog.setModelsAndAgents(models, defaultModel, agents);
     this.catalog.publish();
     await this.catalog.refresh(client);

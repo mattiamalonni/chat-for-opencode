@@ -72,6 +72,10 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — No lost prompts:** the first prompt of a chat is sent even if you open another chat right after it, and
   so is a regenerated or rolled back prompt.
 - **User — `@` and `/` suggestions:** moving the caret elsewhere closes them, instead of replacing text around it.
+- **User — Reading a reply:** an approval request, a long prompt or a diagram no longer hides the end of the reply.
+- **User — Finding a session:** the filter reads more pages until one matches, not just one.
+- **User — Turn summary:** a turn that was compacted halfway shows its summary once, at its end.
+- **User — Accounts:** a saved API key takes you back to the list of accounts.
 - **User — Attaching files:** a file that cannot be read says so instead of not appearing.
 - **User — Smaller fixes:** a failed plugin check no longer leaves its buttons disabled, the password box no longer
   holds back Stop, and an endpoint password may contain `%`.

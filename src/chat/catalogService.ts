@@ -41,6 +41,8 @@ export class CatalogService {
   selectedAgent: string | undefined;
   /** Plugin skills/commands are registered only once a session exists. */
   private warmedUp = false;
+  /** The connection read last: an answer of the one before it is about another folder. */
+  private source: OpenCodeClient | undefined;
 
   constructor(
     private readonly ctx: vscode.ExtensionContext,
@@ -115,6 +117,7 @@ export class CatalogService {
 
   /** Re-fetch skills and commands; OpenCode registers plugin items only after a session exists. */
   async refresh(client: OpenCodeClient): Promise<void> {
+    this.source = client;
     const [skills, commands] = await Promise.all([
       client.skills().catch((err: unknown) => {
         this.log(`[chat] failed to load skills: ${describeError(err)}`);
@@ -125,6 +128,7 @@ export class CatalogService {
         return undefined;
       }),
     ]);
+    if (this.source !== client) return;
     const safeSkills = skills ? normalizeList(skills, normalizeSkill) : undefined;
     const safeCommands = commands ? normalizeList(commands, normalizeCommand) : undefined;
     let changed = false;

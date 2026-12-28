@@ -350,3 +350,93 @@ test("a library prompt still fills its variables after the view was rebuilt or a
   await input(page).press("Enter");
   expect((await posted(page, "send")).at(-1)).not.toHaveProperty("resolveVariables");
 });
+
+const reply = (id: string, text: string, created: number): SessionMessage =>
+  ({
+    id,
+    type: "assistant",
+    agent: "build",
+    model: { id: "m", providerID: "p" },
+    content: [{ type: "text", text }],
+    time: { created, completed: created + 1 },
+  }) as unknown as SessionMessage;
+const distanceFromEnd = (page: Page) =>
+  page.locator(".conversation").evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+
+test("the end of a reply stays in view when a request or a long prompt takes its place", async ({ page }) => {
+  const text = Array.from({ length: 60 }, (_, i) => `Line ${i}`).join("\n\n");
+  await load(page, A, [user("msg_1", "go", 1), reply("msg_2", text, 2)]);
+  await expect(page.getByText("Line 59")).toBeVisible();
+  await expect.poll(() => distanceFromEnd(page)).toBeLessThan(5);
+  await host(page, {
+    type: "event",
+    event: {
+      type: "permission.asked",
+      data: { id: "per_1", sessionID: A, action: "shell", resources: ["npm test"], save: ["*"] },
+    },
+  } as HostMessage);
+  await expect(page.locator(".card.permission")).toBeVisible();
+  await page.waitForTimeout(200);
+  expect(await distanceFromEnd(page)).toBeLessThan(5);
+  await host(page, { type: "event", event: { type: "permission.replied", data: { sessionID: A, requestID: "per_1" } } } as HostMessage);
+  await expect(page.locator(".card.permission")).toHaveCount(0);
+  await input(page).fill("a\nb\nc\nd\ne\nf");
+  await page.waitForTimeout(200);
+  expect(await distanceFromEnd(page)).toBeLessThan(5);
+
+  // Whoever is reading further up is not moved.
+  await page.locator(".conversation").evaluate((el) => (el.scrollTop = 100));
+  await page.waitForTimeout(100);
+  await input(page).fill("a");
+  await page.waitForTimeout(200);
+  expect(await page.locator(".conversation").evaluate((el) => el.scrollTop)).toBe(100);
+});
+
+test("filtering the sessions keeps loading pages until one matches", async ({ page }) => {
+  const row = (i: number, title: string) => ({ id: `ses_${i}`, title, updated: 1000 - i, busy: false, needsInput: false });
+  const list = (n: number, hasMore: boolean, last = "Chat") =>
+    host(page, {
+      type: "sessions",
+      items: Array.from({ length: n }, (_, i) => row(i, i === n - 1 ? last : `Chat ${i}`)),
+      currentId: A,
+      hasMore,
+    } as unknown as HostMessage);
+  await list(2, true);
+  await page.getByRole("button", { name: new RegExp(`^${STRINGS.sessions}:`) }).click();
+  await page.getByRole("searchbox", { name: STRINGS.filterSessions }).fill("needle");
+  await expect.poll(async () => (await posted(page, "loadMoreSessions")).length).toBe(1);
+  await list(4, true);
+  await expect.poll(async () => (await posted(page, "loadMoreSessions")).length, { timeout: 2000 }).toBe(2);
+  await list(6, true, "the needle");
+  await expect(page.getByText("the needle")).toBeVisible();
+  await page.waitForTimeout(400);
+  expect((await posted(page, "loadMoreSessions")).length).toBe(2);
+});
+
+test("a turn that was compacted halfway shows its summary once, at the end", async ({ page }) => {
+  const compaction = {
+    id: "msg_3",
+    type: "compaction",
+    status: "completed",
+    reason: "auto",
+    summary: "So far",
+    recent: "",
+    time: { created: 5 },
+  };
+  const step = (id: string, text: string, created: number) => ({
+    ...reply(id, text, created),
+    cost: 0.01,
+    tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+  });
+  await load(page, A, [
+    user("msg_1", "go", 1),
+    step("msg_2", "first half", 2),
+    compaction as unknown as SessionMessage,
+    step("msg_4", "second half", 8),
+    { id: "msg_5", type: "idle", time: { created: 20 } } as unknown as SessionMessage,
+  ]);
+  await expect(page.getByText("second half")).toBeVisible();
+  await expect(page.locator(".turn-stats")).toHaveCount(1);
+  const below = await page.locator(".turn-stats").evaluate((el) => el.getBoundingClientRect().top);
+  expect(below).toBeGreaterThan(await page.getByText("second half").evaluate((el) => el.getBoundingClientRect().top));
+});
