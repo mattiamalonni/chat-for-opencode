@@ -33,6 +33,18 @@ const agents = [
 ] as never;
 
 describe("CatalogService", () => {
+  it("ignores the commands of a previous connection that answers late", async () => {
+    const { catalog } = service([]);
+    let answer = (_: unknown) => {};
+    const old = { skills: async () => [], commands: () => new Promise((resolve) => (answer = resolve)) };
+    const current = { skills: async () => [], commands: async () => [{ name: "current" }] };
+    const late = catalog.refresh(old as never);
+    await catalog.refresh(current as never);
+    answer([{ name: "previous" }]);
+    await late;
+    expect(catalog.commands.map((c) => c.name)).toEqual(["current"]);
+  });
+
   it("filters disabled models and subagents, defaulting to Build", () => {
     const { catalog } = service([]);
     catalog.setModelsAndAgents(models, null, agents);

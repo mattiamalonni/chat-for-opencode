@@ -371,6 +371,25 @@ export function Conversation({
     if (el.scrollHeight > previous && stick.current) el.scrollTop = el.scrollHeight;
   }, [chat.messages, chat.permissions, chat.forms, chat.retry, chat.busy, items.length]);
 
+  // The view also gets shorter (a request above the composer, a prompt of many lines) and a diagram
+  // grows once it is drawn: whoever was at the end stays there.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const stayAtEnd = () => {
+      if (!stick.current) return;
+      markProgrammaticScroll();
+      el.scrollTop = el.scrollHeight;
+    };
+    const observer = new ResizeObserver(stayAtEnd);
+    observer.observe(el);
+    el.addEventListener("load", stayAtEnd, true);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("load", stayAtEnd, true);
+    };
+  }, []);
+
   const onClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
     const apply = target.closest("[data-action='apply-code']");

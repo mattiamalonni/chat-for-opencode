@@ -161,6 +161,8 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
           break;
         case "notice":
           setNotice({ kind: msg.kind, message: msg.message });
+          // The account was saved: a form emptied of its key has nothing left to say.
+          if (msg.kind === "success") setView((prev) => (prev.kind === "form" ? { kind: "list" } : prev));
           break;
         case "busy":
           setBusy(msg.busy);

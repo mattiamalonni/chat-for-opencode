@@ -23,6 +23,9 @@ import {
 import { post } from "./vscode";
 import { jobKey } from "./jobs";
 
+/** Pages a filter without a match reads by itself; the button at the end of the list goes further. */
+const MAX_FILTER_PAGES = 10;
+
 let relativeFormatter: Intl.RelativeTimeFormat | undefined;
 let relativeFormatterLang: string | undefined;
 function relativeTime(ts: number): string {
@@ -122,6 +125,13 @@ export function SessionList(props: {
   }, [archiveView, archivedRows, props.sessions, filter, t, minute]);
   // Rows in display order, so the arrow keys follow what is on screen.
   const visible = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const filterPages = useRef(0);
+  useEffect(() => {
+    if (archiveView || !filter.trim() || visible.length > 0 || !props.hasMore || filterPages.current >= MAX_FILTER_PAGES) return;
+    filterPages.current++;
+    props.onLoadMore();
+    // Only a new page asks for the next one: typing has its own timer.
+  }, [props.sessions]);
   const toggleArchiveView = () => {
     const next = !archiveView;
     setArchiveView(next);
@@ -364,8 +374,9 @@ export function SessionList(props: {
         const value = (e.currentTarget as HTMLInputElement).value;
         setFilter(value);
         setActiveIndex(0);
+        filterPages.current = 0;
         if (filterTimer.current) clearTimeout(filterTimer.current);
-        // Keep paging until a match appears; the loaded titles are filtered locally.
+        // Read another page, then keep going until a match appears; the loaded titles are filtered locally.
         if (value.trim()) filterTimer.current = setTimeout(() => props.onLoadMore(), 250);
       }}
       onFocus={() => {
