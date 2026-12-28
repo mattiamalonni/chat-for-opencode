@@ -21,7 +21,7 @@ import { SubagentTracker } from "./subagentTracker";
 import { ContextTracker, FileIndex } from "./context";
 import type { PromptLibraryService } from "./promptLibrary";
 import type { ApplyCodeService } from "./applyCode";
-import { createApplyCodeService, createFileIconThemeService, createPromptLibraryService } from "./services/hostAdapters";
+import { createApplyCodeService, createFileIconThemeService, createPromptLibraryService, unsavedText } from "./services/hostAdapters";
 import { ChatViews, type ChatWebview } from "./views";
 import { DiffService } from "./diff";
 
@@ -470,6 +470,7 @@ export class ChatController implements vscode.Disposable {
       getServer: () => this.server,
       connect: () => this.connectionService.connect(),
       prefillDraft: (text, attachments, template) => this.prefillDraft(text, attachments, template),
+      unsavedText: (uri) => unsavedText(vscode.Uri.parse(uri).with({ query: "", fragment: "" })),
       post: (msg) => this.post(msg),
     });
     this.connectionService = new ChatConnectionService({

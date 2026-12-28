@@ -264,6 +264,19 @@ describe("ChatCommandHandler", () => {
     expect(hooks.post).toHaveBeenCalledTimes(2);
   });
 
+  it("refreshes the panel when a plugin check fails, so its buttons work again", async () => {
+    const { handler, hooks, client } = setup();
+    client.checkPlugins.mockRejectedValueOnce(new Error("offline"));
+    await expect(handler.handle(msg({ type: "checkPlugins" }))).rejects.toThrow("offline");
+    expect(hooks.post).toHaveBeenCalledWith(expect.objectContaining({ type: "toolsPanel" }));
+  });
+
+  it("fills the variables of a library prompt sent with /new", async () => {
+    const { handler, hooks } = setup();
+    await handler.handle(msg({ type: "send", text: "/new Review $diff", attachments: [], context: [], resolveVariables: true }));
+    expect(hooks.send).toHaveBeenCalledWith("Review DIFF@SEND", [], [], undefined);
+  });
+
   it("restores an archived session into the main list", async () => {
     const { handler, hooks, client } = setup();
     await handler.handle(msg({ type: "archiveSession", id: "old", archived: false }));

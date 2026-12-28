@@ -48,6 +48,8 @@ interface PersistedState {
   drafts?: Record<string, string>;
   /** Files attached to prompts not sent yet, by session id; "" is the chat with no session. */
   attachments?: Record<string, Attachment[]>;
+  /** Chats whose draft is a library prompt with `$variables` still to fill; "" is the chat with no session. */
+  templates?: string[];
   /** Absent while the view follows the latest message. */
   scroll?: ScrollAnchor;
   /** Answered `/btw` side questions, so a reload does not lose them. */
@@ -96,6 +98,17 @@ export function setSavedAttachments(drafts: Map<string, Attachment[]>): void {
   const state = getPersisted();
   if (!waiting.length && !state.attachments) return;
   setPersisted({ ...state, attachments: waiting.length ? Object.fromEntries(waiting) : undefined });
+}
+
+export function getTemplates(): ReadonlySet<string> {
+  const { templates } = getPersisted();
+  return new Set(Array.isArray(templates) ? templates : []);
+}
+
+export function setSavedTemplates(templates: ReadonlySet<string>): void {
+  const state = getPersisted();
+  if (!templates.size && !state.templates) return;
+  setPersisted({ ...state, templates: templates.size ? [...templates] : undefined });
 }
 
 /** The scroll position saved before the webview was rebuilt (reload, or a hidden view shown again). */

@@ -64,6 +64,10 @@ export function sliceLines(bytes: Buffer, uri: string): Buffer {
   return Buffer.from(lines.slice((start ?? 1) - 1, end).join("\n"));
 }
 
+function hasLineRange(uri: string): boolean {
+  return /^file:[^#]*\?start=\d/.test(uri);
+}
+
 const GENERIC_MIME = "application/octet-stream";
 
 /** True for bytes that are valid UTF-8 text without NUL characters (which mark binary files). */
@@ -92,8 +96,19 @@ export async function resolveAttachment(
   externalServer: boolean,
   mimeFor: (name: string) => string,
   maxBytes = MAX_ATTACHMENT_BYTES,
+  /** The text of a file with edits not saved yet, as its editor shows it. */
+  unsavedText: (uri: string) => string | undefined = () => undefined,
 ): Promise<ResolveResult> {
   const name = item.name ?? item.label ?? "attachment";
+  const inline = (all: Buffer): ResolveResult => {
+    const bytes = sliceLines(all, item.uri);
+    return { status: "ok", attachment: { uri: `data:${inlineMime(mimeFor(name), bytes)};base64,${bytes.toString("base64")}`, name } };
+  };
+  // The lines of a selection are counted in the editor: on disk they can be others, or not exist yet.
+  if (hasLineRange(item.uri)) {
+    const text = unsavedText(item.uri);
+    if (text !== undefined) return inline(Buffer.from(text));
+  }
   if (!mustInline(item.uri, externalServer)) {
     return { status: "ok", attachment: { uri: item.uri, name } };
   }
@@ -104,8 +119,7 @@ export async function resolveAttachment(
   try {
     const info = await stat(filePath);
     if (info.size > maxBytes) return { status: "tooLarge", name };
-    const bytes = sliceLines(await readFile(filePath), item.uri);
-    return { status: "ok", attachment: { uri: `data:${inlineMime(mimeFor(name), bytes)};base64,${bytes.toString("base64")}`, name } };
+    return inline(await readFile(filePath));
   } catch (err) {
     return { status: "unreadable", name, detail: err instanceof Error ? err.message : String(err) };
   }

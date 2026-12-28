@@ -57,11 +57,20 @@ describe("PromptLibraryService", () => {
     expect(await service().resolve("nope")).toBeUndefined();
   });
 
-  it("fetches diff and problems from the injected context providers", async () => {
+  it("reads only what the prompt asks for", async () => {
     const diff = vi.fn(async () => "d");
     const problems = vi.fn(async () => "p");
-    await service({ diff, problems }).resolve("explain");
-    expect(diff).toHaveBeenCalled();
-    expect(problems).toHaveBeenCalled();
+    const prompts = service({ diff, problems });
+    await prompts.resolve("explain");
+    expect(diff).not.toHaveBeenCalled();
+    expect(problems).not.toHaveBeenCalled();
+    expect(await prompts.fill("$diff $problems")).toBe("d p");
+  });
+
+  it("keeps the prompt when a value cannot be read", async () => {
+    const diff = async () => {
+      throw new Error("git timed out");
+    };
+    expect(await service({ diff }).fill("Review:\n$diff")).toBe("Review:\n(could not read $diff: git timed out)");
   });
 });

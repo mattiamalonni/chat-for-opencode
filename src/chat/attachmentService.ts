@@ -158,7 +158,7 @@ export class AttachmentService {
             : undefined;
         if (uri) await this.attachUri(uri, file.name);
       } catch (err) {
-        this.log(`[chat] failed to attach dropped file ${file.name}: ${describeError(err)}`);
+        this.unreadable(file.name, describeError(err));
       }
     }
   }
@@ -172,11 +172,7 @@ export class AttachmentService {
     });
     if (!uris) return;
     for (const uri of uris) {
-      try {
-        await this.attachUri(uri);
-      } catch (err) {
-        this.log(`[chat] failed to attach picked file ${uri.fsPath}: ${describeError(err)}`);
-      }
+      await this.addFile(uri);
     }
   }
 

@@ -66,6 +66,15 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   Escape no longer saves a chat's title, picks a model, closes the search or stops the reply.
 - **User — Messages from another client:** they no longer stay hidden when you send a prompt while the chat is being
   read again.
+- **User — Library prompts:** `$selection`, `$diff` and the others are still filled in after you look at another chat
+  or another view of the side bar before sending, and with `/new`. A diff git cannot read no longer loses the prompt.
+- **User — Unsaved edits:** the lines you selected reach the model as the editor shows them, not as last saved.
+- **User — No lost prompts:** the first prompt of a chat is sent even if you open another chat right after it, and
+  so is a regenerated or rolled back prompt.
+- **User — `@` and `/` suggestions:** moving the caret elsewhere closes them, instead of replacing text around it.
+- **User — Attaching files:** a file that cannot be read says so instead of not appearing.
+- **User — Smaller fixes:** a failed plugin check no longer leaves its buttons disabled, the password box no longer
+  holds back Stop, and an endpoint password may contain `%`.
 - **User — Renaming a chat:** Escape cancels the new title only, instead of closing the whole list.
 - **User — External server:** a late answer no longer leaves the chat on "reconnecting" after the connection is back.
 - **User — Search in all conversations:** works before the chat is opened, and says when it failed instead of

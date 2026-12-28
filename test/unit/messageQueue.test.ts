@@ -44,6 +44,21 @@ describe("WebviewMessageQueue", () => {
     expect(order).toEqual(["openLink", "ready"]);
   });
 
+  it("does not hold back a stop while the password box is open", async () => {
+    const queue = new WebviewMessageQueue();
+    const order: string[] = [];
+    const typing = deferred();
+    const password = queue.run({ type: "action", id: "setPassword" }, async () => {
+      await typing.promise;
+      order.push("password");
+    });
+    const stop = queue.run({ type: "abort" }, async () => void order.push("abort"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(order).toEqual(["abort"]);
+    typing.resolve();
+    await Promise.all([password, stop]);
+  });
+
   it("does not hold back a stop while an Apply to file review is open", async () => {
     const queue = new WebviewMessageQueue();
     const order: string[] = [];

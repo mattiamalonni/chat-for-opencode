@@ -127,7 +127,17 @@ export class PromptLibraryService {
   /** Fills `$variables` from the editor and workspace as they are right now. */
   async fill(text: string): Promise<string> {
     const h = this.hooks;
-    const [diff, problems] = await Promise.all([h.diff(), h.problems()]);
+    // Only what the prompt asks for: a diff runs git, which can take seconds in a large repository.
+    const read = async (name: PromptVariable, value: () => Promise<string>): Promise<string> => {
+      if (!text.includes(`$${name}`)) return "";
+      try {
+        return await value();
+      } catch (err) {
+        // The composer is already empty: failing here would lose the prompt.
+        return `(could not read $${name}: ${err instanceof Error ? err.message : String(err)})`;
+      }
+    };
+    const [diff, problems] = await Promise.all([read("diff", () => h.diff()), read("problems", () => h.problems())]);
     return resolvePromptVariables(text, {
       selection: h.selection(),
       file: h.filePath() ?? "",

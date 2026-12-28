@@ -5,6 +5,11 @@ export const FILE_MENTION_RE = /(^|\s)@([^\s@]*)$/;
 export const SKILL_COMMAND_RE = /(^|\s)\/([^\s/]*)$/;
 const COMMAND_TOKEN_RE = /(^|\s)\/([^\s/]+)/g;
 
+/** The caret still sits in the query a suggestion list was opened for. */
+export function caretInMention(mention: Mention, text: string, caret: number): boolean {
+  return caret > mention.start && !/\s/.test(text.slice(mention.start, caret));
+}
+
 type TokenRange = { start: number; end: number };
 
 /** Ranges of `/name` tokens that match an actual command or skill in the catalog. */

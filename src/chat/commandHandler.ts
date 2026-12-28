@@ -129,14 +129,8 @@ export class ChatCommandHandler {
         return;
       case "send":
         // `/new`, `/rename` and `/undo` act on the main chat only: a subagent's modal sends to its child.
-        if (!msg.sessionId && (await this.localCommand(msg.text, msg.attachments, msg.context, msg.delivery))) return;
-        await h.send(
-          msg.resolveVariables ? await h.fillPromptVariables(msg.text) : msg.text,
-          msg.attachments,
-          msg.context,
-          msg.delivery,
-          msg.sessionId,
-        );
+        if (!msg.sessionId && (await this.localCommand(msg))) return;
+        await h.send(await this.fill(msg, msg.text), msg.attachments, msg.context, msg.delivery, msg.sessionId);
         return;
       case "abort": {
         // A child session can be stopped from its conversation modal. It has no main composer to
@@ -306,8 +300,13 @@ export class ChatCommandHandler {
       }
       case "checkPlugins":
         if (!h.getClient()) return;
-        await h.getClient()!.checkPlugins();
-        return this.postToolsPanel();
+        try {
+          await h.getClient()!.checkPlugins();
+        } finally {
+          // The refresh is also what enables the panel's buttons again.
+          await this.postToolsPanel();
+        }
+        return;
       case "updatePlugins":
         if (!h.getClient() || msg.targets.length === 0) return;
         try {
@@ -496,13 +495,9 @@ export class ChatCommandHandler {
    * support prompt on demand (outside its schedule). Returns false when
    * the text is not one of them, so it is sent as a normal prompt.
    */
-  private async localCommand(
-    text: string,
-    attachments: Attachment[],
-    context: ContextItem[],
-    delivery?: "steer" | "queue",
-  ): Promise<boolean> {
+  private async localCommand(msg: Extract<WebviewMessage, { type: "send" }>): Promise<boolean> {
     const h = this.hooks;
+    const { text, attachments, context, delivery } = msg;
     const match = LOCAL_COMMAND.exec(text.trim());
     if (!match) return false;
     const [, name, rest = ""] = match;
@@ -514,11 +509,13 @@ export class ChatCommandHandler {
       return true;
     };
     switch (name) {
-      case "new":
+      case "new": {
+        const prompt = arg && (await this.fill(msg, arg));
         await h.newSession();
-        if (arg) await h.send(arg, attachments, context, delivery);
+        if (prompt) await h.send(prompt, attachments, context, delivery);
         else if (attachments.length) h.prefillDraft("", attachments);
         return true;
+      }
       case "sponsor":
         h.post({ type: "supportPrompt" });
         if (attachments.length) h.prefillDraft("", attachments);
@@ -542,6 +539,11 @@ export class ChatCommandHandler {
         return true;
       }
     }
+  }
+
+  /** Fills the `$variables` of a library prompt; any other text is sent as it was written. */
+  private async fill(msg: Extract<WebviewMessage, { type: "send" }>, text: string): Promise<string> {
+    return msg.resolveVariables ? this.hooks.fillPromptVariables(text) : text;
   }
 
   /** MCP servers, saved permissions and plugins of the connected folder; a list the server cannot give is `null`. */
