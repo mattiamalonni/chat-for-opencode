@@ -75,6 +75,7 @@ function setup(sessionId: string | undefined = "s1") {
     getServer: () => undefined,
     connect: vi.fn(async () => undefined),
     prefillDraft: vi.fn(),
+    unsavedText: vi.fn((_uri: string): string | undefined => undefined),
     post: (message: HostMessage) => posted.push(message),
   };
   return {
@@ -107,6 +108,30 @@ describe("ChatPromptActions: sending", () => {
     expect(t.deps.learnSession).toHaveBeenCalledWith({ id: "new" });
     expect(t.client.prompt.mock.calls[0]).toEqual(expect.arrayContaining(["new", "hi"]));
     expect(t.execution.state).toEqual({ status: "running", sessionId: "new" });
+  });
+
+  it("still sends the first prompt when another chat is opened while its session is created", async () => {
+    const t = setup(undefined);
+    t.state.sessionId = undefined;
+    t.deps.sessionService.loadSession.mockImplementationOnce(async () => {
+      // The "New session" button of the title bar does not wait for the prompt.
+      t.deps.lifecycle.generations.load.bump();
+      t.execution.reset();
+    });
+    expect(await t.actions.send("hi", [], [])).toBe(true);
+    expect(t.client.prompt.mock.calls[0]).toEqual(expect.arrayContaining(["new", "hi"]));
+    expect(t.execution.state.status).toBe("idle");
+  });
+
+  it("sends the selected lines as the editor shows them, not as they were last saved", async () => {
+    const t = setup();
+    t.deps.unsavedText.mockImplementation((uri: string) => (uri.includes("/a.ts") ? "one\ntwo\nthree" : undefined));
+    const selection = { id: "s", kind: "selection" as const, uri: "file:///w/a.ts?start=2&end=2", label: "a.ts:2" };
+    const saved = { ...selection, uri: "file:///w/b.ts?start=2&end=2", label: "b.ts:2" };
+    const whole = { id: "f", kind: "file" as const, uri: "file:///w/a.ts", label: "a.ts" };
+    await t.actions.send("hi", [], [selection, saved, whole]);
+    const files = (t.client.prompt.mock.calls[0] as unknown[])[2] as Array<{ uri: string }>;
+    expect(files.map((f) => f.uri)).toEqual([`data:text/plain;base64,${Buffer.from("two").toString("base64")}`, saved.uri, whole.uri]);
   });
 
   it("interrupts first when steering, and routes server commands", async () => {
@@ -317,6 +342,38 @@ describe("ChatPromptActions: rollback", () => {
     await t.actions.cancelInbox("s1", "q1", true);
     expect(t.client.cancelInbox).toHaveBeenCalledTimes(2);
     expect(t.posted).toEqual([{ type: "prefillDraft", sessionId: "s1", text: "", attachments: FILES }]);
+  });
+
+  it("does not lose the prompt when another chat is opened during the rollback", async () => {
+    const t = setup();
+    const open = () => {
+      t.deps.lifecycle.generations.load.bump();
+      t.state.sessionId = "s2";
+      return Promise.resolve(undefined);
+    };
+    t.client.revertCommit.mockImplementationOnce(open);
+    await t.actions.revertToTurn("s1", "m1", "again", false);
+    expect(t.posted).toContainEqual({ type: "reverted", sessionId: "s1", text: "again" });
+
+    t.state.sessionId = "s1";
+    t.client.revertCommit.mockImplementationOnce(open);
+    await t.actions.regenerateTurn("s1", "m1", "retry", []);
+    expect(t.client.prompt).toHaveBeenCalledWith("s1", "retry", [], undefined, expect.anything());
+  });
+
+  it("gives a regenerated prompt back when it cannot be sent to the chat left behind", async () => {
+    const t = setup();
+    t.client.revertCommit.mockImplementationOnce(async () => void (t.state.sessionId = "s2"));
+    t.client.prompt.mockRejectedValueOnce(new Error("boom"));
+    await t.actions.regenerateTurn("s1", "m1", "retry", []);
+    expect(t.posted).toContainEqual({ type: "draftRestored", sessionId: "s1", text: "retry" });
+  });
+
+  it("returns the prompt when the chat cannot be read again after the rollback", async () => {
+    const t = setup();
+    t.client.getSession.mockRejectedValueOnce(new Error("offline"));
+    await t.actions.revertToTurn("s1", "m1", "again", false);
+    expect(t.posted).toContainEqual({ type: "reverted", sessionId: "s1", text: "again" });
   });
 
   it("regenerates by dropping the reply and sending the prompt again", async () => {

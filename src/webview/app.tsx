@@ -54,6 +54,8 @@ import {
   setSessionSide,
   getAttachments,
   setSavedAttachments,
+  getTemplates,
+  setSavedTemplates,
 } from "./vscode";
 
 /** Shared: `toLocaleString` builds a new formatter on every call, which is slow over a long timeline. */
@@ -94,14 +96,20 @@ export function App() {
   const [externalRequests, setExternalRequests] = useState<ExternalAttentionItem[]>([]);
   /** Live background jobs; they are not history messages and never unlock the composer. */
   const [pendingJobs, setPendingJobs] = useState<PendingJob[]>([]);
-  // The composer holds a library prompt whose `$variables` the host fills on send.
-  const [templatePending, setTemplatePending] = useState(false);
-  // Another session has its own draft: a pending template does not follow it there.
-  const templateSession = useRef(chat.sessionId);
-  useEffect(() => {
-    if (templateSession.current !== chat.sessionId) setTemplatePending(false);
-    templateSession.current = chat.sessionId;
-  }, [chat.sessionId]);
+  // Chats whose composer holds a library prompt: the host fills its `$variables` on send. Kept with the
+  // draft, or a look at another chat or side bar view would send them to the model as written.
+  const [templates, setTemplates] = useState(getTemplates);
+  useLayoutEffect(() => setSavedTemplates(templates), [templates]);
+  const markTemplate = (sid: string | null | undefined, pending: boolean) =>
+    setTemplates((prev) => {
+      const key = sid ?? "";
+      if (prev.has(key) === pending) return prev;
+      const next = new Set(prev);
+      if (pending) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  const templatePending = templates.has(chat.sessionId ?? "");
   const [status, setStatus] = useState<{ status: ConnectionStatus; error?: UiError }>({ status: "idle" });
   const [compatibility, setCompatibility] = useState<{ status: Compatibility; version?: string; dismissed: boolean }>({
     status: "unknown",
@@ -542,12 +550,10 @@ export function App() {
           setRevealMessageId(msg.messageId);
           break;
         case "prefillDraft":
+          // Files alone, or text added below a library prompt, leave its variables to be filled.
+          if (msg.template) markTemplate(msg.sessionId, true);
           if (!isOpen(msg.sessionId)) addToDraft(msg.sessionId, msg.text);
-          else if (msg.text) {
-            // Files alone, or text added below a library prompt, leave its variables to be filled.
-            if (msg.template) setTemplatePending(true);
-            insert(msg.text);
-          }
+          else if (msg.text) insert(msg.text);
           attachTo(msg.sessionId, msg.attachments);
           setFocusToken((n) => n + 1);
           break;
@@ -777,7 +783,7 @@ export function App() {
     // is sent as written.
     const resolveVariables = templatePending && hasPromptVariables(prompt);
     post({ type: "send", text: prompt, attachments, context: ctx, delivery, ...(resolveVariables ? { resolveVariables } : {}) });
-    setTemplatePending(false);
+    markTemplate(chat.sessionId, false);
     setAttachments([]);
     setNotice(undefined);
     // Follow the new prompt even if the user had scrolled up to read older messages.
@@ -1082,6 +1088,7 @@ export function App() {
                   sessionKnown={sessionKnown}
                   switching={switching && connected}
                   variablesActive={templatePending}
+                  onEmptied={() => markTemplate(chat.sessionId, false)}
                   draftToken={draftToken}
                   restoredDraft={restoredDraft}
                   insertion={insertion}

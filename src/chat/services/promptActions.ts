@@ -7,7 +7,7 @@ import { ExternalServer } from "../../server/server";
 import type { FileAttachment, PromptFile, SessionInfo } from "../../shared/api";
 import { DEFAULT_SESSION_PERMISSIONS } from "../permissions";
 import type { Attachment, ContextItem, HostMessage } from "../../shared/protocol";
-import { resolveAttachment } from "../attachments";
+import { MAX_ATTACHMENT_BYTES, resolveAttachment } from "../attachments";
 import { mimeFromName } from "../attachmentService";
 import type { CatalogService } from "../catalogService";
 import type { ControllerState } from "./controllerState";
@@ -40,6 +40,8 @@ export interface PromptActionDeps {
   getServer(): ServerHandle | undefined;
   connect(): Promise<void>;
   prefillDraft(text: string, attachments: Attachment[], template?: boolean): void;
+  /** The text of a file open with unsaved edits; undefined when the disk has the same. */
+  unsavedText(uri: string): string | undefined;
   post(msg: HostMessage): void;
 }
 
@@ -131,7 +133,10 @@ export class ChatPromptActions {
     }
   }
 
-  /** Shared boundary stage/commit/reload, used by both rollback and regenerate. */
+  /**
+   * Shared boundary stage/commit/reload, used by both rollback and regenerate. True once the messages
+   * are gone, also when another chat was opened meanwhile: the caller then holds the only copy of the prompt.
+   */
   async revertBoundary(sessionId: string, messageID: string, files: boolean): Promise<boolean> {
     const client = this.d.getClient();
     if (!client || sessionId !== this.d.state.sessionId) return false;
@@ -150,19 +155,21 @@ export class ChatPromptActions {
         await client.revertClear(sessionId).catch(() => undefined);
         throw err;
       }
-      if (!this.d.lifecycle.generations.load.is(generation) || sessionId !== this.d.state.sessionId) return false;
-      const info = await client.getSession(sessionId);
-      if (!this.d.lifecycle.generations.load.is(generation) || sessionId !== this.d.state.sessionId) return false;
-      // A commit deletes messages, so a tail resync cannot detect it: rebuild from history.
-      await this.d.sessionService.loadSession(
-        info,
-        () => !this.d.lifecycle.generations.load.is(generation) || sessionId !== this.d.state.sessionId,
-      );
-      return true;
     } catch (err) {
       const s = translatedStrings();
       throw new Error(`${s["error.revertFailed"]} ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
+    const stale = () => !this.d.lifecycle.generations.load.is(generation) || sessionId !== this.d.state.sessionId;
+    try {
+      if (stale()) return true;
+      const info = await client.getSession(sessionId);
+      // A commit deletes messages, so a tail resync cannot detect it: rebuild from history.
+      if (!stale()) await this.d.sessionService.loadSession(info, stale);
+    } catch (err) {
+      // The rollback itself went through, and its live event removes the messages too.
+      this.d.output.warn(`[chat] could not reload ${sessionId} after a rollback: ${describeError(err)}`);
+    }
+    return true;
   }
 
   async cancelInbox(sessionId: string, inboxId: string, edit: boolean): Promise<void> {
@@ -184,7 +191,11 @@ export class ChatPromptActions {
     // The chat only knows where a file came from, and nothing at all of one sent inline.
     const files = (await this.promptFiles(sessionId, messageID)) ?? attachments;
     if (!(await this.revertBoundary(sessionId, messageID, false))) return;
-    await this.send(text, files, [], undefined);
+    // To the chat it came from, even if another one was opened meanwhile.
+    const left = sessionId !== this.d.state.sessionId;
+    if ((await this.send(text, files, [], undefined, sessionId)) || !left) return;
+    await this.d.draftActions.save(sessionId, text).catch(() => undefined);
+    this.d.post({ type: "draftRestored", sessionId, text, ...(files.length > 0 ? { attachments: files } : {}) });
   }
 
   /**
@@ -272,11 +283,11 @@ export class ChatPromptActions {
 
   /**
    * Create a session in the connected folder with the user's permission defaults and open it.
-   * Returns false when no folder is connected or another load replaced it meanwhile.
+   * Returns its id, also when another chat was opened meanwhile: the prompt was written for this one.
    */
-  private async createSession(client: OpenCodeClient): Promise<boolean> {
+  private async createSession(client: OpenCodeClient): Promise<string | undefined> {
     const folder = this.d.state.folder;
-    if (!folder) return false;
+    if (!folder) return undefined;
     const permissions = vscode.workspace
       .getConfiguration("opencode", folder.uri)
       .get<PermissionRule[]>("sessionPermissions", DEFAULT_SESSION_PERMISSIONS);
@@ -290,7 +301,7 @@ export class ChatPromptActions {
     // Register before the server emits events for it: the shared stream has no directory.
     this.d.learnSession(info);
     await this.d.sessionService.loadSession(info, () => !this.d.lifecycle.generations.load.is(loadGeneration), undefined, true);
-    return this.d.lifecycle.generations.load.is(loadGeneration);
+    return info.id;
   }
 
   /**
@@ -308,8 +319,7 @@ export class ChatPromptActions {
     };
     if (!client || !this.d.state.folder) return giveBack(s["error.connectionLost"]);
     try {
-      if (!this.d.state.sessionId && !(await this.createSession(client))) return giveBack();
-      const sid = this.d.state.sessionId;
+      const sid = this.d.state.sessionId ?? (await this.createSession(client));
       if (!sid) return giveBack();
       const shells = async () => {
         const messages = await client.messages(sid, 50).catch(() => []);
@@ -452,7 +462,7 @@ export class ChatPromptActions {
     for (const item of [...context, ...attachments]) {
       if (seen.has(item.uri)) continue;
       seen.add(item.uri);
-      const resolved = await resolveAttachment(item, externalServer, mimeFromName);
+      const resolved = await resolveAttachment(item, externalServer, mimeFromName, MAX_ATTACHMENT_BYTES, (uri) => this.d.unsavedText(uri));
       if (resolved.status === "tooLarge") {
         this.d.fileActions.noticeTooLarge(resolved.name);
         continue;
@@ -465,15 +475,11 @@ export class ChatPromptActions {
     }
     try {
       if (!sid) {
-        if (!(await this.createSession(client))) {
-          this.d.execution.fail(this.d.state.sessionId, turn.generation);
-          return false;
-        }
-        sid = this.d.state.sessionId;
+        sid = await this.createSession(client);
         // Loading the freshly created session changes `sessionId`, which correctly closes the
         // previous session's turn. This prompt is still in flight, so re-arm it for the new id.
-        if (turn.generation !== undefined && !this.d.execution.is(turn.generation)) {
-          turn.generation = this.d.execution.start(this.d.state.sessionId);
+        if (sid && sid === this.d.state.sessionId && turn.generation !== undefined && !this.d.execution.is(turn.generation)) {
+          turn.generation = this.d.execution.start(sid);
         }
       }
       if (!sid) {

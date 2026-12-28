@@ -1206,6 +1206,27 @@ describe("chat-for-opencode extension", () => {
     }
   });
 
+  it("sends a selection with its unsaved edits", async () => {
+    const uri = vscode.Uri.file(path.join(workspace, "src", "unsaved selection.ts"));
+    await vscode.workspace.fs.writeFile(uri, Buffer.from("const saved = 1;\n"));
+    const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+    await editor.edit((e) => e.insert(new vscode.Position(0, 0), "const unsaved = 2;\n"));
+    editor.selection = new vscode.Selection(0, 0, 0, 18);
+    try {
+      const selection = await waitFor(
+        () => lastPosted("context")?.items.find((c) => c.kind === "selection" && c.label.startsWith("unsaved selection.ts")),
+        "selection offered as context",
+      );
+      const mark = posted.length;
+      await controller.receive({ type: "send", text: "Explain", attachments: [], context: [selection] });
+      const sent = Buffer.from("const unsaved = 2;").toString("base64");
+      await waitFor(() => (JSON.stringify(posted.slice(mark)).includes(sent) ? true : undefined), "prompt with the unsaved lines", 5_000);
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+
   it("proposes code against unsaved edits instead of discarding them", async () => {
     const uri = vscode.Uri.file(path.join(workspace, "src", "dirty.ts"));
     await vscode.workspace.fs.writeFile(uri, Buffer.from("const saved = 1;\n"));

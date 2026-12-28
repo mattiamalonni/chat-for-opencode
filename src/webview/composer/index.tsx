@@ -21,6 +21,8 @@ export interface ComposerProps {
   sessionKnown?: boolean;
   /** The text came from a library prompt: its `$variables` are filled on send, so mark them. */
   variablesActive?: boolean;
+  /** The user deleted all the text. */
+  onEmptied?: () => void;
   /** Bumped when the host restores drafts from workspaceState, so the input reloads them. */
   draftToken?: number;
   /** Prompt returned by a rollback; unlike `draftToken` this replaces even non-empty input. */
@@ -77,7 +79,15 @@ export interface ComposerProps {
 import { Chips } from "./chips";
 import { promptVariableRanges } from "../../shared/promptVariables";
 import { AGENT_MENTION_RE, agentTokenRanges } from "../../shared/agentMentions";
-import { commandTokenRanges, FILE_MENTION_RE, mentionRank, SKILL_COMMAND_RE, type Mention, type MentionItem } from "./mention";
+import {
+  caretInMention,
+  commandTokenRanges,
+  FILE_MENTION_RE,
+  mentionRank,
+  SKILL_COMMAND_RE,
+  type Mention,
+  type MentionItem,
+} from "./mention";
 import { MentionPopup } from "./mentionPopup";
 import { StatusBar } from "./statusBar";
 import { Toolbar } from "./toolbar";
@@ -396,7 +406,12 @@ export function Composer(props: ComposerProps) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     isolateKeys(e);
-    if (mention && results.length > 0 && !composing.current && !e.isComposing) {
+    // Moved with the mouse, an undo or Cmd+arrow (no keyup on macOS), the caret can be elsewhere: the
+    // suggestion would replace the text between the two.
+    const el = e.currentTarget as HTMLTextAreaElement;
+    const suggesting = !!mention && caretInMention(mention, el.value, el.selectionStart);
+    if (mention && !suggesting && !composing.current && !e.isComposing) setMention(undefined);
+    if (suggesting && results.length > 0 && !composing.current && !e.isComposing) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setActive((a) => (a + 1) % results.length);
@@ -417,7 +432,7 @@ export function Composer(props: ComposerProps) {
     }
     // Escape first cancels the word an input method is composing: it must not stop the reply too.
     if (e.key === "Escape" && (composing.current || isImeKey(e))) return;
-    if (mention && e.key === "Escape") {
+    if (suggesting && e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       setMention(undefined);
@@ -437,7 +452,7 @@ export function Composer(props: ComposerProps) {
     // lines, so a long paragraph that soft-wraps behaves like one with hard line breaks.
     const historyKey =
       (e.key === "ArrowUp" || e.key === "ArrowDown") &&
-      !mention &&
+      !suggesting &&
       !e.shiftKey &&
       !e.metaKey &&
       !e.ctrlKey &&
@@ -550,6 +565,7 @@ export function Composer(props: ComposerProps) {
               const el = e.currentTarget as HTMLTextAreaElement;
               setText(el.value);
               writtenHere.current = true;
+              if (!el.value) props.onEmptied?.();
               // Editing a recalled prompt starts a fresh draft; a new Up begins from the latest one.
               if (historyIndex !== null) setHistoryIndex(null);
               if (!composing.current) updateMention(el.value, el.selectionStart);
@@ -561,6 +577,10 @@ export function Composer(props: ComposerProps) {
               if ((e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") && !composing.current) {
                 updateMention(el.value, el.selectionStart);
               }
+            }}
+            onClick={(e) => {
+              const el = e.currentTarget as HTMLTextAreaElement;
+              if (mention && !caretInMention(mention, el.value, el.selectionStart)) setMention(undefined);
             }}
             onPaste={(e) => {
               const clipboard = e.clipboardData as DragData | null;

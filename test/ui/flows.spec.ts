@@ -297,3 +297,56 @@ test("files attached to a prompt are still there after the view was hidden, each
   const after = await page.evaluate(() => (window as unknown as { __lastState: { attachments?: Record<string, unknown> } }).__lastState);
   expect(Object.keys(after.attachments ?? {})).toEqual([B]);
 });
+
+test("moving the caret away from an @ query keeps what is written", async ({ page }) => {
+  const results = {
+    type: "fileResults" as const,
+    query: "ap",
+    items: [{ uri: "file:///work/app.ts", name: "app.ts", kind: "file" as const, detail: "app.ts" }],
+  };
+  await input(page).click();
+  await page.keyboard.type("first line @ap");
+  await host(page, results);
+  await expect(page.locator(".mention-popup")).toContainText("app.ts");
+  // As Cmd+Left does on macOS, which sends no keyup for the arrow.
+  await input(page).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
+  await input(page).press("Tab");
+  await expect(input(page)).toHaveValue("first line @ap");
+
+  await input(page).fill("first line @ap");
+  await expect(page.locator(".mention-popup")).toHaveCount(1);
+  await input(page).click({ position: { x: 14, y: 14 } });
+  await expect(page.locator(".mention-popup")).toHaveCount(0);
+});
+
+test("a library prompt still fills its variables after the view was rebuilt or another chat was open", async ({ page }) => {
+  await host(page, { type: "prefillDraft", sessionId: A, text: "Fix $selection", attachments: [], template: true });
+  await expect(page.locator(".input-highlight .variable-token")).toHaveText("$selection");
+  await load(page, B);
+  await expect(input(page)).toHaveValue("");
+  await input(page).fill("echo $diff");
+  await expect(page.locator(".input-highlight .variable-token")).toHaveCount(0);
+  await load(page, A);
+  await expect(page.locator(".input-highlight .variable-token")).toHaveText("$selection");
+
+  // VS Code discards the chat view each time another view of the side bar is shown.
+  await page.waitForTimeout(400);
+  const saved = await page.evaluate(() => (window as unknown as { __lastState: unknown }).__lastState);
+  await page.addInitScript((s) => ((window as unknown as { __initialState: unknown }).__initialState = s), saved);
+  await page.reload();
+  await expect.poll(async () => (await posted(page, "ready")).length).toBeGreaterThan(0);
+  await host(page, { type: "init", strings: { ...STRINGS }, platform: "windows", folders: [] });
+  await host(page, { type: "connection", status: "connected" });
+  await load(page, A);
+  await expect(input(page)).toHaveValue("Fix $selection");
+  await input(page).press("Enter");
+  expect((await posted(page, "send")).at(-1)).toMatchObject({ text: "Fix $selection", resolveVariables: true });
+
+  // Emptied by hand, the prompt is gone and its variables with it.
+  await host(page, { type: "prefillDraft", sessionId: A, text: "Fix $selection", attachments: [], template: true });
+  await expect(input(page)).toHaveValue("Fix $selection");
+  await input(page).fill("");
+  await input(page).fill("echo $diff");
+  await input(page).press("Enter");
+  expect((await posted(page, "send")).at(-1)).not.toHaveProperty("resolveVariables");
+});

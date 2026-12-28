@@ -9,6 +9,10 @@ describe("external endpoint normalization", () => {
     expect(normalized.password).toBe("my-secret");
   });
 
+  it("accepts a password with a percent sign written as it is", () => {
+    expect(normalizeEndpoint("http://user:50%off@localhost:4096")).toEqual({ baseUrl: "http://localhost:4096", password: "50%off" });
+  });
+
   it("leaves a plain endpoint untouched", () => {
     expect(normalizeEndpoint("http://127.0.0.1:4096")).toEqual({ baseUrl: "http://127.0.0.1:4096", password: undefined });
   });

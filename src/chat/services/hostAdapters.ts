@@ -18,10 +18,15 @@ type FolderGetter = () => vscode.WorkspaceFolder | undefined;
 /** Enough for a large repository while the picker stays quick to open. */
 const MAX_PICK_FILES = 5000;
 
+/** The text of a file open with edits not saved yet. */
+export function unsavedText(uri: vscode.Uri): string | undefined {
+  return vscode.workspace.textDocuments.find((d) => d.isDirty && d.uri.toString() === uri.toString())?.getText();
+}
+
 /** The file as the user sees it: writing a proposal replaces the whole document, unsaved edits included. */
 export async function readUri(uri: vscode.Uri): Promise<string | undefined> {
-  const unsaved = vscode.workspace.textDocuments.find((d) => d.isDirty && d.uri.toString() === uri.toString());
-  if (unsaved) return unsaved.getText();
+  const unsaved = unsavedText(uri);
+  if (unsaved !== undefined) return unsaved;
   try {
     return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
   } catch {

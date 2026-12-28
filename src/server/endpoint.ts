@@ -10,10 +10,19 @@ export interface NormalizedEndpoint {
   password?: string;
 }
 
+/** A `%` that starts no escape is part of the password as the user wrote it. */
+function decodePassword(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function normalizeEndpoint(raw: string): NormalizedEndpoint {
   try {
     const url = new URL(raw);
-    const password = url.password ? decodeURIComponent(url.password) : undefined;
+    const password = url.password ? decodePassword(url.password) : undefined;
     url.username = "";
     url.password = "";
     // Keep the existing shape of the setting (no trailing slash), so concrete endpoints compare

@@ -1,4 +1,4 @@
-import type { WebviewMessage } from "../shared/protocol";
+import type { ActionId, WebviewMessage } from "../shared/protocol";
 
 /**
  * Messages that open, copy or look something up for the user, manage plugins and MCP servers or stop a
@@ -35,12 +35,15 @@ export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new
   "openToolFile",
 ]);
 
+/** Actions that only show something, or wait in an input box that leaves the chat usable. */
+const CONCURRENT_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["openSettings", "setPassword", "showLogs"]);
+
 /** Runs webview messages one at a time, except the {@link CONCURRENT_MESSAGE_TYPES}. */
 export class WebviewMessageQueue {
   private readonly tails = { chat: Promise.resolve() as Promise<unknown>, files: Promise.resolve() as Promise<unknown> };
 
   run(msg: WebviewMessage, handle: (msg: WebviewMessage) => Promise<void>): Promise<void> {
-    if (CONCURRENT_MESSAGE_TYPES.has(msg.type)) return handle(msg);
+    if (CONCURRENT_MESSAGE_TYPES.has(msg.type) || (msg.type === "action" && CONCURRENT_ACTIONS.has(msg.id))) return handle(msg);
     const lane = msg.type === "searchFiles" ? "files" : "chat";
     const run = this.tails[lane].then(() => handle(msg));
     // Keep the chain alive after a failed message so later ones are still processed.

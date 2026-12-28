@@ -32,6 +32,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import { Uri, window } from "vscode";
 import { AttachmentService } from "../../src/chat/attachmentService";
 
 function service() {
@@ -88,5 +89,19 @@ describe("AttachmentService.restore", () => {
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("AttachmentService: files that cannot be attached", () => {
+  it("says so for a dropped or picked file, instead of doing nothing", async () => {
+    const notice = vi.fn();
+    const s = new AttachmentService(vi.fn(), notice, vi.fn(), vi.fn());
+    const missing = path.join(os.tmpdir(), "no-such-file.txt");
+    await s.dropFiles([{ name: "no-such-file.txt", path: missing }]);
+    expect(notice).toHaveBeenCalledWith("unreadable", "no-such-file.txt", expect.stringContaining("ENOENT"));
+    notice.mockClear();
+    vi.mocked(window.showOpenDialog).mockResolvedValueOnce([Uri.file(missing)]);
+    await s.pickFiles();
+    expect(notice).toHaveBeenCalledWith("unreadable", "no-such-file.txt", expect.stringContaining("ENOENT"));
   });
 });
