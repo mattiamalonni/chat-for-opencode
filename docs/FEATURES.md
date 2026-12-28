@@ -37,7 +37,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
   in the composer copies the full history into a new sibling session and opens it, leaving the current
   conversation untouched. It is available once the session is idle. `/fork [prompt]` does the same and
   sends the optional prompt in the new branch right away.
-- **Queued messages**: plain `Enter` queues while the agent works (`delivery: queue`);
+- **Queued messages**: plain `Enter`, or the send button, queues while the agent works (`delivery: queue`);
   `Ctrl/Cmd+Enter` interrupts and sends now (`delivery: steer`). The **Queued messages** panel can
   promote a prompt to _send now_, return it to the composer with its files or remove it. A queued prompt joins the
   conversation only when the agent starts working on it. OpenCode's built-in fork notice is filtered
@@ -238,7 +238,8 @@ project are therefore not shown here.
   `Cmd/Ctrl+M` opens the model picker while the chat has focus and returns focus to the composer after
   a selection.
 - **Onboarding**: the welcome screen offers starter prompts that the current editor context can
-  satisfy (one about the active file or the selection attaches it), or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
+  satisfy (one about the active file or the selection attaches it; with no editor open they are about the
+  whole project), or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
   with the missing action one click away.
 - **What's New**: after an update, the user-facing changes of the latest three releases (the
   `User` entries of the bundled CHANGELOG) open once in the extension's own editor tab, with the releases

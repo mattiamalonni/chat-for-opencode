@@ -83,7 +83,7 @@ screen readers and multi-window process management.
     `Enter` queues it and `Ctrl/Cmd+Enter` sends now; press `Enter` and confirm the message shows up
     in the **Queued messages** panel but **not** in the chat conversation yet. When the current
     answer finishes, the queued prompt must leave the panel and appear in the chat before its reply.
-    Repeat with `Ctrl/Cmd+Enter`: the current answer must be interrupted and the new one answered.
+    The send button must queue too, never interrupt. Repeat with `Ctrl/Cmd+Enter`: the current answer must be interrupted and the new one answered.
     12c. **Permission shortcuts**: when a permission card appears in the panel above the composer, Tab
     to it and press `1` (Allow once) or `3` (Reject); `2` (Always allow) should only exist when the
     request offers saved rules. Then type half a message while the agent works: when the card

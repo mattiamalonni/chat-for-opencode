@@ -57,6 +57,7 @@ import {
   getTemplates,
   setSavedTemplates,
 } from "./vscode";
+import { placeTooltips } from "./tooltips";
 
 /** Shared: `toLocaleString` builds a new formatter on every call, which is slow over a long timeline. */
 const turnDate = new Intl.DateTimeFormat([], { dateStyle: "short", timeStyle: "short" });
@@ -601,19 +602,9 @@ export function App() {
     if (tooltipFrame.current !== undefined) return;
     tooltipFrame.current = requestAnimationFrame(() => {
       tooltipFrame.current = undefined;
-      const vw = window.innerWidth;
-      const updates: { el: HTMLElement; dir: "left" | "right" }[] = [];
-      for (const el of document.querySelectorAll<HTMLElement>(".tooltip-host")) {
-        // Direction is decided once: a tooltip's anchor side does not change while the chat
-        // streams, so re-measuring every element on every frame is pure forced-layout cost.
-        if (el.dataset.tipDir) continue;
-        const tip = getComputedStyle(el, "::after");
-        if (tip.content === "none" || tip.display === "none") continue;
-        const width = parseFloat(tip.width) || 0;
-        const rect = el.getBoundingClientRect();
-        updates.push({ el, dir: vw - rect.right >= width + 8 ? "right" : "left" });
-      }
-      for (const { el, dir } of updates) el.dataset.tipDir = dir;
+      // Direction is decided once: re-measuring every element on every frame while the chat streams
+      // is pure forced-layout cost.
+      placeTooltips(document.querySelectorAll<HTMLElement>(".tooltip-host:not([data-tip-dir])"));
     });
   });
   // Measure every tooltip again on the next frame instead of keeping the direction picked earlier.
@@ -621,6 +612,21 @@ export function App() {
     for (const el of document.querySelectorAll<HTMLElement>(".tooltip-host[data-tip-dir]")) delete el.dataset.tipDir;
     setTooltipEpoch((n) => n + 1);
   };
+  // A button may have moved since (the context percentage next to it appeared): the tooltip about to
+  // show is placed again.
+  useEffect(() => {
+    const onReach = (e: Event) => {
+      const host = (e.target as Element | null)?.closest?.<HTMLElement>(".tooltip-host");
+      const from = (e as PointerEvent).relatedTarget as Node | null;
+      if (host && !(from && host.contains(from))) placeTooltips([host]);
+    };
+    document.addEventListener("pointerover", onReach);
+    document.addEventListener("focusin", onReach);
+    return () => {
+      document.removeEventListener("pointerover", onReach);
+      document.removeEventListener("focusin", onReach);
+    };
+  }, []);
   // Showing or hiding the column moves the whole chat sideways, like a resize.
   useEffect(remeasureTooltips, [docked && sessionsOpen]);
   useEffect(() => {

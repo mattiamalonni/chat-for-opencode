@@ -18,7 +18,7 @@ import { useT } from "../i18n";
 import { IconCheck, IconChevron, IconError, IconOpen, IconTool, IconWarning } from "../icons";
 
 import { useOpenSubagent, useSubagent } from "../subagents";
-import { useNow } from "./turnStats";
+import { formatDuration, useNow } from "./turnStats";
 import { post } from "../vscode";
 
 /**
@@ -214,7 +214,7 @@ function SubagentToolCard({
   // that is exactly the "si è fermato" impression. Mark it as waiting for the user instead.
   const waiting = view.needsInput;
   const dot = waiting ? "waiting" : subagentDot(view.status);
-  const elapsed = view.started === undefined ? undefined : `${Math.max(0, Math.round(((view.ended ?? now) - view.started) / 1000))}s`;
+  const elapsed = view.started === undefined ? undefined : formatDuration((view.ended ?? now) - view.started, t);
   const statusLabel = waiting
     ? t("needsInput")
     : view.status === "error"
@@ -545,7 +545,7 @@ function TruncatedPre({ text, query = "" }: { text: string; query?: string }) {
         <Highlight text={text.slice(0, limit)} query={query} />…
       </pre>
       <button type="button" class="link-button" onClick={() => setFull(true)}>
-        {t("output")} ({text.length.toLocaleString("en")})
+        {t("outputShowAll", text.length.toLocaleString(document.documentElement.lang || undefined))}
       </button>
     </div>
   );

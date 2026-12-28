@@ -113,16 +113,17 @@ function StatsRow({ stats, ended, models }: { stats: TurnStats; ended: number; m
       <span class="turn-stats-line" aria-hidden="true" />
       <span class="turn-stats-text">
         {modelName !== undefined && (
-          <>
-            <span class="turn-stats-model" title={modelName}>
-              {modelName}
-            </span>
-            {shown.length > 0 ? " · " : ""}
-          </>
+          <span class="turn-stats-model" title={modelName}>
+            {modelName}
+          </span>
         )}
-        {shown.join(" · ")}
+        {shown.length > 0 && (
+          <span class="turn-stats-figures" title={shown.join(" · ")}>
+            {(modelName !== undefined ? " · " : "") + shown.join(" · ")}
+          </span>
+        )}
         {hasChanges && (
-          <>
+          <span class="turn-stats-changes">
             {shown.length > 0 || modelName !== undefined ? " · " : ""}
             {openable.length > 0 ? (
               <button
@@ -136,7 +137,7 @@ function StatsRow({ stats, ended, models }: { stats: TurnStats; ended: number; m
             ) : (
               counts
             )}
-          </>
+          </span>
         )}
       </span>
       <span class="turn-stats-line" aria-hidden="true" />

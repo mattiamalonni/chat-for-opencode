@@ -3291,9 +3291,19 @@ test("while busy, Enter queues and Ctrl+Enter steers", async ({ page }) => {
 
   const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
   await input.fill("queued while busy");
-  await expect(page.locator(".drop-hint")).toContainText(STRINGS.queueHint);
+  // The hint names the keys of this keyboard, not "Ctrl/Cmd".
+  await expect(page.locator(".drop-hint")).toContainText(/(⌘|Ctrl\+)Enter sends now/);
   await input.press("Enter");
   expect(await lastPosted(page, "send")).toMatchObject({ text: "queued while busy", delivery: "queue" });
+
+  // The send button does what Enter does: it never interrupts the reply.
+  await input.fill("clicked while busy");
+  await page.getByRole("button", { name: STRINGS.queueSend }).click();
+  expect(await lastPosted(page, "send")).toMatchObject({ text: "clicked while busy", delivery: "queue" });
+
+  // A `!command` does not wait for the turn, so the button does not say it queues.
+  await input.fill("!ls");
+  await expect(page.getByRole("button", { name: STRINGS.send, exact: true })).toBeVisible();
 
   await input.fill("send now");
   await input.press("Control+Enter");
@@ -4258,17 +4268,17 @@ test("the subagent modal replies to the child and can stop it", async ({ page })
   await input.fill("keep going");
   await expect(input).toHaveValue("keep going");
   // Wait for Preact to adopt the typed value before sending from state.
-  await expect(modal.getByRole("button", { name: STRINGS.subagentSend })).toBeEnabled();
+  await expect(modal.getByRole("button", { name: STRINGS.queueSend })).toBeEnabled();
   await input.press("Enter");
   // The child is busy, so Enter queues instead of stealing the parent's turn.
   await expect.poll(async () => ((await lastPosted(page, "send")) as SendMessage | undefined)?.text).toBe("keep going");
   expect(await lastPosted(page, "send")).toMatchObject({ sessionId: child, delivery: "queue" });
   await expect(input).toHaveValue("");
-  await expect(modal.getByRole("button", { name: STRINGS.subagentSend })).toBeDisabled();
+  await expect(modal.getByRole("button", { name: STRINGS.queueSend })).toBeDisabled();
 
   // Stop, then Send at the far right: the order of the main composer.
   const stop = modal.getByRole("button", { name: STRINGS.stop });
-  const send = modal.getByRole("button", { name: STRINGS.subagentSend });
+  const send = modal.getByRole("button", { name: STRINGS.queueSend });
   expect((await stop.boundingBox())!.x).toBeLessThan((await send.boundingBox())!.x);
   await stop.click();
   await expect.poll(async () => ((await lastPosted(page, "abort")) as AbortMessage | undefined)?.sessionId).toBe(child);
@@ -4902,7 +4912,9 @@ test("a setup blocker replaces the welcome prompts with a first-run checklist", 
   });
   await expect(page.getByRole("heading", { name: STRINGS.setupTitle })).toBeVisible();
   await expect(page.locator(".setup-steps li.pending")).toHaveCount(1);
-  await expect(page.locator(".setup-steps li.done")).toHaveCount(2);
+  await expect(page.locator(".setup-steps li.done")).toHaveCount(1);
+  // The provider is not known before OpenCode starts: no tick for it.
+  await expect(page.locator(".setup-steps li.todo")).toContainText(STRINGS.setupProvider);
   // The actual cause stays visible instead of hiding behind a collapsed "Details" toggle.
   await expect(page.locator(".banner-detail-inline")).toContainText("ENOENT");
   await expect(page.locator(".welcome-starter")).toHaveCount(0);
@@ -4915,8 +4927,135 @@ test("welcome starters only offer prompts the current editor context can satisfy
   await boot(page);
   await expect(page.locator(".welcome-starter")).toHaveCount(4);
   await host(page, { type: "context", items: [] });
-  await expect(page.locator(".welcome-starter")).toHaveCount(0);
+  // With no editor open there are still questions about the whole project.
+  await expect(page.locator(".welcome-starter")).toHaveCount(2);
   await expect(page.locator(".welcome-starters")).toContainText(STRINGS.starterAvailabilityHint);
+  await page.getByRole("button", { name: STRINGS.starterProject }).click();
+  await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toHaveValue(STRINGS.starterProject);
+});
+
+test("the welcome screen opens on its first line in a short view", async ({ page }) => {
+  await page.setViewportSize({ width: 300, height: 420 });
+  await boot(page);
+  await expect(page.locator(".welcome-starter")).toHaveCount(4);
+  await page.waitForTimeout(100);
+  expect(await page.locator(".conversation").evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollTop])).toEqual([true, 0]);
+});
+
+test("the composer stays on screen whatever is docked above it", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 500 });
+  await boot(page);
+  const id = "ses_docked";
+  const todos = Array.from({ length: 8 }, (_, i) => ({ content: `Step ${i}`, status: i ? "pending" : "in_progress" }));
+  await host(page, {
+    type: "session",
+    session: {
+      id,
+      busy: true,
+      messages: [
+        { id: "u", type: "user", text: "Go", time: { created: 1 } },
+        {
+          id: "a",
+          type: "assistant",
+          time: { created: 2 },
+          content: [
+            { type: "tool", id: "t", name: "todowrite", state: { status: "completed", input: { todos }, content: [], metadata: {} } },
+          ],
+        },
+      ],
+      permissions: [
+        {
+          id: "p",
+          sessionID: id,
+          action: "edit",
+          resources: ["a.ts"],
+          save: ["*"],
+          metadata: {
+            files: [{ file: "a.ts", patch: `@@ -1,0 +1,30 @@\n${"+line\n".repeat(30)}`, additions: 30, deletions: 0, status: "modified" }],
+          },
+        },
+      ],
+      forms: [],
+    },
+  } as never);
+  await host(page, {
+    type: "inbox",
+    items: [1, 2, 3].map((i) => ({ id: `q${i}`, type: "user", delivery: "queue", payload: { text: `Queued ${i}` }, time: {} })),
+  } as never);
+  await expect(page.locator(".panel.inbox")).toBeVisible();
+  await expect(page.locator(".attention-overlay")).toBeVisible();
+  await expect(page.getByRole("button", { name: STRINGS.stop })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".attention-overlay .card-actions button").first()).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.querySelector(".app")!.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+});
+
+test("in a panel as short as VS Code's bottom one, a request and Stop are both on screen", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 300 });
+  await boot(page);
+  const id = "ses_short";
+  const request = { id: "p", sessionID: id, action: "shell", resources: ["npm test"], save: ["npm *"], metadata: {} };
+  const messages = [{ id: "u", type: "user", text: "Go", time: { created: 1 } }];
+  await host(page, { type: "session", session: { id, busy: true, messages, permissions: [request], forms: [] } } as never);
+  await expect(page.locator(".attention-overlay .card-actions button").first()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: STRINGS.stop })).toBeInViewport({ ratio: 1 });
+
+  await host(page, { type: "session", session: { id, busy: false, messages, permissions: [], forms: [] } } as never);
+  await page.getByRole("textbox", { name: STRINGS.inputLabel }).fill("line\n".repeat(20));
+  await expect(page.getByRole("button", { name: STRINGS.send, exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("a long tooltip stays inside a narrow view", async ({ page }) => {
+  await page.setViewportSize({ width: 240, height: 700 });
+  await boot(page);
+  // These buttons move once the context percentage shows up next to them.
+  for (const button of [page.locator(".auto-approve"), page.locator(".fork")]) {
+    await button.hover();
+    const [left, right] = await button.evaluate((el) => {
+      const tip = getComputedStyle(el, "::after");
+      const end = el.getBoundingClientRect().right - parseFloat(tip.right);
+      return [end - parseFloat(tip.width), end];
+    });
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(240);
+  }
+});
+
+test("a checklist in a reply shows what is done and what is not", async ({ page }) => {
+  await boot(page);
+  await host(page, {
+    type: "session",
+    session: {
+      id: "ses_tasks",
+      busy: false,
+      messages: [
+        { id: "u", type: "user", text: "Status?", time: { created: 1 } },
+        {
+          id: "a",
+          type: "assistant",
+          time: { created: 2, completed: 3 },
+          content: [{ type: "text", text: "- [x] fixed\n- [ ] released" }],
+          finish: "stop",
+        },
+      ],
+      permissions: [],
+      forms: [],
+    },
+  } as never);
+  await expect(page.locator(".md li")).toHaveText([/☑\s+fixed/, /☐\s+released/]);
+  // Copying confirms it, then the button goes back to its name.
+  await page.locator(".msg.assistant").hover();
+  await page.locator(".copy-response").click();
+  await expect(page.locator(".copy-response")).toHaveAttribute("aria-label", STRINGS.copied);
+  await expect(page.locator(".copy-response")).toHaveAttribute("aria-label", STRINGS.copyResponse);
+});
+
+test("a draft keeps its full height when the view gets narrower", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 700 });
+  await boot(page);
+  const input = page.getByRole("textbox", { name: STRINGS.inputLabel });
+  await input.fill("a prompt that wraps on more lines ".repeat(5));
+  await page.setViewportSize({ width: 280, height: 700 });
+  await expect.poll(() => input.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 });
 
 test("compaction and user shells show their real state, background output is expandable", async ({ page }) => {

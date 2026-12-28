@@ -93,6 +93,16 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — External server:** a late answer no longer leaves the chat on "reconnecting" after the connection is back.
 - **User — Search in all conversations:** works before the chat is opened, and says when it failed instead of
   reporting no match.
+- **User — Send button:** while the agent works, a click on the send button queues the message, as `Enter` does. It
+  used to interrupt the reply; `Ctrl/Cmd+Enter` and _send now_ in the queue still do.
+- **User — Short and narrow views:** tasks, changed files, queue and a permission request together no longer push the
+  message box and Stop off the screen, and the buttons of a long question stay in reach. The welcome screen opens from
+  its top, a draft keeps its height when the view narrows, the plan card, the setup steps and the hints are readable,
+  and the cost and changed lines of a turn are no longer cut off by the model name. With the chat in the bottom
+  panel, a request or a long draft leaves Send and Stop on screen, and long tooltips stay inside a narrow view.
+- **User — Clearer feedback:** copying a message shows a tick, checklists in a reply show what is done, the setup
+  steps no longer tick what was not checked yet, and the welcome screen offers starters about the project when no file
+  is open.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 

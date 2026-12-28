@@ -1,6 +1,8 @@
 import type { AgentInfo, ModelInfo, ModelRef } from "../../shared/api";
+import { chord } from "../env";
 import { useT } from "../i18n";
 import { IconAttach, IconSend, IconStop } from "../icons";
+import { isShellCommand } from "./statusBar";
 import { useMemo } from "preact/hooks";
 import { Picker, type PickerItem, type PickerSubmenu } from "../picker";
 import { formatTokens } from "../../shared/format";
@@ -41,11 +43,12 @@ export function Toolbar(props: {
   text: string;
   modelPickerToken: number;
   onModelSelected: () => void;
-  onSend: (delivery?: "steer") => void;
+  onSend: () => void;
 }) {
   const { hasExtraAgents, modelItems, modelKey, currentModel, text } = props;
-  const send = props.onSend;
   const t = useT();
+  // A `!command` runs at once, also while the agent works.
+  const queues = props.busy && !isShellCommand(text);
   const byKey = useMemo(() => new Map(props.models.map((m) => [`${m.providerID}/${m.id}`, m])), [props.models]);
   const selectedVariant = props.selectedModel?.variant;
   const defaultLabel = t("defaultVariant");
@@ -156,11 +159,12 @@ export function Toolbar(props: {
       )}
       <button
         type="button"
-        class={`send ${props.busy ? "steer" : ""} tooltip-host tooltip-above`}
-        data-tooltip={props.busy ? t("steerTooltip") : `${t("send")} (Enter)`}
-        aria-label={props.busy ? t("steerTooltip") : t("send")}
+        class={`send ${props.busy ? "queue" : ""} tooltip-host tooltip-above`}
+        // The button does what Enter does: a click must not interrupt the reply by surprise.
+        data-tooltip={queues ? t("queueTooltip", chord("")) : t("sendTooltip")}
+        aria-label={queues ? t("queueSend") : t("send")}
         disabled={props.disabled || !text.trim()}
-        onClick={() => (props.busy ? send("steer") : send())}
+        onClick={() => props.onSend()}
       >
         <IconSend />
       </button>

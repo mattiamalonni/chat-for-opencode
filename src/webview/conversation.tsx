@@ -68,7 +68,7 @@ export function Conversation({
   label?: string;
   revealMessageId?: string;
   onRevealed?: () => void;
-  onSuggestedPrompt?: (text: string, about: "file" | "selection") => void;
+  onSuggestedPrompt?: (text: string, about?: "file" | "selection") => void;
   /** Only the main chat offers the plan hand-off; the subagent modal leaves it out. */
   onImplementPlan?: () => void;
   /** `/btw` side questions of this session; they are never part of the conversation itself. */
@@ -243,11 +243,19 @@ export function Conversation({
   // True once the saved scroll position (if any) has been applied for this view.
   const restoredScroll = useRef(false);
 
+  // The cards after the last message (side questions, jobs, the plan) are not part of it.
+  const cards = [...asides.map((a) => `${a.id}:${a.state}`), ...pendingJobs.map((job) => job.id), planReady ? "plan" : ""]
+    .filter(Boolean)
+    .join(" ");
+  // The welcome screen is read from its top: a short view must not open on its last lines, nor move
+  // while the first prompt is typed.
+  const empty = useRef(true);
+  empty.current = chat.messages.length === 0 && cards === "";
   const scrollToEnd = () => {
     const el = ref.current;
     if (!el) return;
     markProgrammaticScroll();
-    el.scrollTop = el.scrollHeight;
+    el.scrollTop = empty.current ? 0 : el.scrollHeight;
     stick.current = true;
     setAtBottom(true);
     // Following the latest message again (Jump to latest, a new prompt, a session switch) forgets
@@ -368,8 +376,8 @@ export function Conversation({
     if (!el) return;
     const previous = lastScrollHeight.current;
     lastScrollHeight.current = el.scrollHeight;
-    if (el.scrollHeight > previous && stick.current) el.scrollTop = el.scrollHeight;
-  }, [chat.messages, chat.permissions, chat.forms, chat.retry, chat.busy, items.length]);
+    if (el.scrollHeight > previous && stick.current && !empty.current) el.scrollTop = el.scrollHeight;
+  }, [chat.messages, chat.permissions, chat.forms, chat.retry, chat.busy, items.length, cards]);
 
   // The view also gets shorter (a request above the composer, a prompt of many lines) and a diagram
   // grows once it is drawn: whoever was at the end stays there.
@@ -377,7 +385,7 @@ export function Conversation({
     const el = ref.current;
     if (!el) return;
     const stayAtEnd = () => {
-      if (!stick.current) return;
+      if (!stick.current || empty.current) return;
       markProgrammaticScroll();
       el.scrollTop = el.scrollHeight;
     };
@@ -555,6 +563,9 @@ export function Conversation({
                         { text: t("starterBugs"), enabled: !!hasSelection, about: "selection" as const, Icon: IconWarning },
                         { text: t("starterTests"), enabled: !!hasActiveFile, about: "file" as const, Icon: IconCheck },
                         { text: t("starterPlan"), enabled: !!hasActiveFile, about: "file" as const, Icon: IconTool },
+                        // Nothing open in the editor: ask about the whole project.
+                        { text: t("starterProject"), enabled: !hasActiveFile && !hasSelection, Icon: IconFileDoc },
+                        { text: t("starterChanges"), enabled: !hasActiveFile && !hasSelection, Icon: IconCheck },
                       ]
                         .filter((starter) => starter.enabled)
                         .map((starter) => (
