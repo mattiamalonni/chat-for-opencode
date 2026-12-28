@@ -4,7 +4,7 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.8.0 — 2026-12-28
 
 - **User — Turn state:** a chat opened while its turn is already running elsewhere, or a turn that started or
   ended while the connection was down, now shows the right state everywhere: Stop, `/compact`, `/fork` and
