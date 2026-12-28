@@ -31,6 +31,9 @@ import { describeError } from "../log/log";
 /** OpenCode's built-in agent that edits files; `plan` hands its work over to it. */
 const BUILD_AGENT = "build";
 export const IMPLEMENT_PLAN_PROMPT = "Implement the plan above.";
+/** It asks for a report, not for more edits: whoever clicked wants to know where things stand. */
+export const VERIFY_CHANGES_PROMPT =
+  "Check the changes you just made: run the tests, type checks or linters this project already has for them, and tell me what passed and what failed. Don't change any files: if something fails, explain why and propose a fix.";
 
 export interface CommandHandlerHooks {
   getClient(): OpenCodeClient | undefined;
@@ -249,6 +252,11 @@ export class ChatCommandHandler {
         await h.getClient()!.switchAgent(sid, BUILD_AGENT);
         h.catalog.selectAgent(BUILD_AGENT);
         await h.send(IMPLEMENT_PLAN_PROMPT, [], []);
+        return;
+      }
+      case "verifyChanges": {
+        if (!h.getClient() || !h.getSessionId()) return;
+        await h.send(VERIFY_CHANGES_PROMPT, [], []);
         return;
       }
       case "usageStats": {

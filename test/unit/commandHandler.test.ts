@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { WebviewMessage } from "../../src/shared/protocol";
-import { ChatCommandHandler, IMPLEMENT_PLAN_PROMPT, type CommandHandlerHooks } from "../../src/chat/commandHandler";
+import { ChatCommandHandler, IMPLEMENT_PLAN_PROMPT, VERIFY_CHANGES_PROMPT, type CommandHandlerHooks } from "../../src/chat/commandHandler";
 import { ExecutionStateService } from "../../src/chat/executionState";
 import { COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "../../src/chat/storageKeys";
 
@@ -193,6 +193,13 @@ describe("ChatCommandHandler", () => {
     expect(client.switchAgent).toHaveBeenCalledWith("s1", "build");
     expect(hooks.catalog.selectAgent).toHaveBeenCalledWith("build");
     expect(hooks.send).toHaveBeenCalledWith(IMPLEMENT_PLAN_PROMPT, [], []);
+  });
+
+  it("asks the agent to check its changes, keeping the agent and model in use", async () => {
+    const { handler, hooks, client } = setup();
+    await handler.handle(msg({ type: "verifyChanges" }));
+    expect(client.switchAgent).not.toHaveBeenCalled();
+    expect(hooks.send).toHaveBeenCalledWith(VERIFY_CHANGES_PROMPT, [], []);
   });
 
   it("lists MCP servers and the project's saved permissions, and refreshes after a change", async () => {

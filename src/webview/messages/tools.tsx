@@ -1,3 +1,4 @@
+import { toolFailed } from "../../shared/toolOutcome";
 import { toolOutputLabel } from "../../shared/toolOutput";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
@@ -82,6 +83,10 @@ function subagentDot(status: string): "running" | "error" | "completed" {
   return status === "error" ? "error" : status === "completed" || status === "cancelled" ? "completed" : "running";
 }
 
+export function toolSearchText(part: ToolPart): string {
+  return [part.name, part.inputText, ...part.output.map((c) => toolOutputLabel(c)), part.error?.message ?? ""].join(" ");
+}
+
 export function ToolGroup({
   parts,
   state,
@@ -108,7 +113,7 @@ export function ToolGroup({
   // Search must be able to reach text inside a collapsed card.
   const expanded = open || needsUser || subWaiting || !!searchQuery;
   const running = parts.some((p) => p.status === "running" || p.status === "streaming");
-  const failed = parts.some((p) => p.status === "error");
+  const failed = parts.some(toolFailed);
   const status = sub ? (subWaiting ? "waiting" : subagentDot(sub.status)) : running ? "running" : failed ? "error" : "completed";
   const statusLabel = sub
     ? subWaiting
@@ -172,7 +177,13 @@ export function ToolGroup({
       {expanded && (
         <div class="tool-group-body" id={id}>
           {parts.map((p) => (
-            <ToolCard key={p.key} part={p} state={state} searchQuery={searchQuery} />
+            // Only the calls that hold the text open up.
+            <ToolCard
+              key={p.key}
+              part={p}
+              state={state}
+              searchQuery={toolSearchText(p).toLowerCase().includes(searchQuery) ? searchQuery : ""}
+            />
           ))}
         </div>
       )}
@@ -440,15 +451,16 @@ function GenericToolCard({
   // An edit reads as a diff; its raw JSON input says the same thing and stays one click away.
   const diffs = compact ? (inlineFile?.patch ? [inlineFile] : files.length === 0 ? proposed : []) : [];
   const inputFile = compact ? undefined : toolFilePath(part);
-  const statusLabel =
-    part.status === "completed" ? t("completed") : part.status === "error" ? t("failed") : needsUser ? t("pending") : t("running");
+  // A command that ran but returned an error is no success, whatever the server calls it.
+  const status = toolFailed(part) ? "error" : part.status;
+  const statusLabel = status === "completed" ? t("completed") : status === "error" ? t("failed") : needsUser ? t("pending") : t("running");
   // A completed tool's output can be large, and the card is usually collapsed. Only rebuild the
   // string when this part's output actually changes (the reducer keeps part identity stable).
   const output = useMemo(() => part.output.map((c) => toolOutputLabel(c)).join("\n"), [part.output]);
   const id = `tool-${part.id}`;
   return (
     <section
-      class={`tool ${part.status}${compact ? " compact" : ""}${needsUser ? " attention" : ""}${filteredOut ? " filtered-out" : ""}`}
+      class={`tool ${status}${compact ? " compact" : ""}${needsUser ? " attention" : ""}${filteredOut ? " filtered-out" : ""}`}
       aria-label={`${t("tool")}: ${part.name}${compact && summary ? `: ${summary}` : ""}`}
       data-tool-id={part.id}
     >
@@ -465,8 +477,8 @@ function GenericToolCard({
       ) : (
         <button type="button" class="tool-header" aria-expanded={expanded} aria-controls={id} onClick={() => setOpen(!open)}>
           <IconChevron class="chevron" />
-          <span class={`status-dot ${part.status} tooltip-host`} role="img" aria-label={statusLabel} data-tooltip={statusLabel}>
-            {part.status === "completed" ? <IconCheck /> : part.status === "error" ? <IconError /> : <IconTool />}
+          <span class={`status-dot ${status} tooltip-host`} role="img" aria-label={statusLabel} data-tooltip={statusLabel}>
+            {status === "completed" ? <IconCheck /> : status === "error" ? <IconError /> : <IconTool />}
           </span>
           <span class="tool-name">{part.name}</span>
           <span class="tool-summary" title={summary}>

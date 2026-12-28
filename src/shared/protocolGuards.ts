@@ -330,6 +330,7 @@ const WEBVIEW_VALIDATORS: Validators<WebviewMessage> = {
   archiveSession: shape({ id: str(), archived: bool }),
   listArchivedSessions: true,
   implementPlan: true,
+  verifyChanges: true,
   usageLimits: true,
   usageStats: shape({ days: (value) => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 366 }),
   toolsPanel: true,
@@ -387,6 +388,7 @@ const HOST_VALIDATORS: Validators<HostMessage> = {
     dropzone: opt(bool),
     sessionLayout: opt(oneOf(SESSION_LAYOUTS)),
     toolOutputLimit: opt(finite),
+    collapseFinishedTurns: opt(bool),
   }),
   connection: shape({
     status: oneOf(["idle", "starting", "connected", "reconnecting", "error"]),

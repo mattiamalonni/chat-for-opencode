@@ -319,6 +319,7 @@ export function App() {
           setApplyLabel(msg.strings.applyCode);
           env.platform = msg.platform;
           env.toolOutputLimit = msg.toolOutputLimit ?? 4000;
+          env.collapseFinishedTurns = msg.collapseFinishedTurns ?? true;
           setFolders({ list: msg.folders, active: msg.activeFolder });
           setIssuesUrl(msg.issuesUrl);
           setDropzoneEnabled(msg.dropzone ?? true);
@@ -1061,6 +1062,11 @@ export function App() {
                   revealMessageId={revealMessageId}
                   onRevealed={() => setRevealMessageId(undefined)}
                   onImplementPlan={() => post({ type: "implementPlan" })}
+                  onVerify={() => post({ type: "verifyChanges" })}
+                  onStepIn={() => {
+                    post({ type: "abort" });
+                    focusComposer();
+                  }}
                   asides={asides.filter((a) => a.sessionId === chat.sessionId)}
                   onDismissAside={(id) => setAsides((prev) => prev.filter((a) => a.id !== id))}
                   onSuggestedPrompt={(text, kind) => {

@@ -252,6 +252,8 @@ export type HostMessage =
       sessionLayout?: SessionLayout;
       /** Characters of tool output shown inline before the "show all" affordance. */
       toolOutputLimit?: number;
+      /** Gather the steps of a finished turn in one line above its answer (defaults to true). */
+      collapseFinishedTurns?: boolean;
     }
   | {
       type: "connection";
@@ -388,6 +390,8 @@ export type WebviewMessage =
   | { type: "listArchivedSessions" }
   /** Switch the open session from the plan agent to build and ask it to carry out the plan. */
   | { type: "implementPlan" }
+  /** Asks the agent to run the project's own checks on what it just changed. */
+  | { type: "verifyChanges" }
   /** Ask for the OpenCode Console limits shown in the usage panel. */
   | { type: "usageLimits" }
   /** Ask for local activity over the last `days` days, for the usage panel. */

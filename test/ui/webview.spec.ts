@@ -209,6 +209,7 @@ async function expandSteps(page: Page): Promise<void> {
   // Click whatever is collapsed and retry until every header is actually expanded.
   await expect
     .poll(async () => {
+      for (const work of await page.locator(".work-fold button[aria-expanded=false]").all()) await work.click();
       for (const header of await page.locator(".step-block .step-fold-header").all()) {
         if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
       }
@@ -591,11 +592,11 @@ test("streams a real recorded conversation with reasoning, markdown and tool car
   await expect(blocks.first()).toBeVisible();
   await expandSteps(page);
 
-  // Reasoning is collapsed and expandable.
+  // The first step holds thoughts only: opening it shows them, and they can still be folded.
   const thoughts = page.locator(".reasoning").first();
-  await expect(thoughts).not.toHaveAttribute("open", "");
-  await thoughts.locator("summary").click();
   await expect(thoughts).toHaveAttribute("open", "");
+  await thoughts.locator("summary").click();
+  await expect(thoughts).not.toHaveAttribute("open", "");
 
   // Tool calls keep the order the model produced them in, around their narration.
   const tools = page.locator(".tool");
@@ -738,6 +739,296 @@ test("a finished turn folds its intermediate steps and can expand them", async (
   await expect(headers.first()).toHaveAttribute("aria-expanded", "false");
   await expect(blocks.first().locator(".step-fold-body")).toHaveCount(0);
   await expect(blocks.nth(1).locator(".step-fold-body")).toContainText("final thought");
+});
+
+/** A turn of four steps: a look, an edit with a failed test, a second run, the answer. */
+function longTurn(answer = "All fixed."): SessionMessage[] {
+  const step = (n: number, content: unknown[]) => ({
+    id: `m${n}`,
+    type: "assistant",
+    agent: "build",
+    model: { id: "m", providerID: "p" },
+    time: { created: 1000 + n * 100, completed: 1050 + n * 100 },
+    tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+    content,
+  });
+  // A command that ran is a success for OpenCode, with its exit code aside.
+  const tool = (id: string, name: string, input: object, exit?: number) => ({
+    type: "tool",
+    id,
+    name,
+    state: {
+      status: "completed",
+      input,
+      content: exit ? [{ type: "text", text: "1 failed" }] : [],
+      ...(exit === undefined ? {} : { metadata: { status: "completed", exit } }),
+    },
+  });
+  return [
+    { id: "u1", type: "user", text: "fix it", time: { created: 1000 } },
+    step(1, [
+      { type: "text", text: "Looking first." },
+      tool("t1", "read", { filePath: "src/cart.ts" }),
+      tool("t2", "grep", { pattern: "total" }),
+    ]),
+    step(2, [
+      { type: "text", text: "Fixing it." },
+      tool("t3", "edit", { filePath: "src/cart.ts" }),
+      tool("t4", "shell", { command: "npm test" }, 1),
+    ]),
+    step(3, [{ type: "text", text: "Once more." }, tool("t5", "shell", { command: "npm test" }, 0)]),
+    step(4, [{ type: "text", text: answer }]),
+    { id: "i1", type: "idle", outcome: "succeeded", time: { created: 1600 } },
+  ] as unknown as SessionMessage[];
+}
+
+test("a long finished turn shows its answer, with the work in one line that opens in order", async ({ page }) => {
+  await boot(page);
+  const session = { id: "ses_work", busy: false, permissions: [], forms: [] };
+  await host(page, { type: "session", session: { ...session, messages: longTurn() } });
+  const chat = page.locator(".conversation");
+  const work = page.locator(".work-fold button");
+  // The test that failed passed later: nothing is left to worry about.
+  await expect(work).toHaveText("4 steps · 1 file changed");
+  await expect(chat).toContainText("All fixed.");
+  await expect(chat).not.toContainText("Looking first.");
+
+  await work.click();
+  // Each line says what was done, and a failure names the call it belongs to.
+  await expect(page.locator(".step-block .step-fold-label").first()).toHaveText("Read cart.ts · Searched “total”");
+  await expect(page.locator(".step-block").nth(1).locator(".step-fold-header")).toHaveText(/^Edited cart\.ts · npm test failed$/);
+  await expect(page.locator(".step-block").nth(1).locator(".step-fold-failed")).toContainText("npm test");
+  const last = page.locator(".step-block").nth(2).locator(".step-fold-header");
+  await expect(last).toHaveText("npm test");
+  // Open, the call is right below: the header does not repeat it.
+  await last.click();
+  await expect(last).toHaveText("Step 3");
+  await last.click();
+  await expect(last).toHaveText("npm test");
+  const text = await chat.innerText();
+  const order = ["Looking first.", "Fixing it.", "Once more.", "All fixed."].map((part) => text.indexOf(part));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order[0]).toBeGreaterThan(0);
+  await work.click();
+  await expect(chat).not.toContainText("Looking first.");
+
+  // The search reaches what is folded.
+  await page.getByRole("button", { name: STRINGS.searchMessages }).click();
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("once more");
+  await expect(page.locator(".conversation mark[data-search-match]")).toHaveCount(1);
+  // Steps without the text stay closed.
+  await expect(page.locator(".step-block")).toHaveCount(3);
+  await expect(page.locator(".step-fold-body")).toHaveCount(0);
+
+  // A match inside a call opens that step only, and only that call.
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("1 failed");
+  await expect(page.locator(".conversation mark[data-search-match]")).toHaveCount(1);
+  await expect(page.locator(".step-fold-body")).toHaveCount(1);
+  await expect(page.locator(".tool-body")).toHaveCount(1);
+  // It can still be folded, and closing the search leaves the turn as it was.
+  const found = page.locator(".step-block").nth(1).locator(".step-fold-header");
+  await found.click();
+  await expect(page.locator(".step-fold-body")).toHaveCount(0);
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).press("Escape");
+  await expect(work).toHaveAttribute("aria-expanded", "false");
+});
+
+test("thoughts take one click in a step that holds nothing else, and the search reaches them", async ({ page }) => {
+  await boot(page);
+  const messages = longTurn().filter((m) => ["u1", "m1", "m4", "i1"].includes(m.id));
+  const content = (i: number) => (messages[i] as unknown as { content: unknown[] }).content;
+  content(1).splice(0, 3, { type: "reasoning", text: "only a hunch" }, { type: "text", text: "Looking first." });
+  content(2).unshift(
+    { type: "reasoning", text: "a second idea" },
+    { type: "tool", id: "t9", name: "shell", state: { status: "completed", input: { command: "ls" }, content: [] } },
+  );
+  await host(page, { type: "session", session: { id: "ses_thoughts", busy: false, messages, permissions: [], forms: [] } });
+  const headers = page.locator(".step-block .step-fold-header");
+  await expect(headers.first()).toHaveText(STRINGS.thoughts);
+  await headers.first().click();
+  await expect(page.getByText("only a hunch")).toBeVisible();
+  // Next to a call they stay folded.
+  await headers.nth(1).click();
+  await expect(page.locator(".reasoning")).toHaveCount(2);
+  await expect(page.getByText("a second idea")).toBeHidden();
+
+  await page.getByRole("button", { name: STRINGS.searchMessages }).click();
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("second idea");
+  await expect(page.locator(".reasoning mark[data-search-match]")).toBeVisible();
+});
+
+test("a long turn without comments takes one click to open, not two", async ({ page }) => {
+  await boot(page);
+  const messages = longTurn();
+  // Some models work in silence until the answer: the calls of every step are one run.
+  for (const i of [1, 2, 3]) (messages[i] as unknown as { content: unknown[] }).content.shift();
+  await host(page, { type: "session", session: { id: "ses_silent", busy: false, messages, permissions: [], forms: [] } });
+  await expect(page.locator(".conversation")).toContainText("All fixed.");
+  await expect(page.locator(".work-fold")).toHaveCount(0);
+  const header = page.locator(".step-block .step-fold-header");
+  // The test passed in the end: no failure to report.
+  await expect(header).toHaveText("Edited cart.ts · npm test · Read cart.ts · Searched “total”");
+  // Nothing else to expand.
+  await expect(page.locator(".step-fold-all")).toHaveCount(0);
+  await header.click();
+  await expect(page.locator(".tool-group, .tool").first()).toBeVisible();
+});
+
+test("a question asked along the way stays in sight, with the text that introduces it", async ({ page }) => {
+  await boot(page);
+  const messages = longTurn();
+  const asked = messages[3] as unknown as { content: { name?: string; state?: { input: unknown; metadata?: unknown } }[] };
+  asked.content[1].name = "question";
+  asked.content[1].state!.input = {
+    questions: [{ header: "Scope", question: "Which cart?", options: [{ label: "Both", description: "" }] }],
+  };
+  asked.content[1].state!.metadata = { answers: [["Both"]] };
+  await host(page, { type: "session", session: { id: "ses_asked", busy: false, messages, permissions: [], forms: [] } });
+  const chat = page.locator(".conversation");
+  await expect(page.locator(".work-fold button")).toHaveText("2 steps · 1 file changed · 1 error");
+  await expect(chat).not.toContainText("Looking first.");
+  for (const text of ["Once more.", "Which cart?", "All fixed."]) await expect(chat).toContainText(text);
+});
+
+test("the work of a turn is not folded when it would hide the answer, nor when switched off", async ({ page }) => {
+  await boot(page);
+  const session = { id: "ses_work2", busy: false, permissions: [], forms: [] };
+  const work = page.locator(".work-fold");
+  // The report came before a last check: "Done." is not the answer.
+  const report = longTurn("Done.");
+  (report[3] as unknown as { content: { text: string }[] }).content[0].text = "Here is the report. ".repeat(40);
+  await host(page, { type: "session", session: { ...session, messages: report } });
+  await expect(page.locator(".conversation")).toContainText("Here is the report.");
+  await expect(work).toHaveCount(0);
+
+  // Stopped before an answer.
+  await host(page, { type: "session", session: { ...session, id: "ses_work3", messages: longTurn().filter((m) => m.id !== "m4") } });
+  await expect(page.locator(".conversation")).toContainText("Once more.");
+  await expect(work).toHaveCount(0);
+
+  await host(page, { type: "session", session: { ...session, id: "ses_work4", messages: longTurn() } });
+  await expect(work).toHaveCount(1);
+  await host(page, { type: "init", strings: STRINGS, platform: "mac", folders: [], collapseFinishedTurns: false });
+  await expect(work).toHaveCount(0);
+  await expect(page.locator(".conversation")).toContainText("Looking first.");
+});
+
+test("a turn that ends while its steps are being read keeps them open", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 420 });
+  await boot(page);
+  const id = "ses_reading";
+  const messages = longTurn("A long answer. ".repeat(80)).slice(0, -1);
+  await host(page, { type: "session", session: { id, busy: true, messages, permissions: [], forms: [] } });
+  await expect(page.locator(".conversation")).toContainText("Looking first.");
+  await page.locator(".conversation").hover();
+  await page.mouse.wheel(0, -3000);
+  await expect(page.locator(".jump-latest")).toBeVisible();
+  await host(page, { type: "event", event: { type: "session.execution.succeeded", created: 1700, data: { sessionID: id } } });
+  await expect(page.locator(".work-fold button")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".conversation")).toContainText("Looking first.");
+});
+
+test("a turn that changed code without checking it says so and offers to verify", async ({ page }) => {
+  await boot(page);
+  const session = { busy: false, permissions: [], forms: [] };
+  const hint = page.locator(".turn-hint");
+  await host(page, { type: "session", session: { ...session, id: "ses_checked", messages: longTurn() } });
+  await expect(page.locator(".conversation")).toContainText("All fixed.");
+  await expect(hint).toHaveCount(0);
+
+  // The same turn without its last run: the test that failed is the last word.
+  await host(page, { type: "session", session: { ...session, id: "ses_failed", messages: longTurn().filter((m) => m.id !== "m3") } });
+  await expect(hint).toHaveText("npm test failed after the last change");
+  // Its card says so too, instead of a green tick.
+  await expandSteps(page);
+  await expect(page.locator(".status-dot.error").first()).toBeVisible();
+
+  const messages = longTurn().filter((m) => m.id !== "m3");
+  (messages[2] as unknown as { content: unknown[] }).content.pop();
+  await host(page, { type: "session", session: { ...session, id: "ses_unchecked", messages } });
+  await expect(hint).toContainText(STRINGS.notCheckedOne);
+  await hint.getByRole("button", { name: STRINGS.verifyChanges }).click();
+  expect(await lastPosted(page, "verifyChanges")).toEqual({ type: "verifyChanges" });
+
+  // Not while the agent works, nor when the turn was stopped.
+  await host(page, { type: "session", session: { ...session, busy: true, id: "ses_busy", messages: messages.slice(0, -1) } });
+  await expect(page.locator(".turn-live")).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  const stopped = messages.map((m) => (m.id === "i1" ? { ...m, outcome: "interrupted" } : m)) as SessionMessage[];
+  await host(page, { type: "session", session: { ...session, id: "ses_stopped", messages: stopped } });
+  await expect(page.locator(".turn-live")).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+});
+
+test("a command that keeps failing offers to stop and step in", async ({ page }) => {
+  await boot(page);
+  const id = "ses_stuck";
+  const messages = longTurn().slice(0, 3);
+  await host(page, { type: "session", session: { id, busy: true, messages, permissions: [], forms: [] } });
+  const hint = page.locator(".turn-hint");
+  const attempt = async (n: number, exit: number) => {
+    const data = { sessionID: id, assistantMessageID: `x${n}` };
+    const send = (type: string, extra: object) =>
+      host(page, { type: "event", event: { type, created: 2000 + n * 10, data: { ...data, ...extra } } as ServerEvent });
+    await send("session.step.started", { agent: "build" });
+    await send("session.tool.input.started", { id: `r${n}`, name: "shell" });
+    await send("session.tool.called", { id: `r${n}`, input: { command: "npm test" } });
+    await send("session.tool.success", { id: `r${n}`, content: [], metadata: { status: "completed", exit } });
+  };
+  await attempt(1, 1);
+  await expect(page.locator(".turn-live")).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await attempt(2, 1);
+  await expect(hint).toContainText("npm test has failed 3 times in a row");
+  await hint.getByRole("button", { name: STRINGS.stepIn }).click();
+  expect(await lastPosted(page, "abort")).toEqual({ type: "abort" });
+  await expect(page.getByRole("textbox", { name: STRINGS.inputLabel })).toBeFocused();
+  await attempt(3, 0);
+  await expect(hint).toHaveCount(0);
+});
+
+test("the end of the chat stays in view when the composer grows right after a scroll to it", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 420 });
+  await boot(page);
+  const messages = longTurn("A long answer. ".repeat(80));
+  await host(page, { type: "session", session: { id: "ses_grow", busy: false, messages, permissions: [], forms: [] } });
+  const gap = () => page.locator(".conversation").evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+  await expect.poll(gap).toBeLessThan(2);
+  // The scroll event of the first change is delivered when the view is already shorter.
+  await page.locator(".conversation").evaluate((el) => {
+    el.scrollTop -= 10;
+    el.scrollTop = el.scrollHeight;
+    (el.closest(".conversation-wrap") as HTMLElement).style.marginBottom = "80px";
+  });
+  await expect.poll(gap).toBeLessThan(2);
+  await expect(page.locator(".jump-latest")).toHaveCount(0);
+  // Leaving the end on purpose still works.
+  await page.locator(".conversation").hover();
+  await page.mouse.wheel(0, -200);
+  await expect(page.locator(".jump-latest")).toBeVisible();
+});
+
+test("the live row says what is running, also when scrolled up", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 420 });
+  await boot(page);
+  const id = "ses_live";
+  await host(page, { type: "session", session: { id, busy: true, messages: longTurn().slice(0, -2), permissions: [], forms: [] } });
+  const base = { sessionID: id, assistantMessageID: "m9" };
+  await host(page, { type: "event", event: { type: "session.step.started", created: 2000, data: { ...base, agent: "build" } } });
+  await host(page, {
+    type: "event",
+    event: { type: "session.tool.input.started", created: 2010, data: { ...base, id: "t9", name: "shell" } },
+  });
+  await host(page, {
+    type: "event",
+    event: { type: "session.tool.called", created: 2020, data: { ...base, id: "t9", input: { command: "npm run lint" } } },
+  });
+  await expect(page.locator(".turn-live")).toContainText("Running npm run lint");
+  // How long this command has been going, next to the time of the whole turn.
+  await expect(page.locator(".turn-live .live-elapsed")).toHaveText(/ · [3-9]s/, { timeout: 8000 });
+  await page.locator(".conversation").hover();
+  await page.mouse.wheel(0, -3000);
+  await expect(page.getByRole("button", { name: STRINGS.jumpToLatest })).toContainText("Running npm run lint");
 });
 
 test("a long conversation lays out only its newest items and adds older ones on demand", async ({ page }) => {
@@ -1040,7 +1331,7 @@ test("a queued prompt does not show the running turn's summary early", async ({ 
   // While the turn runs, a live footer shows how long it has taken so far.
   const live = page.locator(".turn-live");
   await expect(live).toHaveCount(1);
-  await expect(live).toContainText(STRINGS.running);
+  await expect(live).toContainText(STRINGS.thinking);
   await expect(live).toContainText(/\d+(s|m \d+s|h \d+m)/);
 
   await host(page, {
@@ -3864,12 +4155,14 @@ test("a finished turn shows one total for all its steps", async ({ page }) => {
   });
   await expect(stats).toHaveCount(1);
   await expect(stats).toContainText("5.5s");
-  await expect(stats).toContainText("505 tokens");
   await expect(stats).toContainText("$0.0030");
-  await expect(stats).toContainText("2 steps");
-  // The friendly name comes from the catalog and stays the one the turn started with.
-  await expect(stats.locator(".turn-stats-model")).toHaveText("Hy4 flash Free");
-  await expect(stats).not.toContainText("Claude Sonnet 5.5");
+  // The rest is one click away. The friendly name comes from the catalog and stays the one the turn started with.
+  const details = page.locator(".turn-stats-details");
+  await expect(details).toHaveCount(0);
+  await stats.locator(".turn-stats-figures").click();
+  await expect(details).toHaveText("Hy4 flash Free · 2 steps · 505 tokens");
+  await stats.locator(".turn-stats-figures").click();
+  await expect(details).toHaveCount(0);
   // Start/end clock times are pinned to the two ends of the footer (locale-aware, TZ-independent).
   const clock = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   await expect(stats.locator(".turn-stats-time")).toHaveText([clock.format(new Date(1000)), clock.format(new Date(6500))]);
@@ -3896,7 +4189,8 @@ test("a finished turn loaded from history shows its footer with the first model"
   await host(page, { type: "session", session: { id: "ses_hist", busy: false, messages, permissions: [], forms: [] } });
   const stats = page.locator(".turn-stats");
   await expect(stats).toHaveCount(1);
-  await expect(stats.locator(".turn-stats-model")).toHaveText("Hy4 flash Free");
+  await stats.locator(".turn-stats-figures").click();
+  await expect(page.locator(".turn-stats-details")).toContainText("Hy4 flash Free");
 });
 
 test("a narrow finished-turn footer stays visible without scrolling the chat", async ({ page }) => {
@@ -3949,7 +4243,9 @@ test("a narrow finished-turn footer stays visible without scrolling the chat", a
   // Always a single line; the totals stay in the DOM (and the accessible label) even when clipped.
   const nowrap = await page.locator(".turn-stats-text").evaluate((el) => getComputedStyle(el).whiteSpace);
   expect(nowrap).toBe("nowrap");
-  for (const text of ["Hy4 flash Free", "1 step", "0.6s", "325 tokens", "$0.0030"]) await expect(stats).toContainText(text);
+  for (const text of ["0.6s", "$0.0030"]) await expect(stats).toContainText(text);
+  await stats.locator(".turn-stats-figures").click();
+  for (const text of ["Hy4 flash Free", "1 step", "325 tokens"]) await expect(page.locator(".turn-stats-details")).toContainText(text);
 
   // Even an extremely narrow side bar keeps the footer on one line, without scroll.
   await page.setViewportSize({ width: 140, height: 760 });
@@ -3959,7 +4255,6 @@ test("a narrow finished-turn footer stays visible without scrolling the chat", a
   });
   expect(tiny).toBe(0);
   await expect(stats).toBeVisible();
-  await expect(stats).toContainText("Hy4 flash Free");
 });
 
 test("a finished turn shows insertions and deletions from its file edits", async ({ page }) => {
