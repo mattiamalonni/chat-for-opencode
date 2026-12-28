@@ -62,6 +62,19 @@ describe("ConnectionSupervisor", () => {
     expect(h.onStreamReconnect).toHaveBeenCalledOnce();
   });
 
+  it("does not reload twice after a manual reconnect", async () => {
+    const { server, hooks: h } = hooks();
+    Object.assign(server, { restart: vi.fn().mockResolvedValue({ baseUrl: "http://localhost:1234" }) });
+    const sup = new ConnectionSupervisor(h);
+    await sup.connect();
+    sup.onStreamStatus("reconnecting", new Error("dropped"));
+    await sup.reconnect();
+    // The new stream opens: the chat has just been loaded by `onReady`.
+    sup.onStreamStatus("connected");
+    expect(h.onReady).toHaveBeenCalledTimes(2);
+    expect(h.onStreamReconnect).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["connected", false],
     ["idle", false],

@@ -594,9 +594,9 @@ export class ChatController implements vscode.Disposable {
   async openSearchResult(result: SessionSearchResult): Promise<void> {
     await vscode.commands.executeCommand("opencode.chatView.focus");
     if (result.sessionId !== this.state.sessionId) await this.receive({ type: "selectSession", id: result.sessionId });
-    if (result.messageId) this.post({ type: "revealMessage", messageId: result.messageId, sessionId: result.sessionId });
+    if (result.messageId) this.chatViews.postWhenReady({ type: "revealMessage", messageId: result.messageId, sessionId: result.sessionId });
     // The picker had focus: hand it to the composer so the next keystroke starts a prompt.
-    this.post({ type: "focusInput" });
+    this.chatViews.postWhenReady({ type: "focusInput" });
   }
 
   /** Fills the composer from an editor context action, attaching the selection it came from. */

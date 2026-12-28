@@ -1,4 +1,4 @@
-import type { OpenCodeClient } from "../client/http";
+import { ApiError, type OpenCodeClient } from "../client/http";
 import type { SessionInfo } from "../shared/api";
 import { describeError } from "../log/log";
 
@@ -11,6 +11,7 @@ import { describeError } from "../log/log";
  */
 const MAX_SESSIONS = 1000;
 const PRIME_TTL_MS = 5000;
+const RETRY_MS = 1000;
 
 interface SessionLike {
   id?: string;
@@ -91,6 +92,13 @@ export class SessionOwnershipService {
     if (!client) return;
     const lookup = client
       .getSession(id)
+      .catch(async (err: unknown) => {
+        if (err instanceof ApiError && err.status === 404) throw err;
+        // The events waiting for this answer are not sent again: one dropped call must not lose them.
+        await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+        if (client !== this.client()) throw err;
+        return client.getSession(id);
+      })
       .then((info) => this.learn(info))
       .catch((err: unknown) => this.log(`[chat] session ownership lookup failed for ${id}: ${describeError(err)}`))
       .finally(() => {

@@ -79,6 +79,11 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Apply to file:** with several folders open, the picker lists the files of the chat's folder only: a file
   picked from another one was looked for in the wrong place.
 - **User — `$problems` and `$diff`:** errors come first, and the text says how many problems or new files are left out.
+- **User — Commands with the chat hidden:** **Tools & permissions** opens, and a conversation found by the search scrolls
+  to its message, also when the side bar had been closed.
+- **User — Requests of other conversations:** an approval request is no longer lost when reading its conversation fails
+  once.
+- **User — Reconnect:** the chat is loaded once, not twice, after a manual reconnect.
 - **User — Turn summary:** a turn that was compacted halfway shows its summary once, at its end.
 - **User — Accounts:** a saved API key takes you back to the list of accounts.
 - **User — Attaching files:** a file that cannot be read says so instead of not appearing.

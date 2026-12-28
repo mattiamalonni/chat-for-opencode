@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { OpenCodeClient } from "../../src/client/http";
+import { ApiError, type OpenCodeClient } from "../../src/client/http";
 import type { SessionInfo } from "../../src/shared/api";
 import { SessionOwnershipService } from "../../src/chat/sessionOwnership";
 
@@ -76,5 +76,27 @@ describe("SessionOwnershipService", () => {
     service.whenResolved("gone", missing);
     await new Promise((r) => setImmediate(r));
     expect(missing).not.toHaveBeenCalled();
+  });
+
+  it("asks again after a failed lookup, so a request is not lost to one dropped call", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, getSession } = setup();
+      getSession.mockRejectedValueOnce(new Error("socket hang up"));
+      const found = vi.fn();
+      service.owns("late");
+      service.whenResolved("late", found);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(found).toHaveBeenCalledTimes(1);
+
+      // A session that does not exist is not asked for again.
+      getSession.mockClear();
+      getSession.mockRejectedValue(new ApiError("not found", 404));
+      service.owns("gone");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(getSession).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
