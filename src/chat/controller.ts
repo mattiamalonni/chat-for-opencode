@@ -539,7 +539,7 @@ export class ChatController implements vscode.Disposable {
         if (e.affectsConfiguration("opencode.sessionListLayout")) {
           this.post({ type: "sessionLayout", layout: this.sessionLayout() });
         }
-        if (e.affectsConfiguration("opencode.toolOutputLimit")) this.postInit();
+        if (e.affectsConfiguration("opencode.toolOutputLimit") || e.affectsConfiguration("opencode.collapseFinishedTurns")) this.postInit();
         if (e.affectsConfiguration("files.exclude") || e.affectsConfiguration("search.exclude")) this.rebuildFileIndex();
         if (e.affectsConfiguration("workbench.iconTheme") || e.affectsConfiguration("files.associations")) {
           refreshFileIcons();
@@ -808,6 +808,9 @@ export class ChatController implements vscode.Disposable {
       dropzone: this.dropzoneEnabled(),
       sessionLayout: this.sessionLayout(),
       toolOutputLimit: vscode.workspace.getConfiguration("opencode", this.state.folder?.uri).get<number>("toolOutputLimit", 4000),
+      collapseFinishedTurns: vscode.workspace
+        .getConfiguration("opencode", this.state.folder?.uri)
+        .get<boolean>("collapseFinishedTurns", true),
     });
     this.post({ type: "promptCatalog", items: this.prompts.catalog() });
   }

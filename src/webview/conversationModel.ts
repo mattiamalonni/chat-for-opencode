@@ -1,4 +1,3 @@
-import { toolOutputLabel } from "../shared/toolOutput";
 import {
   selectTurnFileChanges,
   selectTurnFiles,
@@ -11,17 +10,11 @@ import {
 
 import { isQuestionTool, questionSearchText } from "../shared/questionTool";
 
-import { messageSearchText } from "./messages";
+import type { ConversationItem } from "./conversationItem";
+import { messageSearchText, toolSearchText } from "./messages";
+import { standingErrors } from "./work";
 
-export type ConversationItem =
-  | { kind: "message"; message: UiMessage }
-  | { kind: "assistant"; key: string; message: UiAssistantMessage; parts: TextPart[]; grouped: boolean }
-  | { kind: "question"; key: string; part: ToolPart }
-  | { kind: "tool"; key: string; part: ToolPart }
-  | { kind: "tools"; key: string; parts: ToolPart[] }
-  | { kind: "status"; key: string; message: UiAssistantMessage; typing: boolean }
-  | { kind: "step"; key: string; index: number; lastIndex: number; details: ConversationItem[]; live: boolean }
-  | { kind: "turnStats"; key: string; stats: TurnStats };
+export type { ConversationItem };
 
 /** The summary of a turn is emitted once, after the last assistant message it produced. */
 function statsForTurn(turns: TurnStats[], msgs: UiAssistantMessage[]): TurnStats | undefined {
@@ -138,11 +131,68 @@ function stepBlocks(groups: ConversationItem[][], liveIndex: number, turnKey = "
   return out;
 }
 
+/** A turn shorter than this reads well as it is. */
+const MIN_FOLDED_STEPS = 3;
+/** An intermediate text this long may be the real answer ("…full report…", runs a check, "Done."). */
+const LONG_PROSE = 500;
+
+const proseLength = (item: ConversationItem) =>
+  item.kind === "assistant" ? item.parts.reduce((sum, part) => sum + part.text.trim().length, 0) : 0;
+
+/**
+ * Gathers what a finished turn did and said along the way, leaving its answer in sight. Questions
+ * stay out, with the text that introduces them, so they split the work in more than one part. A turn
+ * that ends without an answer (stopped, failed) keeps its last part open: there is nothing else to read.
+ */
+function foldWork(blocks: ConversationItem[], steps: number, turnKey: string): ConversationItem[] {
+  if (steps < MIN_FOLDED_STEPS) return blocks;
+  const out: ConversationItem[] = [];
+  const parts = blocks.filter((item) => item.kind === "question").length + 1;
+  let segment: ConversationItem[] = [];
+  let seq = 0;
+  const flush = (last: boolean, later: ConversationItem[] = []) => {
+    let cut = segment.length;
+    while (cut > 0 && segment[cut - 1].kind === "assistant") cut--;
+    const work = segment.slice(0, cut);
+    const answer = segment.slice(cut);
+    const answerLength = answer.reduce((sum, item) => sum + proseLength(item), 0);
+    const hidesAnswer = work.some((item) => proseLength(item) >= LONG_PROSE && proseLength(item) > answerLength);
+    // A model that works without a word makes one step of it all, which already is a single line.
+    const oneLine = work.length === 1 && work[0].kind === "step";
+    if (cut === 0 || oneLine || hidesAnswer || (last && answer.length === 0)) out.push(...segment);
+    else {
+      const own = new Set(work.flatMap((item) => (item.kind === "step" ? range(item.index, item.lastIndex) : [])));
+      out.push(
+        {
+          kind: "work",
+          key: `work:${turnKey}:${seq}`,
+          steps: parts === 1 ? steps : own.size,
+          errors: standingErrors(work, later),
+          items: work,
+        },
+        ...answer,
+      );
+    }
+    seq++;
+    segment = [];
+  };
+  for (const [i, item] of blocks.entries()) {
+    if (item.kind === "question") {
+      flush(false, blocks.slice(i + 1));
+      out.push(item);
+    } else segment.push(item);
+  }
+  flush(true);
+  return out;
+}
+
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
 /**
  * Renders a turn in the order the model produced it. OpenCode emits one assistant message per step;
  * each becomes a block with its prose visible and its thoughts/tools in a dedicated collapsible.
  */
-export function conversationItems(messages: UiMessage[], turns: TurnStats[]): ConversationItem[] {
+export function conversationItems(messages: UiMessage[], turns: TurnStats[], collapseFinished = false): ConversationItem[] {
   const items: ConversationItem[] = [];
   let turn: UiAssistantMessage[] = [];
   /** The last summary emitted: a turn that goes on after a compaction or a notice moves it to its end. */
@@ -221,7 +271,8 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[]): Co
     // thoughts/tools of all steps, including the last one, are available on demand.
     const liveIndex = stats ? -1 : groups.length - 1;
     // The first assistant message id is stable for the whole turn, including while it streams.
-    items.push(...stepBlocks(groups, liveIndex, turn[0]?.id));
+    const blocks = stepBlocks(groups, liveIndex, turn[0]?.id);
+    items.push(...(stats && collapseFinished ? foldWork(blocks, groups.length, turn[0].id) : blocks));
     if (stats) {
       summary = { id: stats.id, index: items.length, messages: summarized };
       items.push({ kind: "turnStats", key: `stats:${stats.id}`, stats });
@@ -278,13 +329,13 @@ export function reuseItems(previous: ConversationItem[], next: ConversationItem[
       const step = { ...item, details: reuseItems(before.details, item.details) };
       return sameFields(before, step) ? before : step;
     }
+    if (item.kind === "work" && before.kind === "work") {
+      const work = { ...item, items: reuseItems(before.items, item.items) };
+      return sameFields(before, work) ? before : work;
+    }
     if (item.kind === "turnStats" && before.kind === "turnStats") return sameFields(before.stats, item.stats) ? before : item;
     return sameFields(before, item) ? before : item;
   });
-}
-
-function toolSearchText(part: ToolPart): string {
-  return [part.name, part.inputText, ...part.output.map((c) => toolOutputLabel(c))].join(" ");
 }
 
 /** Text of a rendered conversation item, for the header's filter. */
@@ -304,6 +355,8 @@ export function itemSearchText(item: ConversationItem): string {
       return [item.message.error?.message ?? "", item.message.retry?.message ?? ""].join(" ");
     case "step":
       return item.details.map(itemSearchText).join(" ");
+    case "work":
+      return item.items.map(itemSearchText).join(" ");
     case "turnStats":
       return "";
   }

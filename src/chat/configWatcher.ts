@@ -17,16 +17,26 @@ export function globalConfigDir(env: NodeJS.ProcessEnv = process.env, home: stri
  */
 export function watchOpenCodeConfig(onChange: () => void, delayMs = 800): vscode.Disposable {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
   const fire = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(onChange, delayMs);
+  };
+  // OpenCode creates its global folder, empty, the first time it runs: a folder configures nothing.
+  const fireForFile = async (uri: vscode.Uri) => {
+    const type = await vscode.workspace.fs.stat(uri).then(
+      (stat) => stat.type,
+      () => vscode.FileType.Unknown,
+    );
+    if (!disposed && !(type & vscode.FileType.Directory)) fire();
   };
   const watchers = [
     vscode.workspace.createFileSystemWatcher(WORKSPACE_CONFIG_GLOB),
     vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(globalConfigDir()), "**/*")),
   ];
-  const subscriptions = watchers.flatMap((w) => [w.onDidCreate(fire), w.onDidChange(fire), w.onDidDelete(fire)]);
+  const subscriptions = watchers.flatMap((w) => [w.onDidCreate(fireForFile), w.onDidChange(fireForFile), w.onDidDelete(fire)]);
   return new vscode.Disposable(() => {
+    disposed = true;
     if (timer) clearTimeout(timer);
     for (const d of [...subscriptions, ...watchers]) d.dispose();
   });

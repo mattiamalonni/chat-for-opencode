@@ -26,6 +26,7 @@ import {
   AssistantStatus,
   Markdown,
   formatDuration,
+  LiveActivity,
   LiveTurnRow,
   MessageView,
   QuestionTurnCard,
@@ -51,6 +52,8 @@ export function Conversation({
   onRevealed,
   onSuggestedPrompt,
   onImplementPlan,
+  onVerify,
+  onStepIn,
   asides = [],
   onDismissAside,
   switching = false,
@@ -71,6 +74,10 @@ export function Conversation({
   onSuggestedPrompt?: (text: string, about?: "file" | "selection") => void;
   /** Only the main chat offers the plan hand-off; the subagent modal leaves it out. */
   onImplementPlan?: () => void;
+  /** Asks the agent to check what it changed. */
+  onVerify?: () => void;
+  /** Stops the agent to tell it something. */
+  onStepIn?: () => void;
   /** `/btw` side questions of this session; they are never part of the conversation itself. */
   asides?: AsideAnswer[];
   onDismissAside?: (id: string) => void;
@@ -86,14 +93,16 @@ export function Conversation({
   // Set while the code itself moves the view: the scroll events that follow are not the user's
   // reading position and must not overwrite the saved anchor.
   const programmaticScroll = useRef(false);
+  /** Height of the view when the resize observer last saw it. */
+  const viewHeight = useRef(0);
   const markProgrammaticScroll = () => {
     programmaticScroll.current = true;
     requestAnimationFrame(() => requestAnimationFrame(() => (programmaticScroll.current = false)));
   };
   const lastItems = useRef<ConversationItem[]>([]);
   const items = useMemo(
-    () => (lastItems.current = reuseItems(lastItems.current, conversationItems(chat.messages, chat.turns))),
-    [chat.messages, chat.turns],
+    () => (lastItems.current = reuseItems(lastItems.current, conversationItems(chat.messages, chat.turns, env.collapseFinishedTurns))),
+    [chat.messages, chat.turns, env.collapseFinishedTurns],
   );
 
   // Only the newest items are laid out; older ones are added a page at a time from the top (see
@@ -160,10 +169,19 @@ export function Conversation({
   useEffect(() => {
     if (foldsSession.current === chat.sessionId) setStepFolds(chat.sessionId, stepOverrides);
   }, [stepOverrides]);
+  // The turn ended while the user was reading what came before its answer: do not take it away.
+  const steps = useRef<Set<string>>(new Set());
+  useLayoutEffect(() => {
+    const before = steps.current;
+    steps.current = new Set(items.flatMap((item) => (item.kind === "step" ? [item.key] : [])));
+    if (stick.current) return;
+    const folded = items.filter((item) => item.kind === "work" && item.items.some((it) => before.has(itemKey(it)))).map(itemKey);
+    if (folded.length > 0) setStepOverrides((prev) => new Map([...folded.map((key) => [key, true] as const), ...prev]));
+  }, [items]);
   const stepGroups = useMemo(() => {
     const groups: StepGroup[] = [];
     let current: StepGroup | undefined;
-    for (const item of items) {
+    for (const item of flatItems(items)) {
       if (item.kind === "step") {
         if (!current) {
           current = { keys: [], defaults: new Map() };
@@ -202,15 +220,19 @@ export function Conversation({
     [stepOverrides],
   );
 
+  const openFolds = (keys: (string | undefined)[]) =>
+    setStepOverrides((prev) => {
+      const closed = keys.filter((key) => key !== undefined && prev.get(key) !== true) as string[];
+      return closed.length > 0 ? new Map([...prev, ...closed.map((key) => [key, true] as const)]) : prev;
+    });
+
   // "Show in chat" on a waiting card: open the step that holds the tool call, then scroll to it once
   // it is rendered. Ids are compared through `dataset` (never a CSS selector) since they come from
   // the server.
   const [jumpToTool, setJumpToTool] = useState<string>();
   const revealTool = (toolId: string) => {
     const stepKey = stepKeyForTool(items, toolId);
-    if (stepKey && !stepControl.expanded(stepKey, groupByKey.get(stepKey)?.defaults.get(stepKey) ?? false)) {
-      setStepOverrides((prev) => new Map(prev).set(stepKey, true));
-    }
+    if (stepKey) openFolds([stepKey, workHolding(items, (item) => itemKey(item) === stepKey)]);
     setJumpToTool(toolId);
   };
   useEffect(() => {
@@ -237,14 +259,34 @@ export function Conversation({
   }, [jumpToTool, stepOverrides, showAll]);
 
   const openTurn = chat.busy ? [...chat.turns].reverse().find((turn) => turn.ended === undefined) : undefined;
+  // Scrolled up, the row at the end is out of sight: the "Jump to latest" button says the same.
+  const live = liveActivity(chat, t);
+  const activity = live.text;
+  // The start is known only for what began in front of us, not for what was already going on.
+  const watched = useRef<{ session: string | null; key?: string; since?: number }>({ session: null });
+  if (watched.current.session !== chat.sessionId || !openTurn) watched.current = { session: chat.sessionId, key: openTurn && live.key };
+  else if (watched.current.key !== live.key) {
+    watched.current = { session: chat.sessionId, key: live.key, since: watched.current.key === undefined ? undefined : Date.now() };
+  }
+  const activitySince = watched.current.since;
   const planReady = !!onImplementPlan && !chat.busy && pendingJobs.length === 0 && planAwaitsImplementation(chat);
+  const unchecked = useMemo(() => (chat.busy ? undefined : uncheckedWork(chat)), [chat.busy, chat.messages, chat.turns]);
+  const settled = pendingJobs.length === 0 && pendingShells.length === 0 && !!endedWell(chat);
+  const toVerify = onVerify && settled ? unchecked : undefined;
+  const stuck = useMemo(() => (chat.busy ? stuckCall(chat) : undefined), [chat.busy, chat.messages, chat.turns]);
   const now = useNow(pendingShells.length > 0 || pendingJobs.length > 0);
 
   // True once the saved scroll position (if any) has been applied for this view.
   const restoredScroll = useRef(false);
 
   // The cards after the last message (side questions, jobs, the plan) are not part of it.
-  const cards = [...asides.map((a) => `${a.id}:${a.state}`), ...pendingJobs.map((job) => job.id), planReady ? "plan" : ""]
+  const cards = [
+    ...asides.map((a) => `${a.id}:${a.state}`),
+    ...pendingJobs.map((job) => job.id),
+    planReady ? "plan" : "",
+    toVerify ? "verify" : "",
+    stuck ? "stuck" : "",
+  ]
     .filter(Boolean)
     .join(" ");
   // The welcome screen is read from its top: a short view must not open on its last lines, nor move
@@ -349,6 +391,8 @@ export function Conversation({
     if (!el) {
       // Outside the rendered window: render everything and retry; otherwise wait for the history.
       if (windowed && start > 0) setShowAll(true);
+      // It may be a comment folded with the work of its turn.
+      else openFolds([workHolding(items, (item) => item.kind === "assistant" && item.message.id === revealMessageId)]);
       return;
     }
     consumedReveal.current = revealMessageId;
@@ -362,7 +406,7 @@ export function Conversation({
     if (revealTimer.current) clearTimeout(revealTimer.current);
     revealTimer.current = setTimeout(() => el.classList.remove("revealed"), 1600);
     onRevealed?.();
-  }, [revealMessageId, chat.messages, onRevealed, showAll]);
+  }, [revealMessageId, chat.messages, onRevealed, showAll, stepOverrides]);
 
   // Pin to the bottom only when the conversation actually grows (a streamed token, a new
   // message, a new card). It runs only on identity changes, so an unrelated state change
@@ -389,7 +433,10 @@ export function Conversation({
       markProgrammaticScroll();
       el.scrollTop = el.scrollHeight;
     };
-    const observer = new ResizeObserver(stayAtEnd);
+    const observer = new ResizeObserver(() => {
+      viewHeight.current = el.clientHeight;
+      stayAtEnd();
+    });
     observer.observe(el);
     el.addEventListener("load", stayAtEnd, true);
     return () => {
@@ -462,13 +509,15 @@ export function Conversation({
   };
   const drawItem = (item: ConversationItem, q: string) => {
     const filteredOut = !!q && !itemSearchText(item).toLowerCase().includes(q);
+    // A call without the text stays closed: open, it would only push the matches away.
+    const found = filteredOut ? "" : q;
     switch (item.kind) {
       case "question":
         return <QuestionTurnCard key={item.key} part={item.part} searchQuery={q} filteredOut={filteredOut} />;
       case "tools":
-        return <ToolGroup key={item.key} parts={item.parts} state={chat} filteredOut={filteredOut} searchQuery={q} />;
+        return <ToolGroup key={item.key} parts={item.parts} state={chat} filteredOut={filteredOut} searchQuery={found} />;
       case "tool":
-        return <ToolCard key={item.key} part={item.part} state={chat} filteredOut={filteredOut} searchQuery={q} />;
+        return <ToolCard key={item.key} part={item.part} state={chat} filteredOut={filteredOut} searchQuery={found} />;
       case "assistant":
         return (
           <MessageView
@@ -498,6 +547,8 @@ export function Conversation({
             render={renderItem}
           />
         );
+      case "work":
+        return <WorkBlock key={item.key} item={item} filteredOut={filteredOut} searchQuery={q} render={renderItem} />;
       case "turnStats":
         return <TurnStatsRow key={item.key} stats={item.stats} models={models} />;
       case "message":
@@ -526,6 +577,9 @@ export function Conversation({
           onScroll={(e) => {
             const el = e.currentTarget as HTMLDivElement;
             const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+            // The composer grew since the last scroll to the end: nobody left it, and the resize
+            // observer, which runs after this event, is about to go back there.
+            if (!bottom && stick.current && el.clientHeight !== viewHeight.current) return;
             stick.current = bottom;
             setAtBottom((prev) => (prev === bottom ? prev : bottom));
             saveScroll(bottom);
@@ -649,6 +703,22 @@ export function Conversation({
               </button>
             </div>
           ))}
+          {toVerify && (
+            <div class="turn-hint">
+              <span>
+                {toVerify.failed
+                  ? t("checkFailed", toVerify.failed)
+                  : toVerify.files === 1
+                    ? t("notCheckedOne")
+                    : t("notChecked", toVerify.files)}
+              </span>
+              {!toVerify.failed && (
+                <button type="button" class="link-button" title={t("verifyChangesDetail")} onClick={onVerify}>
+                  {t("verifyChanges")}
+                </button>
+              )}
+            </div>
+          )}
           {planReady && (
             <div class="plan-ready" role="status">
               <IconCheck class="plan-ready-icon" />
@@ -699,7 +769,15 @@ export function Conversation({
               )}
             </aside>
           ))}
-          {openTurn && <LiveTurnRow stats={openTurn} />}
+          {stuck && onStepIn && (
+            <div class="turn-hint" role="status">
+              <span>{t("stuckCall", stuck.call, stuck.times)}</span>
+              <button type="button" class="link-button" onClick={onStepIn}>
+                {t("stepIn")}
+              </button>
+            </div>
+          )}
+          {openTurn && <LiveTurnRow stats={openTurn} activity={activity} since={activitySince} />}
           {chat.busy && chat.messages.at(-1)?.kind !== "assistant" && (
             <div class="typing" aria-label={t("thinking")}>
               <span />
@@ -715,9 +793,9 @@ export function Conversation({
           )}
         </div>
         {!atBottom && chat.messages.length > 0 && (
-          <button type="button" class="jump-latest" onClick={scrollToEnd}>
+          <button type="button" class="jump-latest" aria-label={t("jumpToLatest")} title={t("jumpToLatest")} onClick={scrollToEnd}>
             <IconChevron />
-            {t("jumpToLatest")}
+            {openTurn ? <LiveActivity activity={activity} since={activitySince} /> : t("jumpToLatest")}
           </button>
         )}
       </div>
@@ -728,24 +806,30 @@ export function Conversation({
 import { SetupWelcome } from "./banners";
 import { conversationItems, itemKey, itemSearchText, reuseItems } from "./conversationModel";
 import { SETUP_ERROR_KINDS } from "./setupErrors";
-import { StepBlock, StepControlContext } from "./stepFold";
+import { env } from "./env";
+import { StepBlock, StepControlContext, WorkBlock } from "./stepFold";
+import { liveActivity, stuckCall, uncheckedWork } from "./work";
 
 /**
  * The last turn was answered by the plan agent and ended cleanly: no failure or interruption after
  * it, no question or permission still open, and no newer prompt from the user.
  */
 export function planAwaitsImplementation(chat: Pick<ReturnType<typeof chatReducer>, "messages" | "permissions" | "forms">): boolean {
-  if (chat.permissions.length > 0 || chat.forms.length > 0) return false;
+  return endedWell(chat)?.agent === "plan";
+}
+
+/** The last reply, if it is complete, went well and waits for nothing. */
+function endedWell(chat: Pick<ReturnType<typeof chatReducer>, "messages" | "permissions" | "forms">) {
+  if (chat.permissions.length > 0 || chat.forms.length > 0) return undefined;
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     const message = chat.messages[i];
     if (message.kind === "notice") {
-      if (message.level === "error" || message.code === "interrupted" || message.code === "failed") return false;
+      if (message.level === "error" || message.code === "interrupted" || message.code === "failed") return undefined;
       continue;
     }
-    if (message.kind !== "assistant") return false;
-    return message.agent === "plan" && message.done && !message.error;
+    return message.kind === "assistant" && message.done && !message.error ? message : undefined;
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -784,7 +868,16 @@ function sameGroup(a?: StepGroup, b?: StepGroup): boolean {
 function stepKeyForTool(items: ConversationItem[], toolId: string): string | undefined {
   const holds = (item: ConversationItem): boolean =>
     (item.kind === "tool" && item.part.id === toolId) || (item.kind === "tools" && item.parts.some((p) => p.id === toolId));
-  for (const item of items) if (item.kind === "step" && item.details.some(holds)) return item.key;
+  for (const item of flatItems(items)) if (item.kind === "step" && item.details.some(holds)) return item.key;
+  return undefined;
+}
+
+/** The items as if no work were folded. */
+const flatItems = (items: ConversationItem[]) => items.flatMap((item) => (item.kind === "work" ? item.items : [item]));
+
+/** The fold of a finished turn that hides a given item. */
+function workHolding(items: ConversationItem[], match: (item: ConversationItem) => boolean): string | undefined {
+  for (const item of items) if (item.kind === "work" && item.items.some(match)) return item.key;
   return undefined;
 }
 

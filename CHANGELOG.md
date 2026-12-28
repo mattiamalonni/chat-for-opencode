@@ -103,6 +103,21 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **User — Clearer feedback:** copying a message shows a tick, checklists in a reply show what is done, the setup
   steps no longer tick what was not checked yet, and the welcome screen offers starters about the project when no file
   is open.
+- **User — What a turn did:** each step says what happened in it, errors included, instead of _Step 2_. When a turn of
+  three or more steps ends, its steps and comments are gathered in one line above the answer; a click opens them, and
+  `opencode.collapseFinishedTurns` turns this off. The search opens only the steps that hold the
+  text, thoughts and error messages included, even if you had closed them.
+- **User — While the agent works:** the last line says what is running and for how long, and so does the button that
+  brings you back to the latest message. At the end it shows time, cost and changed lines; click it for the model,
+  steps and tokens.
+- **User — Chat:** the chat no longer stops short of its last line when the composer grows, as with context chips on
+  two rows in a narrow panel.
+- **User — Unchecked changes:** when the agent changes code and ends without running any test or check, a line under the
+  reply says so and **Verify** asks it to run them.
+- **User — Stuck agent:** when the same command fails three times in a row, the chat offers to stop it and give a hint.
+- **User — Commands:** a command that returned an error is now marked as failed instead of completed.
+- **User — First start:** the chat no longer says that the OpenCode configuration changed when OpenCode creates its
+  own empty folder.
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 

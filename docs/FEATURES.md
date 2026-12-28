@@ -8,7 +8,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Streaming Markdown** with syntax highlighting and copy buttons on code blocks. While a reply
   streams only its current step is expanded; when the turn ends all its folds close, leaving the
   answer visible. Steps you open or fold by hand stay that way after a window reload. **Expand all
-  steps in this turn** and each **Step N** header reopen them; choices
+  steps in this turn** and the header of each step reopen them; choices
   are keyed per turn and never leak into another reply. A `mermaid` code block is drawn as a diagram
   (as an image, so it runs no script); **Source** in its header shows the code again, and a block that
   does not parse stays as code. The diagram library is loaded only for the first reply that needs it.
@@ -16,6 +16,19 @@ settings, see [REFERENCE.md](REFERENCE.md).
   the question or the answer to it, so the agent's work is not disturbed. The answer appears in a
   dashed card under the conversation, with its cost (counted in the session's totals by OpenCode),
   until you dismiss it; it belongs to its session and survives a window reload.
+- **What a turn did**: the header of a step says what happened in it (_Edited cart.ts · npm test failed_), so an
+  error shows without opening anything; its number is in the tooltip, and takes its place once the step is open. When a turn of three or more steps ends, its
+  steps and comments are gathered in one line above the answer (_5 steps · 1 file changed · 1 error_, where a call that failed and later went well is not an error): a click
+  opens them in their order. They stay open if you were reading them, if you had opened one, if the turn ended without an answer, or if a
+  comment is long enough to be the real answer; questions and your replies are never folded. Turn it off with
+  `opencode.collapseFinishedTurns`.
+- **Unchecked changes**: when a turn that changed code ends and no test, type check, linter or build ran after its
+  last edit, a line under the reply says so; **Verify** asks the agent to run the project's own checks and report,
+  without changing files. If a check ran and failed, the line names it. It recognises the usual tools and script
+  names (`npm test`, `cargo clippy`, `make lint`…), ignores edits to text and images, and stays silent when a
+  subagent or a command still running may have done the check.
+- **Stuck on the same error**: when the same call fails three times in a row, a line above the live footer offers to
+  stop the agent and give it a hint. A command counts as failed by its exit code, also in its card.
 - **Shell commands**: `!command` runs one command in the session's folder, as in OpenCode's TUI,
   without starting a turn. A card follows it while it runs and then shows its exit code (red when it
   failed, timed out or was stopped) with the output behind an **Output** expander. The command and
@@ -71,9 +84,10 @@ settings, see [REFERENCE.md](REFERENCE.md).
   or a subagent, an interrupted turn and a finished background command each raise a VS Code
   notification with an **Open chat** action. Successful turns still follow `notifyOnComplete` (off
   by default); failures and interruptions follow `notifyOnFailure`.
-- **Turn stats**: while the agent works, a live footer shows the start time, the time elapsed and the
-  steps so far. When the agent finishes, one badge summarises start/end clock times, steps, time to
-  the last step, tokens, cost and insertions/deletions. Click **+N / -N** to open all that turn's
+- **Turn stats**: while the agent works, a live footer says what it is doing (_Running npm test · 12s_)
+  and the time elapsed since the prompt; scrolled up, the button that goes back to the latest message says the
+  same. When the agent finishes, one badge shows start/end clock times, time to the last step, cost and
+  insertions/deletions; click the time and cost for the model, steps and tokens. Click **+N / -N** to open all that turn's
   changes in one read-only diff. **Stop** a response from the composer or the command palette, and
   **compact** a long session from the header's **…** menu, the usage panel or the command palette.
   `/compact [prompt]` does the same from the composer and sends the optional prompt in the same

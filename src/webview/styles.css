@@ -2050,17 +2050,58 @@ details[open] > summary > .chevron,
   }
 }
 
-/* The name of the model gives way first, then the figures; the button that opens the diff never does. */
+/* The figures give way; the button that opens the diff never does. */
 .turn-stats .turn-stats-text {
   display: flex;
 }
 
-.turn-stats-model {
-  flex: 0 1000000 auto;
-  min-width: 4ch;
-  max-width: 18ch;
+.turn-live .turn-stats-text {
+  display: flex;
+}
+
+/* Elapsed times stay readable next to a long command. */
+.live-activity {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-elapsed {
+  flex: none;
+  white-space: pre;
+}
+
+.jump-latest .live-activity {
+  max-width: 24ch;
+}
+
+.turn-stats-details {
+  margin: -2px 0 6px;
+  color: var(--oc-muted);
+  font-size: 0.8em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* The figures start at the left edge there: see the clock rules above. */
+@media (max-width: 440px) {
+  .turn-stats-details {
+    text-align: left;
+  }
+}
+
+button.turn-stats-figures {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.turn-stats-figures:hover {
+  color: var(--oc-text);
 }
 
 .turn-stats-figures {
@@ -2573,6 +2614,31 @@ details[open] > summary > .chevron,
 .step-fold-header:hover {
   color: var(--oc-text);
   background: var(--oc-hover);
+}
+
+/* One line whatever the command; the call that failed is the last to be cut. */
+.step-fold-header > .step-fold-label {
+  flex-shrink: 4;
+}
+
+.step-fold-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-fold-failed {
+  flex: 0 1 auto;
+  display: flex;
+  gap: 4px;
+  min-width: 12ch;
+  color: var(--vscode-errorForeground);
+  white-space: nowrap;
+}
+
+.work-fold > .step-fold-header {
+  max-width: 100%;
 }
 
 /* Expanded details read as one indented timeline instead of a stack of loud cards. */
@@ -3380,6 +3446,26 @@ button:disabled {
 }
 
 /* Hand-off card after a plan-agent turn: one click switches to Build and starts the work. */
+/* A quiet line about the turn, with one thing to do about it: same voice as its summary. */
+.turn-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 0 6px;
+  color: var(--oc-muted);
+  font-size: 0.85em;
+}
+
+.turn-hint > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.turn-hint > .link-button {
+  flex: none;
+  font: inherit;
+}
+
 .plan-ready {
   display: flex;
   align-items: center;

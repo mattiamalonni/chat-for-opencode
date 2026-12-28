@@ -34,14 +34,27 @@ export function useNow(active: boolean): number {
   return now;
 }
 
-/** The footer of a turn that is still running: when it started and how long it has taken so far. */
-export function LiveTurnRow({ stats }: { stats: TurnStats }) {
+/** "Running npm test · 12s"; the time is left out when it is not known since when, or not worth reading. */
+export function LiveActivity({ activity, since }: { activity: string; since?: number }) {
+  const t = useT();
+  const now = useNow(since !== undefined);
+  const elapsed = since === undefined ? 0 : now - since;
+  return (
+    <>
+      <span class="live-activity">{activity}</span>
+      {elapsed >= 3000 && <span class="live-elapsed">{` · ${formatDuration(elapsed, t)}`}</span>}
+    </>
+  );
+}
+
+/** The footer of a turn that is still running: what is going on now and how long the turn has taken so far. */
+export function LiveTurnRow({ stats, activity, since }: { stats: TurnStats; activity: string; since?: number }) {
   const t = useT();
   const now = useNow(true);
   const elapsed = formatDuration(now - stats.started, t);
   const startedAt = formatClock(stats.started);
   const steps = stats.steps && stats.steps > 0 ? (stats.steps === 1 ? t("stepCountOne") : t("stepCount", stats.steps)) : undefined;
-  const text = [t("running"), elapsed, steps].filter(Boolean).join(" · ");
+  const text = [t("running"), activity, elapsed, steps].filter(Boolean).join(" · ");
   return (
     <div class="turn-live" role="status" aria-label={`${t("turnStatsStarted", startedAt)} · ${text}`}>
       <span class="turn-stats-time" aria-hidden="true">
@@ -49,10 +62,13 @@ export function LiveTurnRow({ stats }: { stats: TurnStats }) {
       </span>
       <span class="turn-stats-line" aria-hidden="true" />
       <span class="turn-stats-text" aria-hidden="true">
-        {text}
+        <LiveActivity activity={activity} since={since} />
       </span>
       <span class="turn-stats-line" aria-hidden="true" />
-      <span class="turn-stats-time turn-stats-spinner" aria-hidden="true" />
+      <span class="turn-stats-time" aria-hidden="true">
+        {elapsed}
+      </span>
+      <span class="turn-stats-spinner" aria-hidden="true" />
     </div>
   );
 }
@@ -82,7 +98,10 @@ function StatsRow({ stats, ended, models }: { stats: TurnStats; ended: number; m
   const steps = stats.steps && stats.steps > 0 ? (stats.steps === 1 ? t("stepCountOne") : t("stepCount", stats.steps)) : undefined;
   const tokens = total && total > 0 ? t("tokens", formatTokens(total)) : undefined;
   const cost = stats.cost !== undefined && stats.cost > 0 ? `$${stats.cost.toFixed(stats.cost < 0.01 ? 4 : 2)}` : undefined;
-  const shown = [steps, duration, tokens, cost].filter((x): x is string => x !== undefined);
+  const shown = [duration, cost].filter((x): x is string => x !== undefined);
+  // Looked up now and then, so one click away instead of on every turn.
+  const details = [modelName, steps, tokens].filter((x): x is string => x !== undefined);
+  const [open, setOpen] = useState(false);
   const additions = stats.additions ?? 0;
   const deletions = stats.deletions ?? 0;
   const hasChanges = additions > 0 || deletions > 0;
@@ -106,44 +125,50 @@ function StatsRow({ stats, ended, models }: { stats: TurnStats; ended: number; m
     </>
   );
   return (
-    <div class="turn-stats" role="group" aria-label={summaryLabel}>
-      <span class="turn-stats-time" aria-hidden="true">
-        {startedAt}
-      </span>
-      <span class="turn-stats-line" aria-hidden="true" />
-      <span class="turn-stats-text">
-        {modelName !== undefined && (
-          <span class="turn-stats-model" title={modelName}>
-            {modelName}
-          </span>
-        )}
-        {shown.length > 0 && (
-          <span class="turn-stats-figures" title={shown.join(" · ")}>
-            {(modelName !== undefined ? " · " : "") + shown.join(" · ")}
-          </span>
-        )}
-        {hasChanges && (
-          <span class="turn-stats-changes">
-            {shown.length > 0 || modelName !== undefined ? " · " : ""}
-            {openable.length > 0 ? (
-              <button
-                type="button"
-                class="change-counts"
-                aria-label={t("openDiff")}
-                onClick={() => post({ type: "openDiffs", files: openable.map((f) => ({ file: f.file, patch: f.patch })) })}
-              >
-                {counts}
-              </button>
-            ) : (
-              counts
-            )}
-          </span>
-        )}
-      </span>
-      <span class="turn-stats-line" aria-hidden="true" />
-      <span class="turn-stats-time" aria-hidden="true">
-        {endedAt}
-      </span>
-    </div>
+    <>
+      <div class="turn-stats" role="group" aria-label={summaryLabel}>
+        <span class="turn-stats-time" aria-hidden="true">
+          {startedAt}
+        </span>
+        <span class="turn-stats-line" aria-hidden="true" />
+        <span class="turn-stats-text">
+          {details.length > 0 ? (
+            <button
+              type="button"
+              class="turn-stats-figures"
+              aria-expanded={open}
+              aria-label={`${shown.join(" · ")} · ${t("turnStatsDetails")}`}
+              onClick={() => setOpen(!open)}
+            >
+              {shown.join(" · ")}
+            </button>
+          ) : (
+            <span class="turn-stats-figures">{shown.join(" · ")}</span>
+          )}
+          {hasChanges && (
+            <span class="turn-stats-changes">
+              {" · "}
+              {openable.length > 0 ? (
+                <button
+                  type="button"
+                  class="change-counts"
+                  aria-label={t("openDiff")}
+                  onClick={() => post({ type: "openDiffs", files: openable.map((f) => ({ file: f.file, patch: f.patch })) })}
+                >
+                  {counts}
+                </button>
+              ) : (
+                counts
+              )}
+            </span>
+          )}
+        </span>
+        <span class="turn-stats-line" aria-hidden="true" />
+        <span class="turn-stats-time" aria-hidden="true">
+          {endedAt}
+        </span>
+      </div>
+      {open && <div class="turn-stats-details">{details.join(" · ")}</div>}
+    </>
   );
 }

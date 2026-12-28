@@ -1,3 +1,6 @@
+import { createContext } from "preact";
+import { useContext } from "preact/hooks";
+
 import { type ChatState, type TextPart, type UiAssistantMessage } from "../../shared/chatReducer";
 
 import { useT } from "../i18n";
@@ -30,7 +33,7 @@ export function AssistantView({
         p.kind === "tool" ? (
           <ToolCard key={p.key} part={p} state={state} searchQuery={searchQuery} />
         ) : p.kind === "reasoning" ? (
-          <Reasoning key={p.key} part={p} />
+          <Reasoning key={p.key} part={p} searchQuery={searchQuery} />
         ) : (
           <SearchableMarkdown key={p.key} text={p.text} query={searchQuery} />
         ),
@@ -85,20 +88,25 @@ export function AssistantStatus({
   );
 }
 
-export function Reasoning({ part }: { part: TextPart }) {
+/** True inside a step that holds nothing but thoughts: opening it already asked for them. */
+export const ThoughtsOpenContext = createContext(false);
+
+export function Reasoning({ part, searchQuery = "" }: { part: TextPart; searchQuery?: string }) {
   const t = useT();
+  const open = useContext(ThoughtsOpenContext);
+  const matches = !!searchQuery && part.text.toLowerCase().includes(searchQuery);
   if (!part.text.trim() && part.done) return null;
   return (
-    <details class="reasoning">
+    <details class="reasoning" open={matches || (open && part.done)}>
       <summary>
         <IconChevron class="chevron" />
         {part.done ? t("thoughts") : <span class="shimmer">{t("thinking")}…</span>}
       </summary>
-      <Markdown text={part.text} />
+      <SearchableMarkdown text={part.text} query={searchQuery} />
     </details>
   );
 }
 
 import { CopyButton } from "./copyButton";
-import { Markdown, SearchableMarkdown, visibleResponseText } from "./text";
+import { SearchableMarkdown, visibleResponseText } from "./text";
 import { ToolCard } from "./tools";

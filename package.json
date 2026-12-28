@@ -497,6 +497,11 @@
           "default": false,
           "markdownDescription": "%config.todoList%"
         },
+        "opencode.collapseFinishedTurns": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.collapseFinishedTurns%"
+        },
         "opencode.toolOutputLimit": {
           "type": "number",
           "default": 4000,
