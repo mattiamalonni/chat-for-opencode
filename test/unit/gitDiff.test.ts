@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { formatPromptDiff } from "../../src/chat/promptContext";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,5 +67,6 @@ describe("workingDiff", () => {
     expect(result!.diff.length).toBeLessThan(MAX_DIFF_CHARS + 200);
     expect(result!.truncated).toBe(true);
     expect(result!.untracked).toHaveLength(20);
+    expect(formatPromptDiff(result!)).toMatch(/f19\.ts and 20 more$/);
   });
 });

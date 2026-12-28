@@ -440,3 +440,27 @@ test("a turn that was compacted halfway shows its summary once, at the end", asy
   const below = await page.locator(".turn-stats").evaluate((el) => el.getBoundingClientRect().top);
   expect(below).toBeGreaterThan(await page.getByText("second half").evaluate((el) => el.getBoundingClientRect().top));
 });
+
+test("a request that arrives while an answer is being written leaves the question and its keys alone", async ({ page }) => {
+  const field = { key: "why", type: "string", title: "Why?", required: true };
+  await host(page, {
+    type: "event",
+    event: { type: "form.created", data: { form: { id: "frm_1", sessionID: A, title: "Question", mode: "form", fields: [field] } } },
+  } as unknown as HostMessage);
+  const answer = page.locator(".attention-overlay input.text-input");
+  await answer.click();
+  await page.keyboard.type("see chapter ");
+  await host(page, {
+    type: "event",
+    event: { type: "permission.asked", data: { id: "per_1", sessionID: A, action: "shell", resources: ["rm -rf build"], save: ["*"] } },
+  } as HostMessage);
+  await expect(page.locator(".attention-count")).toHaveText(STRINGS.attentionCount.replace("{0}", "2").replace("{1}", "2"));
+  await page.waitForTimeout(500);
+  await page.keyboard.type("1 and 3");
+  expect(await posted(page, "permissionReply")).toEqual([]);
+  await expect(answer).toHaveValue("see chapter 1 and 3");
+
+  // Once the question is answered the request takes its place.
+  await host(page, { type: "event", event: { type: "form.replied", data: { sessionID: A, id: "frm_1" } } } as HostMessage);
+  await expect(page.locator(".attention-overlay .card.permission")).toBeVisible();
+});
