@@ -66,7 +66,10 @@ export class ChatViews implements vscode.Disposable {
     // The live stream has no replay: top up incrementally when a view is shown again so a chat left
     // open in the background cannot drift from the server while it was hidden.
     const shown = () => {
-      if (this.all.has(view) && view.visible) this.onShown(view);
+      if (!this.all.has(view)) return;
+      if (view.visible) this.onShown(view);
+      // VS Code discards the script of a hidden view: it says `ready` again once it is rebuilt.
+      else this.ready.delete(view);
     };
     const onVisibility = "onDidChangeVisibility" in view ? view.onDidChangeVisibility(shown) : view.onDidChangeViewState(shown);
     this.subscriptions.set(view, vscode.Disposable.from(sub, onDispose, onVisibility));
@@ -96,7 +99,20 @@ export class ChatViews implements vscode.Disposable {
       void target.webview.postMessage(msg).then(undefined, () => undefined);
       return;
     }
-    const key = target ?? "next";
+    this.hold(target ?? "next", msg);
+  }
+
+  /** Like `post`, for a message that follows a command showing the chat: held for a view still loading. */
+  postWhenReady(msg: HostMessage): void {
+    for (const listener of this.listeners) listener(msg);
+    if (!this.sidebar) this.hold("next", msg);
+    for (const view of this.all) {
+      if (this.ready.has(view)) void view.webview.postMessage(msg).then(undefined, () => undefined);
+      else if (view === this.sidebar) this.hold(view, msg);
+    }
+  }
+
+  private hold(key: ChatWebview | "next", msg: HostMessage): void {
     this.queued.set(key, [...(this.queued.get(key) ?? []), msg]);
   }
 

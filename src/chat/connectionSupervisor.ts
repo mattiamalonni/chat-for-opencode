@@ -85,6 +85,8 @@ export class ConnectionSupervisor {
     this.stream?.close();
     this.stream = undefined;
     this.client = undefined;
+    // The next stream comes with a full load of its own.
+    this.wasDisconnected = false;
   }
 
   get isLoaded(): boolean {
@@ -185,7 +187,6 @@ export class ConnectionSupervisor {
     this.connecting = undefined;
     this.closeStream();
     this.clearLoaded();
-    this.wasDisconnected = false;
     this.serverSub?.();
     this.serverSub = undefined;
     this.server = undefined;

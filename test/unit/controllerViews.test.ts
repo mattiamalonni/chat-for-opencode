@@ -91,6 +91,36 @@ describe("posting to the view an action came from", () => {
     expect(sidebar.received).toEqual([openTools]);
   });
 
+  it("holds the message again while a hidden sidebar is being rebuilt", () => {
+    const views = makeViews();
+    const sidebar = talkingView("sidebar");
+    views.attachView(sidebar as never);
+    sidebar.send({ type: "ready" });
+    // VS Code discards the script of a hidden view and loads it again when it is shown.
+    sidebar.visible = false;
+    sidebar.fire("shown");
+    sidebar.visible = true;
+    sidebar.fire("shown");
+    views.postToActive(openTools as never);
+    expect(sidebar.received).toEqual([]);
+    sidebar.send({ type: "ready" });
+    expect(sidebar.received).toEqual([openTools]);
+  });
+
+  it("reaches every view for a search result, waiting for a sidebar still loading", () => {
+    const views = makeViews();
+    const sidebar = talkingView("sidebar");
+    const tab = talkingView("panel");
+    views.attachView(sidebar as never);
+    views.attachView(tab as never);
+    tab.send({ type: "ready" });
+    views.postWhenReady({ type: "focusInput" });
+    expect([tab.received, sidebar.received]).toEqual([[{ type: "focusInput" }], []]);
+    sidebar.send({ type: "ready" });
+    expect(sidebar.received).toEqual([{ type: "focusInput" }]);
+    expect(tab.received).toHaveLength(1);
+  });
+
   it("targets the active editor tab, not every chat view", () => {
     const views = makeViews();
     const sidebar = talkingView("sidebar");
