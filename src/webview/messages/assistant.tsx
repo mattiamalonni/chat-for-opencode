@@ -1,9 +1,7 @@
 import { type ChatState, type TextPart, type UiAssistantMessage } from "../../shared/chatReducer";
 
 import { useT } from "../i18n";
-import { IconChevron, IconCopy, IconError, IconWarning } from "../icons";
-
-import { post } from "../vscode";
+import { IconChevron, IconError, IconWarning } from "../icons";
 
 export function AssistantView({
   message,
@@ -39,16 +37,12 @@ export function AssistantView({
       )}
       {showStatus && <AssistantStatus message={message} typing={message.parts.length === 0} />}
       <div class="turn-actions assistant-actions">
-        <button
-          type="button"
-          class="icon-button copy-response tooltip-host"
-          data-tooltip={t("copyResponse")}
-          aria-label={t("copyResponse")}
+        <CopyButton
+          class="copy-response"
+          label={t("copyResponse")}
           disabled={!message.done || message.parts.length === 0}
-          onClick={() => post({ type: "copy", text: visibleResponseText(message) })}
-        >
-          <IconCopy />
-        </button>
+          text={() => visibleResponseText(message)}
+        />
       </div>
     </article>
   );
@@ -105,5 +99,6 @@ export function Reasoning({ part }: { part: TextPart }) {
   );
 }
 
+import { CopyButton } from "./copyButton";
 import { Markdown, SearchableMarkdown, visibleResponseText } from "./text";
 import { ToolCard } from "./tools";

@@ -38,12 +38,13 @@ export function InboxPanel(props: {
                 {text}
               </span>
               {item.delivery === "queue" && <span class="inbox-delivery">{t("inboxDeliveryQueue")}</span>}
+              {/* The list scrolls: a CSS tooltip inside it would be cut off, so they use the native one. */}
               <span class="inbox-actions">
                 {item.delivery === "queue" && (
                   <button
                     type="button"
-                    class="icon-button tooltip-host"
-                    data-tooltip={t("inboxSendNow")}
+                    class="icon-button"
+                    title={t("inboxSendNow")}
                     aria-label={t("inboxSendNow")}
                     onClick={() => props.onSendNow(item)}
                   >
@@ -53,8 +54,8 @@ export function InboxPanel(props: {
                 {editable && (
                   <button
                     type="button"
-                    class="icon-button tooltip-host"
-                    data-tooltip={t("inboxEdit")}
+                    class="icon-button"
+                    title={t("inboxEdit")}
                     aria-label={t("inboxEdit")}
                     onClick={() => props.onEdit(item)}
                   >
@@ -63,8 +64,8 @@ export function InboxPanel(props: {
                 )}
                 <button
                   type="button"
-                  class="icon-button tooltip-host"
-                  data-tooltip={t("inboxRemove")}
+                  class="icon-button"
+                  title={t("inboxRemove")}
                   aria-label={t("inboxRemove")}
                   onClick={() => props.onRemove(item)}
                 >
@@ -125,7 +126,7 @@ export function ChangesPanel({ files, onDismiss }: { files: FileDiff[]; onDismis
       <div class="changes-actions">
         <button
           type="button"
-          class="icon-button view-all-changes"
+          class="icon-button tooltip-host view-all-changes"
           aria-label={t("viewAllChanges")}
           data-tooltip={t("viewAllChanges")}
           onClick={() =>

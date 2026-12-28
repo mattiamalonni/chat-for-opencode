@@ -3,7 +3,7 @@ import { type ChatState, type UiMessage, type UiNotice, type UiUserMessage } fro
 import type { ActionId } from "../../shared/protocol";
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
-import { IconCopy, IconError, IconInfo, IconRefresh, IconRevert, IconSelection, IconWarning } from "../icons";
+import { IconError, IconInfo, IconRefresh, IconRevert, IconSelection, IconWarning } from "../icons";
 
 import { post } from "../vscode";
 
@@ -29,15 +29,7 @@ export function MessageView({
     return (
       <article class={`msg user${hidden}`} aria-label={t("you")} data-message-id={message.id}>
         <div class="turn-actions">
-          <button
-            type="button"
-            class="icon-button copy-prompt tooltip-host"
-            data-tooltip={t("copyPrompt")}
-            aria-label={t("copyPrompt")}
-            onClick={() => post({ type: "copy", text: message.text })}
-          >
-            <IconCopy />
-          </button>
+          <CopyButton class="copy-prompt" label={t("copyPrompt")} text={() => message.text} />
           <button
             type="button"
             class="icon-button regenerate-turn tooltip-host"
@@ -236,5 +228,6 @@ export function ActionButton({ id }: { id: ActionId }) {
 }
 
 import { AssistantView } from "./assistant";
+import { CopyButton } from "./copyButton";
 
 import { fileNameOf, Highlight } from "./text";

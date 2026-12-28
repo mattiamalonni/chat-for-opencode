@@ -76,20 +76,19 @@ function ErrorBlock({ error, onDismiss }: { error: UiError; onDismiss?: () => vo
  */
 export function SetupWelcome({ error }: { error: UiError }) {
   const t = useT();
-  const steps: Array<{ label: string; done: boolean; action?: ActionId }> = [
+  // The steps are checked in this order: nothing is known yet about those after the one that failed.
+  const failed = error.kind === "noProvider" ? 2 : error.kind === "startFailed" ? 1 : 0;
+  const steps: Array<{ label: string; action?: ActionId }> = [
     {
       label: t("setupTrust"),
-      done: error.kind !== "untrustedWorkspace" && error.kind !== "noWorkspace",
       action: error.kind === "noWorkspace" ? "openFolder" : error.kind === "untrustedWorkspace" ? "trustWorkspace" : undefined,
     },
     {
       label: t("setupInstall"),
-      done: error.kind !== "startFailed",
       action: error.kind === "startFailed" ? "install" : undefined,
     },
     {
       label: t("setupProvider"),
-      done: error.kind !== "noProvider",
       action: error.kind === "noProvider" ? "login" : undefined,
     },
   ];
@@ -98,11 +97,12 @@ export function SetupWelcome({ error }: { error: UiError }) {
       <h2>{t("setupTitle")}</h2>
       <p>{t("setupBody")}</p>
       <ol class="setup-steps">
-        {steps.map((step) => (
-          <li class={step.done ? "done" : "pending"} key={step.label}>
+        {steps.map((step, i) => (
+          <li class={i < failed ? "done" : i === failed ? "pending" : "todo"} key={step.label}>
             <span class="setup-step-icon" aria-hidden="true">
-              {step.done ? <IconCheck /> : <IconError />}
+              {i < failed ? <IconCheck /> : i === failed ? <IconError /> : <span class="setup-step-todo" />}
             </span>
+            <span class="sr-only">{t(i < failed ? "completed" : "pending")}</span>
             <span class="setup-step-label">{step.label}</span>
             {step.action && <ActionButton id={step.action} />}
           </li>

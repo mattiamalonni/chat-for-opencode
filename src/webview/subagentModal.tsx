@@ -5,7 +5,7 @@ import { isImeKey } from "../shared/keys";
 import { type SubagentState } from "../shared/subagents";
 import { AttentionOverlay } from "./attentionOverlay";
 
-import { isolateKeys } from "./env";
+import { chord, isolateKeys } from "./env";
 import { useT } from "./i18n";
 import { IconChevron, IconClose, IconSend, IconStop } from "./icons";
 
@@ -199,11 +199,17 @@ export function SubagentModal({
                   <IconStop />
                 </button>
               )}
-              <button type="submit" class="send" disabled={!reply.trim()} title={t("subagentSend")} aria-label={t("subagentSend")}>
+              <button
+                type="submit"
+                class="send"
+                disabled={!reply.trim()}
+                title={busy ? t("queueSend") : t("subagentSend")}
+                aria-label={busy ? t("queueSend") : t("subagentSend")}
+              >
                 <IconSend />
               </button>
             </div>
-            {busy && <div class="subagent-composer-hint">{t("queueHint")}</div>}
+            {busy && <div class="subagent-composer-hint">{t("queueHint", chord(""))}</div>}
           </form>
         )}
       </div>

@@ -215,12 +215,27 @@ export function Composer(props: ComposerProps) {
     setHistoryIndex(null);
   }, [props.insertion]);
 
-  useEffect(() => {
+  const placeholder = props.locked ? t("inputLocked") : t("inputPlaceholder");
+  const fitHeight = () => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
-  }, [text]);
+  };
+  useEffect(fitHeight, [text, placeholder]);
+  // A side bar made narrower wraps the same text on more lines.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitHeight();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!mention) return;
@@ -548,7 +563,7 @@ export function Composer(props: ComposerProps) {
             class="input"
             rows={2}
             value={text}
-            placeholder={t("inputPlaceholder")}
+            placeholder={placeholder}
             aria-label={t("inputLabel")}
             aria-autocomplete="list"
             aria-expanded={!!mention}

@@ -61,6 +61,10 @@ const marked = new Marked({
         `<pre><code class="hljs${language ? ` language-${escapeHtml(language)}` : ""}">${highlight(text, language)}</code></pre></div>`
       );
     },
+    // An `<input>` is dropped by the sanitiser, and with it what is done and what is not.
+    checkbox({ checked }: Tokens.Checkbox): string {
+      return `<span class="task-box${checked ? " done" : ""}">${checked ? "☑" : "☐"}</span> `;
+    },
   },
 });
 

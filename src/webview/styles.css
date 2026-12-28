@@ -390,7 +390,7 @@ details[open] > summary > .chevron,
   content: attr(data-tooltip);
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
+  right: calc(-1 * var(--tip-shift, 0px));
   z-index: 20;
   padding: 4px 8px;
   border: 1px solid var(--oc-line);
@@ -404,8 +404,9 @@ details[open] > summary > .chevron,
   line-height: 1.25;
   /* Measure at natural width so the side-picker logic below sees the real size even while hidden,
      then cap it so long labels wrap instead of growing past the view. */
+  box-sizing: border-box;
   width: max-content;
-  max-width: min(260px, calc(100vw - 16px));
+  max-width: min(278px, calc(100vw - 16px));
   white-space: normal;
   pointer-events: none;
   opacity: 0;
@@ -1643,7 +1644,8 @@ details[open] > summary > .chevron,
 .conversation-wrap {
   position: relative;
   flex: 1;
-  min-height: 0;
+  /* The panels docked below never cover the chat entirely. */
+  min-height: min(72px, 6vh);
   display: flex;
   flex-direction: column;
 }
@@ -1814,8 +1816,32 @@ details[open] > summary > .chevron,
   color: var(--oc-warning);
 }
 
+/* Not known yet: the step before it has to work first. */
+.setup-step-todo {
+  width: 14px;
+  height: 14px;
+  margin: 1px;
+  border: 1px solid var(--oc-line-strong);
+  border-radius: 50%;
+}
+
 .setup-step-label {
   flex: 1;
+}
+
+/* Too narrow for the label and its action side by side: the action goes under the label. */
+@media (max-width: 440px) {
+  .setup-steps li {
+    flex-wrap: wrap;
+  }
+
+  .setup-step-label {
+    flex-basis: calc(100% - 26px);
+  }
+
+  .setup-steps li > .link-button {
+    margin-left: 26px;
+  }
 }
 
 .welcome-starter {
@@ -2024,13 +2050,30 @@ details[open] > summary > .chevron,
   }
 }
 
-/* A friendly model name can be long: keep the one-line footer inside narrow panels. */
+/* The name of the model gives way first, then the figures; the button that opens the diff never does. */
+.turn-stats .turn-stats-text {
+  display: flex;
+}
+
 .turn-stats-model {
-  display: inline-block;
+  flex: 0 1000000 auto;
+  min-width: 4ch;
   max-width: 18ch;
   overflow: hidden;
   text-overflow: ellipsis;
-  vertical-align: bottom;
+}
+
+.turn-stats-figures {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turn-stats-changes {
+  flex: none;
+  white-space: pre;
 }
 
 /* Insertion/deletion counts double as a button that opens the relevant diffs. */
@@ -2081,6 +2124,25 @@ details[open] > summary > .chevron,
 
 .md li::marker {
   color: var(--oc-muted);
+}
+
+/* A checklist: the box takes the place of the bullet. */
+.md li:is(:has(> .task-box), :has(> p > .task-box)) {
+  list-style: none;
+}
+
+.md .task-box {
+  display: inline-block;
+  width: 1.3em;
+  margin-left: -1.3em;
+  /* One font for both boxes, or the empty one comes out smaller. */
+  font-family: "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", sans-serif;
+  line-height: 1;
+  color: var(--oc-muted);
+}
+
+.md .task-box.done {
+  color: var(--oc-success);
 }
 
 .md :is(h1, h2, h3, h4, h5, h6) {
@@ -3345,6 +3407,21 @@ button:disabled {
   color: var(--oc-muted);
 }
 
+/* Too narrow for the text and the button side by side: the button goes under the text. */
+@media (max-width: 440px) {
+  .plan-ready {
+    flex-wrap: wrap;
+  }
+
+  .plan-ready-body {
+    flex-basis: calc(100% - 28px);
+  }
+
+  .plan-ready > button {
+    margin-left: 28px;
+  }
+}
+
 /* A background shell keeps the turn idle, so the waiting card is explicit in the transcript. */
 .waiting-shell {
   display: flex;
@@ -3470,6 +3547,15 @@ button:disabled {
   background: var(--oc-surface);
 }
 
+/* In a short view the docked panels give way first, down to their title, then the request; the
+   composer never does: it holds Stop and Send. */
+.panel,
+.changes-panel {
+  flex: 0 1000 auto;
+  min-height: 34px;
+  overflow-y: auto;
+}
+
 .panel > summary {
   color: var(--oc-muted);
 }
@@ -3504,7 +3590,11 @@ button:disabled {
    Its actions row sits over the summary and remains usable either way. */
 .changes-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
   margin: 0 8px;
+  /* The panel inside scrolls: here it would cut the tooltips of the actions. */
+  overflow: visible;
 }
 
 .changes-panel > .panel {
@@ -3600,10 +3690,11 @@ button:disabled {
 /* Docked between the conversation and the composer so a pending request is never hidden inside a
    folded step. Only layout is custom: colours and borders come from the active VS Code theme. */
 .attention-overlay {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 140px;
   max-height: 55vh;
   margin: 6px 8px;
   overflow: hidden;
@@ -3678,8 +3769,8 @@ button:disabled {
   margin-top: 2px;
 }
 
-/* The answer stays in reach while a long diff scrolls under it. */
-.attention-body .card.permission .card-actions {
+/* The answer stays in reach while a long diff or a list of options scrolls under it. */
+.attention-body .card:is(.permission, .question) .card-actions {
   position: sticky;
   bottom: 0;
   margin: -2px -14px -14px;
@@ -3732,6 +3823,7 @@ button:disabled {
 }
 
 .composer {
+  flex: none;
   padding: 8px 8px 7px;
 }
 
@@ -3915,7 +4007,8 @@ button:disabled {
   width: 100%;
   resize: none;
   min-height: 40px;
-  max-height: 240px;
+  /* A long draft in a short view, such as the bottom panel, must leave room for Send. */
+  max-height: clamp(40px, 100vh - 210px, 240px);
   padding: 6px 8px;
   border: none;
   background: transparent;
@@ -4094,8 +4187,17 @@ button:disabled {
   }
 }
 
+/* Only the resting tip goes: what Enter does now, or why the chat is waiting, gets its own line. */
 @media (max-width: 300px) {
+  .drop-hint {
+    flex-wrap: wrap;
+  }
+
   .drop-hint > span {
+    flex: 1 0 100%;
+  }
+
+  .drop-hint > .drop-hint-idle {
     display: none;
   }
 }
@@ -4143,8 +4245,8 @@ button:disabled {
   color: var(--oc-danger);
 }
 
-/* The steer button sits next to Stop while the agent is working. */
-.send.steer {
+/* The send button sits next to Stop while the agent is working. */
+.send.queue {
   margin-left: 4px;
 }
 
@@ -5036,4 +5138,41 @@ body:is(.vscode-high-contrast, .vscode-high-contrast-light) .send {
 
 body.vscode-high-contrast .file-icon {
   color: var(--vscode-foreground);
+}
+
+/* The chat in the bottom panel: a request and the composer with Stop take all the height there is. */
+@media (max-height: 440px) {
+  .conversation-wrap {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  :is(.panel, .changes-panel):has(~ .attention-overlay),
+  .attention-overlay ~ .panel,
+  .attention-overlay ~ .composer .drop-hint {
+    display: none;
+  }
+
+  .attention-overlay {
+    min-height: 110px;
+    margin-block: 4px;
+  }
+
+  /* What is being allowed has to be readable above the buttons. */
+  .attention-body .card {
+    padding: 8px 14px;
+    gap: 6px;
+  }
+
+  .attention-body .card:is(.permission, .question) .card-actions {
+    margin-bottom: -8px;
+    padding: 6px 14px 8px;
+  }
+}
+
+@media (max-height: 340px) {
+  .attention-overlay ~ .composer .input {
+    min-height: 32px;
+    max-height: 32px;
+  }
 }

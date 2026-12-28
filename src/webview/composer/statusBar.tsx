@@ -3,9 +3,13 @@ import { useState } from "preact/hooks";
 
 import { ContextMeter } from "../contextMeter";
 import { UsagePanel, type UsageData } from "../usagePanel";
+import { chord } from "../env";
 import { useT } from "../i18n";
 import { IconFork, IconShield } from "../icons";
 import { post } from "../vscode";
+
+/** A `!command` for the shell; the `!` alone is not one yet. */
+export const isShellCommand = (text: string) => /^!\s*\S/.test(text);
 
 export function StatusBar(props: {
   busy: boolean;
@@ -26,19 +30,24 @@ export function StatusBar(props: {
   const { text, currentModel } = props;
   const t = useT();
   const [usageOpen, setUsageOpen] = useState(false);
+  // Everything but the resting tip matters now, so it stays in a narrow view too.
+  const hint = props.waitingShell
+    ? t("waitingForShellHint")
+    : props.disabled && text.trim()
+      ? t("notReadyHint")
+      : isShellCommand(text)
+        ? t("shellHint")
+        : props.busy && text.trim()
+          ? t("queueHint", chord(""))
+          : undefined;
   const toggleUsage = props.usage ? () => setUsageOpen((open) => !open) : undefined;
   return (
     <div class="drop-hint">
-      <span class={props.waitingShell ? "drop-hint-waiting" : undefined} role={props.waitingShell ? "status" : undefined}>
-        {props.waitingShell
-          ? t("waitingForShellHint")
-          : props.disabled && text.trim()
-            ? t("notReadyHint")
-            : /^!\s*\S/.test(text)
-              ? t("shellHint")
-              : props.busy && text.trim()
-                ? t("queueHint")
-                : t("dropFilesHint")}
+      <span
+        class={props.waitingShell ? "drop-hint-waiting" : hint ? undefined : "drop-hint-idle"}
+        role={props.waitingShell ? "status" : undefined}
+      >
+        {hint ?? t("dropFilesHint")}
       </span>
       <div class="drop-hint-tools">
         <button
