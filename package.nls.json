@@ -30,7 +30,7 @@
   "config.sessionListLayout.side": "A column beside the conversation, or a drawer when the view is narrow.",
   "config.showWhatsNew": "Open **What's New** (the user-facing changes of the latest releases) in its own editor tab after the extension is updated. The page has a checkbox for this same setting. It can always be reopened from the **…** menu of the OpenCode view or with _OpenCode: What's New_.",
   "config.todoList": "Enable OpenCode's experimental `todowrite` tool in the embedded host, so the agent can keep a todo list that the chat shows as a panel. Off by default because it adds a tool to every session. Takes effect after a window reload; it has no effect on a server reached through `#opencode.endpoint#`, which reads its own `experimental.todo` setting.",
-  "config.collapseFinishedTurns": "When a turn of three or more steps ends, gather its steps and comments in one line above the answer. Click the line to read them. Disable it to keep every step in sight.",
+  "config.collapseFinishedTurns": "From the third step of a turn on, gather its steps and comments in one line above the latest one, then above the answer. Click the line to read them. Disable it to keep every step in sight.",
   "config.toolOutputLimit": "Characters of a tool's output shown inline before the **Show all output** button. Raise it to review long command output without expanding every card.",
   "config.notifyOnComplete": "Show a notification when a turn finishes while the chat is hidden, with an action to open it. Off by default to avoid noise on long sessions.",
   "config.notifyOnFailure": "Show a notification when a turn fails while the chat is hidden, with an action to open it.",

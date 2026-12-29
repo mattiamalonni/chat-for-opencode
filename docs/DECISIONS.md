@@ -223,3 +223,25 @@ actions, tools and the embedded host's messages, `trace` adds every request and 
   because its `info` is mostly file watchers.
 - **Never logged:** prompts, replies, tool input, process arguments, sign-in addresses. Credentials
   inside third-party error messages are masked by `redact`, the home folder becomes `~`.
+
+## D25 — A running turn shows its latest calls, not its log
+
+The fold of the current step used to be open while it streamed. A model that works without prose makes one
+fold of the whole turn, so it stayed open in full: a column of "Thoughts" and "3 tool calls". The protocol's
+units (step, thought, call) are not what the reader looks for, which is what is going on, what went wrong
+and the outcome.
+
+- **Live:** a summary and the latest three calls. Less history is in sight without a click; the summary and the
+  live row are enough to tell that the work goes on.
+- **Open:** one flat list. Groups of adjacent calls are gone: they cost a click and only told a count.
+- **Titles** come from the thoughts themselves, not from a model call. When the first sentences are too short
+  to say anything, the row falls back to "Thoughts".
+- **Marks:** the icon of a row says what kind of work it is and colour is kept for what needs a look (running,
+  waiting, failed). Success is the norm and has no tick; the chevron takes the place of the icon only under the
+  pointer, on focus and while the row is open. Repeated on every row, both were noise.
+- **Comments:** a model that comments on each step used to leave a sentence and a summary per step until the turn
+  ended. Past comments now join the summary as they are overtaken. A short but important one is a click away; one
+  of 500 characters or more stays out. The point where the summary ends is frozen while the reader is scrolled up.
+- **Repeats** merge only when adjacent and equal, so the order of the work is never rearranged. Runs of different
+  reads and searches are not grouped: it would bring back the nesting removed above. A failure followed by the
+  same call going well reads as gone well, with the attempts inside.

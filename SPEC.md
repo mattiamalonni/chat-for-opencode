@@ -126,18 +126,29 @@ OpenCode uses to load a skill; unrelated slash commands remain unchanged.
 
 OpenCode emits one assistant message per step. Each step's prose stays in the conversation while its
 thoughts and tool calls go into a collapsible labelled **Step N** (or **Steps N–M** when consecutive
-textless steps share one fold). Prose breaks a run, so a thought emitted after a sentence stays below
+textless steps share one fold), one row per call; the first sentence of a thought (`thoughtTitle`)
+heads the calls after it. A compaction in the middle of a turn is a row of the fold: it neither splits
+the turn nor restarts the step count. Prose breaks a run, so a thought emitted after a sentence stays below
 it in its own fold. An answered `question` tool call is prose too: it stays visible at the point where
 it was asked, with its answer read from the server's tool result, so it survives a reload or another
 workspace. While pending, the call keeps its ordinary tool card with an attention marker pointing to
 the overlay, so the actionable card is still shown only once.
 
-While a turn streams, only the current step's fold is expanded. As soon as the turn ends, every fold
-in it closes — including the last step's — leaving the answer's prose on screen. Finished turns
+Folds start closed. While a turn streams, its last one shows a tail (`liveTail`): the latest three
+calls, those still running or waiting for the user, and any the reader has opened. It never opens in
+full by itself, because a model that works without prose makes a single fold of the whole turn. As
+soon as the turn ends the tail goes, leaving the answer's prose on screen. Finished turns
 therefore start folded; **Expand all / Collapse all steps in this turn** toggles them together and
 each header toggles its own fold. Search temporarily opens folds that contain a hit. Manual overrides
-are keyed by the turn's first assistant message id plus the fold indices, so expanding or collapsing
+are keyed by the turn's first assistant message id plus the fold's first step, so a fold opened by hand
+stays open as it grows and expanding or collapsing
 one reply never changes the automatic state of another.
+
+From the third step of a turn, `foldWork` gathers everything before the latest comment (or the answer) in a
+`work` item, also while the turn runs. Questions and texts of 500 characters or more stay out and split it. While
+the reader is scrolled up, `keepFrom` (the first block that was in sight, from `firstInSight`) holds the cut where
+it was. `mergeRepeats` joins adjacent equal calls at render time only: the model, the counts and the search still
+see each of them.
 
 ### Changed files and cost
 

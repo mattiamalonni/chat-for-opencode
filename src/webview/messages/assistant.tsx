@@ -96,17 +96,36 @@ export function Reasoning({ part, searchQuery = "" }: { part: TextPart; searchQu
   const open = useContext(ThoughtsOpenContext);
   const matches = !!searchQuery && part.text.toLowerCase().includes(searchQuery);
   if (!part.text.trim() && part.done) return null;
+  const title = part.done ? thoughtTitle(part.text) : undefined;
+  // A thought of one sentence is all in its title: there is nothing to open.
+  if (title && part.text.trim().replace(/[.:。：]+$/, "") === title)
+    return (
+      <div class="reasoning whole">
+        <SearchableMarkdown text={part.text} query={searchQuery} />
+      </div>
+    );
   return (
     <details class="reasoning" open={matches || (open && part.done)}>
       <summary>
+        {part.done ? (
+          <>
+            {/* Open, the text right below starts with its title. */}
+            <span class="reasoning-title" title={title}>
+              {title ?? t("thoughts")}
+            </span>
+            <span class="reasoning-open">{t("thoughts")}</span>
+          </>
+        ) : (
+          <span class="shimmer">{t("thinking")}…</span>
+        )}
         <IconChevron class="chevron" />
-        {part.done ? t("thoughts") : <span class="shimmer">{t("thinking")}…</span>}
       </summary>
       <SearchableMarkdown text={part.text} query={searchQuery} />
     </details>
   );
 }
 
+import { thoughtTitle } from "../work";
 import { CopyButton } from "./copyButton";
 import { SearchableMarkdown, visibleResponseText } from "./text";
 import { ToolCard } from "./tools";

@@ -2,10 +2,10 @@ import {
   selectTurnFileChanges,
   selectTurnFiles,
   type TextPart,
-  type ToolPart,
   type TurnStats,
   type UiAssistantMessage,
   type UiMessage,
+  type UiNotice,
 } from "../shared/chatReducer";
 
 import { isQuestionTool, questionSearchText } from "../shared/questionTool";
@@ -87,8 +87,8 @@ function splitStep(items: ConversationItem[]): StepPiece[] {
 /**
  * Consecutive thoughts/tools collapse into one fold; prose breaks the run and stays where the
  * model produced it. This keeps the common "think then speak" order (details above the answer)
- * without reordering a thought that arrived after a sentence. The live step's fold stays expanded
- * while the turn streams; finished ones collapse.
+ * without reordering a thought that arrived after a sentence. Only the last fold can be live: a silent
+ * model makes a single one of all its steps, and it shows its latest calls instead of every one.
  */
 function stepBlocks(groups: ConversationItem[][], liveIndex: number, turnKey = ""): ConversationItem[] {
   const out: ConversationItem[] = [];
@@ -99,16 +99,20 @@ function stepBlocks(groups: ConversationItem[][], liveIndex: number, turnKey = "
 
   const flushPending = () => {
     if (pendingFrom < 0) return;
-    out.push({
-      kind: "step",
-      // `pendingFrom`/`pendingTo` restart at 0 for every turn: without the turn key, an override
-      // made in one reply would silently drive the auto fold state of a later one.
-      key: `steps:${turnKey}:${pendingFrom}:${pendingTo}:${foldSeq++}`,
-      index: pendingFrom,
-      lastIndex: pendingTo,
-      details: pending,
-      live: liveIndex >= pendingFrom && liveIndex <= pendingTo,
-    });
+    // Nothing to fold in a compaction between two sentences: it already is a single line.
+    if (pending.every((item) => item.kind === "message")) out.push(...pending);
+    else
+      out.push({
+        kind: "step",
+        // `pendingFrom` restarts at 0 for every turn: without the turn key, an override made in one
+        // reply would silently drive the auto fold state of a later one. The last step is left out:
+        // it moves while the fold grows, and a fold opened by hand has to stay open.
+        key: `steps:${turnKey}:${pendingFrom}:${foldSeq++}`,
+        index: pendingFrom,
+        lastIndex: pendingTo,
+        details: pending,
+        live: false,
+      });
     pending = [];
     pendingFrom = -1;
     pendingTo = -1;
@@ -128,8 +132,14 @@ function stepBlocks(groups: ConversationItem[][], liveIndex: number, turnKey = "
   }
   // A trailing textless run (turn ended after tool calls) still needs a fold.
   flushPending();
+  const last = out.map((item) => item.kind).lastIndexOf("step");
+  const fold = out[last];
+  if (fold?.kind === "step" && fold.lastIndex === liveIndex) out[last] = { ...fold, live: true };
   return out;
 }
+
+export const isCompaction = (message: UiMessage): message is UiNotice =>
+  message.kind === "notice" && (message.code === "compaction" || message.code === "compacting");
 
 /** A turn shorter than this reads well as it is. */
 const MIN_FOLDED_STEPS = 3;
@@ -140,49 +150,59 @@ const proseLength = (item: ConversationItem) =>
   item.kind === "assistant" ? item.parts.reduce((sum, part) => sum + part.text.trim().length, 0) : 0;
 
 /**
- * Gathers what a finished turn did and said along the way, leaving its answer in sight. Questions
- * stay out, with the text that introduces them, so they split the work in more than one part. A turn
- * that ends without an answer (stopped, failed) keeps its last part open: there is nothing else to read.
+ * Gathers what a turn did and said along the way in one line, leaving in sight its last comment, which
+ * is the answer once the turn is over, and the work that follows it. What the user has to find again
+ * stays out and splits the work in more than one part: questions, with the text that introduces them,
+ * and a text long enough to be the real answer.
+ *
+ * `keepFrom` is the first block that was in sight when the user scrolled up in the last turn: what they
+ * are reading is not taken away, not even when the turn ends ("" when nothing was gathered yet).
  */
-function foldWork(blocks: ConversationItem[], steps: number, turnKey: string): ConversationItem[] {
+function foldWork(blocks: ConversationItem[], steps: number, turnKey: string, running: boolean, keepFrom?: string): ConversationItem[] {
   if (steps < MIN_FOLDED_STEPS) return blocks;
+  let answerFrom = blocks.length;
+  while (answerFrom > 0 && blocks[answerFrom - 1].kind === "assistant") answerFrom--;
+  const answerLength = blocks.slice(answerFrom).reduce((sum, item) => sum + proseLength(item), 0);
+  const staysOut = (item: ConversationItem, at: number) =>
+    item.kind === "question" || (at < answerFrom && proseLength(item) >= LONG_PROSE && (running || proseLength(item) > answerLength));
+  const kept = keepFrom ? blocks.findIndex((item) => itemKey(item) === keepFrom) : -1;
+  const limit = keepFrom === "" ? 0 : kept < 0 ? blocks.length : kept;
+  // The count of the whole turn, when a single line stands for all of it.
+  const whole = !running && answerFrom < blocks.length && !blocks.some(staysOut);
+
   const out: ConversationItem[] = [];
-  const parts = blocks.filter((item) => item.kind === "question").length + 1;
-  let segment: ConversationItem[] = [];
   let seq = 0;
-  const flush = (last: boolean, later: ConversationItem[] = []) => {
-    let cut = segment.length;
-    while (cut > 0 && segment[cut - 1].kind === "assistant") cut--;
-    const work = segment.slice(0, cut);
-    const answer = segment.slice(cut);
-    const answerLength = answer.reduce((sum, item) => sum + proseLength(item), 0);
-    const hidesAnswer = work.some((item) => proseLength(item) >= LONG_PROSE && proseLength(item) > answerLength);
+  const flush = (from: number, to: number) => {
+    let cut = to;
+    // At the end of the turn the work after the last comment stays with it.
+    if (to === blocks.length) while (cut > from && blocks[cut - 1].kind !== "assistant") cut--;
+    while (cut > from && blocks[cut - 1].kind === "assistant") cut--;
+    const held = cut > limit;
+    cut = Math.max(from, Math.min(cut, limit));
+    const work = blocks.slice(from, cut);
     // A model that works without a word makes one step of it all, which already is a single line.
-    const oneLine = work.length === 1 && work[0].kind === "step";
-    if (cut === 0 || oneLine || hidesAnswer || (last && answer.length === 0)) out.push(...segment);
+    if (work.length === 0 || (work.length === 1 && work[0].kind === "step")) out.push(...work);
     else {
       const own = new Set(work.flatMap((item) => (item.kind === "step" ? range(item.index, item.lastIndex) : [])));
-      out.push(
-        {
-          kind: "work",
-          key: `work:${turnKey}:${seq}`,
-          steps: parts === 1 ? steps : own.size,
-          errors: standingErrors(work, later),
-          items: work,
-        },
-        ...answer,
-      );
+      out.push({
+        kind: "work",
+        key: `work:${turnKey}:${seq}`,
+        steps: whole && !held ? steps : own.size,
+        errors: standingErrors(work, blocks.slice(cut)),
+        items: work,
+      });
     }
+    out.push(...blocks.slice(cut, to));
     seq++;
-    segment = [];
   };
+  let from = 0;
   for (const [i, item] of blocks.entries()) {
-    if (item.kind === "question") {
-      flush(false, blocks.slice(i + 1));
-      out.push(item);
-    } else segment.push(item);
+    if (!staysOut(item, i)) continue;
+    flush(from, i);
+    out.push(item);
+    from = i + 1;
   }
-  flush(true);
+  flush(from, blocks.length);
   return out;
 }
 
@@ -192,9 +212,12 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
  * Renders a turn in the order the model produced it. OpenCode emits one assistant message per step;
  * each becomes a block with its prose visible and its thoughts/tools in a dedicated collapsible.
  */
-export function conversationItems(messages: UiMessage[], turns: TurnStats[], collapseFinished = false): ConversationItem[] {
+export function conversationItems(messages: UiMessage[], turns: TurnStats[], gather = false, keepFrom?: string): ConversationItem[] {
   const items: ConversationItem[] = [];
   let turn: UiAssistantMessage[] = [];
+  /** Compactions that happened during the turn, by the assistant message they came after. */
+  let compactions = new Map<string, UiNotice[]>();
+  const lastReply = messages.filter((message) => message.kind === "assistant").at(-1);
   /** The last summary emitted: a turn that goes on after a compaction or a notice moves it to its end. */
   let summary: { id: string; index: number; messages: UiAssistantMessage[] } | undefined;
 
@@ -205,16 +228,7 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[], col
     // is a step boundary. Keeping the groups lets us fold past steps even while the turn streams.
     const groups: ConversationItem[][] = [];
     let stepItems: ConversationItem[] = [];
-    let tools: ToolPart[] = [];
     let started = false;
-
-    const flushTools = () => {
-      if (tools.length === 0) return;
-      if (tools.length === 1) stepItems.push({ kind: "tool", key: tools[0].key, part: tools[0] });
-      else stepItems.push({ kind: "tools", key: `tools:${tools[0].key}`, parts: tools });
-      tools = [];
-      started = true;
-    };
 
     for (const m of turn) {
       let texts: TextPart[] = [];
@@ -229,21 +243,18 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[], col
           // Only a finished exchange becomes a read-only question/answer card. While pending, the
           // call keeps its ordinary tool card (with the attention marker pointing to the overlay).
           flushTexts();
-          flushTools();
           stepItems.push({ kind: "question", key: `tool:${p.id}`, part: p });
           started = true;
         } else if (p.kind === "tool") {
           flushTexts();
-          tools.push(p);
+          stepItems.push({ kind: "tool", key: p.key, part: p });
+          started = true;
         } else {
-          flushTools();
           texts.push(p);
         }
       }
       flushTexts();
-      // Close the step here instead of at the end of the turn: adjacent tool calls from two
-      // different steps must not merge into one accordion.
-      flushTools();
+      for (const notice of compactions.get(m.id) ?? []) stepItems.push({ kind: "message", message: notice });
       groups.push(stepItems);
       stepItems = [];
     }
@@ -266,23 +277,38 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[], col
       summarized = [...summary.messages, ...turn];
       stats = statsForTurn(turns, summarized);
     }
-    // While the reply streams, its current step stays open so the work is visible. The moment the
-    // turn ends, every fold closes — the answer itself is prose and stays on screen, while the
-    // thoughts/tools of all steps, including the last one, are available on demand.
-    const liveIndex = stats ? -1 : groups.length - 1;
+    // While the reply streams, its last fold shows the latest calls. The moment the turn ends it
+    // closes like the others — the answer itself is prose and stays on screen, while the
+    // thoughts/tools of all steps are available on demand. What a prompt or a notice has cut off
+    // from the rest of its turn is over as well.
+    const liveIndex = stats || last !== lastReply ? -1 : groups.length - 1;
     // The first assistant message id is stable for the whole turn, including while it streams.
     const blocks = stepBlocks(groups, liveIndex, turn[0]?.id);
-    items.push(...(stats && collapseFinished ? foldWork(blocks, groups.length, turn[0].id) : blocks));
+    items.push(...(gather ? foldWork(blocks, groups.length, turn[0].id, !stats, last === lastReply ? keepFrom : undefined) : blocks));
     if (stats) {
       summary = { id: stats.id, index: items.length, messages: summarized };
       items.push({ kind: "turnStats", key: `stats:${stats.id}`, stats });
     }
     turn = [];
+    compactions = new Map();
   };
 
-  for (const m of messages) {
+  /** Whether the turn goes on after `messages[at]`, a compaction: it is then a line of its work. */
+  const compactedMidTurn = (at: number): boolean => {
+    if (turn.length === 0) return false;
+    const ended = statsForTurn(turns, turn)?.ended;
+    if (ended === undefined) return true;
+    return messages[at].created <= ended && messages.slice(at + 1).find((next) => !isCompaction(next))?.kind === "assistant";
+  };
+
+  for (const [i, m] of messages.entries()) {
     if (m.kind === "assistant") {
       turn.push(m);
+      continue;
+    }
+    if (isCompaction(m) && compactedMidTurn(i)) {
+      const after = turn[turn.length - 1].id;
+      compactions.set(after, [...(compactions.get(after) ?? []), m]);
       continue;
     }
     flushTurn();
@@ -290,6 +316,15 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[], col
   }
   flushTurn();
   return items;
+}
+
+/** The first block of the last turn that is not gathered in a line, "" when nothing is; see `foldWork`. */
+export function firstInSight(items: ConversationItem[]): string {
+  const outside = (item: ConversationItem) => item.kind === "turnStats" || (item.kind === "message" && !isCompaction(item.message));
+  let end = items.length;
+  while (end > 0 && outside(items[end - 1])) end--;
+  for (let i = end - 1; i >= 0 && !outside(items[i]); i--) if (items[i].kind === "work") return i + 1 < end ? itemKey(items[i + 1]) : "";
+  return "";
 }
 
 /** Stable identity of a conversation item; plain messages are keyed by their id. */
@@ -349,8 +384,6 @@ export function itemSearchText(item: ConversationItem): string {
       return questionSearchText(item.part);
     case "tool":
       return toolSearchText(item.part);
-    case "tools":
-      return item.parts.map(toolSearchText).join(" ");
     case "status":
       return [item.message.error?.message ?? "", item.message.retry?.message ?? ""].join(" ");
     case "step":

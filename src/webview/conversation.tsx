@@ -1,7 +1,7 @@
 import { type ComponentChildren, Fragment } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ModelInfo } from "../shared/api";
-import { type ChatState, chatReducer, selectPendingShells } from "../shared/chatReducer";
+import { type ChatState, chatReducer, formsForTool, permissionsForTool, selectPendingShells, type ToolPart } from "../shared/chatReducer";
 
 import type { AsideAnswer, ConnectionStatus, PendingJob, UiError } from "../shared/protocol";
 
@@ -31,7 +31,6 @@ import {
   MessageView,
   QuestionTurnCard,
   ToolCard,
-  ToolGroup,
   TurnStatsRow,
   useNow,
 } from "./messages";
@@ -100,10 +99,17 @@ export function Conversation({
     requestAnimationFrame(() => requestAnimationFrame(() => (programmaticScroll.current = false)));
   };
   const lastItems = useRef<ConversationItem[]>([]);
+  const inSight = useRef("");
   const items = useMemo(
-    () => (lastItems.current = reuseItems(lastItems.current, conversationItems(chat.messages, chat.turns, env.collapseFinishedTurns))),
-    [chat.messages, chat.turns, env.collapseFinishedTurns],
+    () =>
+      (lastItems.current = reuseItems(
+        lastItems.current,
+        conversationItems(chat.messages, chat.turns, env.collapseFinishedTurns, atBottom ? undefined : inSight.current),
+      )),
+    [chat.messages, chat.turns, env.collapseFinishedTurns, atBottom],
   );
+  // Where the gathered work ends while the end is followed: it does not move once the user scrolls up.
+  if (atBottom) inSight.current = firstInSight(items);
 
   // Only the newest items are laid out; older ones are added a page at a time from the top (see
   // RENDER_WINDOW). The first rendered item is pinned by key so streaming at the tail never drops the
@@ -156,8 +162,8 @@ export function Conversation({
   const pendingShells = useMemo(() => selectPendingShells(chat), [chat.messages]);
   const query = searchQuery.trim().toLowerCase();
 
-  // Fold state is owned here so one control can expand/collapse every step of a turn. Defaults
-  // come from the items themselves (latest finished turn open, older turns folded, search open).
+  // Fold state is owned here so one control can expand/collapse every step of a turn. They
+  // start folded, unless a search is open.
   // The user's choices survive a rebuild of the webview (reload, or a hidden view shown again).
   const [stepOverrides, setStepOverrides] = useState<Map<string, boolean>>(() => getStepFolds(chat.sessionId));
   const foldsSession = useRef(chat.sessionId);
@@ -169,7 +175,7 @@ export function Conversation({
   useEffect(() => {
     if (foldsSession.current === chat.sessionId) setStepFolds(chat.sessionId, stepOverrides);
   }, [stepOverrides]);
-  // The turn ended while the user was reading what came before its answer: do not take it away.
+  // A turn that is no longer the last one while the user reads its steps: do not take them away.
   const steps = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
     const before = steps.current;
@@ -181,15 +187,15 @@ export function Conversation({
   const stepGroups = useMemo(() => {
     const groups: StepGroup[] = [];
     let current: StepGroup | undefined;
-    for (const item of flatItems(items)) {
+    for (const item of items) {
       if (item.kind === "step") {
         if (!current) {
           current = { keys: [], defaults: new Map() };
           groups.push(current);
         }
         current.keys.push(item.key);
-        current.defaults.set(item.key, item.live || !!query);
-      } else if (item.kind === "turnStats" || item.kind === "message") {
+        current.defaults.set(item.key, !!query);
+      } else if (item.kind === "turnStats" || (item.kind === "message" && !isCompaction(item.message))) {
         current = undefined;
       }
     }
@@ -239,16 +245,10 @@ export function Conversation({
     if (!jumpToTool) return;
     const container = ref.current;
     if (!container) return;
-    const el =
-      Array.from(container.querySelectorAll<HTMLElement>("[data-tool-id]")).find((c) => c.dataset.toolId === jumpToTool) ??
-      Array.from(container.querySelectorAll<HTMLElement>("[data-tool-ids]")).find((c) =>
-        (c.dataset.toolIds ?? "").split(" ").includes(jumpToTool),
-      );
-    if (!el && windowed && start > 0) return setShowAll(true); // retried once everything is rendered
+    const target = Array.from(container.querySelectorAll<HTMLElement>("[data-tool-id]")).find((c) => c.dataset.toolId === jumpToTool);
+    if (!target && windowed && start > 0) return setShowAll(true); // retried once everything is rendered
     setJumpToTool(undefined);
-    if (!el) return;
-    // A call inside a collapsed tool group is not laid out: point at the group instead.
-    const target = el.offsetParent === null ? (el.parentElement?.closest<HTMLElement>("[data-tool-ids]") ?? el) : el;
+    if (!target) return;
     const delta = target.getBoundingClientRect().top - container.getBoundingClientRect().top;
     markProgrammaticScroll();
     container.scrollTop += delta - container.clientHeight / 2 + target.clientHeight / 2;
@@ -262,6 +262,7 @@ export function Conversation({
   // Scrolled up, the row at the end is out of sight: the "Jump to latest" button says the same.
   const live = liveActivity(chat, t);
   const activity = live.text;
+  const callInSight = items.some((item) => item.kind === "step" && item.live && toolsOf(item.details).some((part) => part.id === live.key));
   // The start is known only for what began in front of us, not for what was already going on.
   const watched = useRef<{ session: string | null; key?: string; since?: number }>({ session: null });
   if (watched.current.session !== chat.sessionId || !openTurn) watched.current = { session: chat.sessionId, key: openTurn && live.key };
@@ -338,6 +339,9 @@ export function Conversation({
       (candidate) => candidate.dataset.messageId === anchor.messageId,
     );
     if (!el && windowed && start > 0) return setShowAll(true); // older than the window: render it, then retry
+    // A comment that was in sight then and is gathered now: open its line, then retry.
+    const holder = el ? undefined : workHolding(items, (item) => item.kind === "assistant" && item.message.id === anchor.messageId);
+    if (holder && stepOverrides.get(holder) !== true) return openFolds([holder]);
     restoredScroll.current = true;
     if (!el) return;
     const top = el.getBoundingClientRect().top - container.getBoundingClientRect().top;
@@ -345,7 +349,7 @@ export function Conversation({
     container.scrollTop += top - anchor.offset;
     stick.current = false;
     setAtBottom(false);
-  }, [chat.sessionId, chat.messages, showAll]);
+  }, [chat.sessionId, chat.messages, showAll, stepOverrides]);
 
   const saveScrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(saveScrollTimer.current), []);
@@ -507,6 +511,7 @@ export function Conversation({
     elements.current?.byItem.set(item, { element, group });
     return element;
   };
+  const waitsForUser = (part: ToolPart) => permissionsForTool(chat, part.id).length > 0 || formsForTool(chat, part.id).length > 0;
   const drawItem = (item: ConversationItem, q: string) => {
     const filteredOut = !!q && !itemSearchText(item).toLowerCase().includes(q);
     // A call without the text stays closed: open, it would only push the matches away.
@@ -514,10 +519,10 @@ export function Conversation({
     switch (item.kind) {
       case "question":
         return <QuestionTurnCard key={item.key} part={item.part} searchQuery={q} filteredOut={filteredOut} />;
-      case "tools":
-        return <ToolGroup key={item.key} parts={item.parts} state={chat} filteredOut={filteredOut} searchQuery={found} />;
       case "tool":
-        return <ToolCard key={item.key} part={item.part} state={chat} filteredOut={filteredOut} searchQuery={found} />;
+        return (
+          <ToolCard key={item.key} part={item.part} earlier={item.earlier} state={chat} filteredOut={filteredOut} searchQuery={found} />
+        );
       case "assistant":
         return (
           <MessageView
@@ -540,6 +545,7 @@ export function Conversation({
             lastIndex={item.lastIndex}
             details={item.details}
             live={item.live}
+            waiting={waitsForUser}
             controlKey={item.key}
             group={groupByKey.get(item.key)}
             filteredOut={filteredOut}
@@ -777,7 +783,7 @@ export function Conversation({
               </button>
             </div>
           )}
-          {openTurn && <LiveTurnRow stats={openTurn} activity={activity} since={activitySince} />}
+          {openTurn && <LiveTurnRow stats={openTurn} activity={activity} since={activitySince} inSight={callInSight} />}
           {chat.busy && chat.messages.at(-1)?.kind !== "assistant" && (
             <div class="typing" aria-label={t("thinking")}>
               <span />
@@ -804,11 +810,11 @@ export function Conversation({
 }
 
 import { SetupWelcome } from "./banners";
-import { conversationItems, itemKey, itemSearchText, reuseItems } from "./conversationModel";
+import { conversationItems, firstInSight, isCompaction, itemKey, itemSearchText, reuseItems } from "./conversationModel";
 import { SETUP_ERROR_KINDS } from "./setupErrors";
 import { env } from "./env";
 import { StepBlock, StepControlContext, WorkBlock } from "./stepFold";
-import { liveActivity, stuckCall, uncheckedWork } from "./work";
+import { liveActivity, stuckCall, toolsOf, uncheckedWork } from "./work";
 
 /**
  * The last turn was answered by the plan agent and ended cleanly: no failure or interruption after
@@ -866,8 +872,7 @@ function sameGroup(a?: StepGroup, b?: StepGroup): boolean {
 
 /** The step that renders a tool call, so it can be unfolded before scrolling to the call. */
 function stepKeyForTool(items: ConversationItem[], toolId: string): string | undefined {
-  const holds = (item: ConversationItem): boolean =>
-    (item.kind === "tool" && item.part.id === toolId) || (item.kind === "tools" && item.parts.some((p) => p.id === toolId));
+  const holds = (item: ConversationItem): boolean => item.kind === "tool" && item.part.id === toolId;
   for (const item of flatItems(items)) if (item.kind === "step" && item.details.some(holds)) return item.key;
   return undefined;
 }
@@ -875,7 +880,7 @@ function stepKeyForTool(items: ConversationItem[], toolId: string): string | und
 /** The items as if no work were folded. */
 const flatItems = (items: ConversationItem[]) => items.flatMap((item) => (item.kind === "work" ? item.items : [item]));
 
-/** The fold of a finished turn that hides a given item. */
+/** The line of gathered work that hides a given item. */
 function workHolding(items: ConversationItem[], match: (item: ConversationItem) => boolean): string | undefined {
   for (const item of items) if (item.kind === "work" && item.items.some(match)) return item.key;
   return undefined;

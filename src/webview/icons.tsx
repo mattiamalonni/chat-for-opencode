@@ -223,3 +223,46 @@ export const IconDownload = svg("M7.25 1.5h1.5v7.4l2.6-2.6 1.06 1.06L8 11.8 3.6 
 /** Arrow up: scrolls back to an earlier item in the chat. */
 export const IconJumpTo = svg("M8 1.8 3.4 6.4l1.06 1.06 2.79-2.79V14h1.5V4.67l2.79 2.79 1.06-1.06z");
 export const IconOpen = svg("M9 2h5v5h-1.5V4.6L9.2 8 8.1 6.9l3.4-3.4H9zM3 3h4.5v1.5H4.5v8h8V8.5H14V13H3z");
+/** A terminal window: a command. */
+export const IconTerminal = function IconTerminal(props: P) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2" />
+      <path d="M4.8 6.2 6.6 8 4.8 9.8M8.6 10h2.6" />
+    </svg>
+  );
+};
+/** One line that hands over to another: a subagent. */
+export const IconSubagent = function IconSubagent(props: P) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.3"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <circle cx="4" cy="3.6" r="1.7" />
+      <circle cx="12" cy="11.6" r="1.7" />
+      <path d="M4 5.3v3.3a3 3 0 0 0 3 3h3.3" />
+    </svg>
+  );
+};

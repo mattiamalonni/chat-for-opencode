@@ -4,6 +4,25 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — Long turns stay short:** while the agent works, the chat shows a summary line and its latest three calls
+  instead of every step. Calls still running, waiting for you or opened by you stay in sight.
+- **User — Comments gathered as the turn goes:** from the third step on, the comments between one step and the next join
+  the summary line right away, not only when the turn ends; the latest one stays below it with the work that follows.
+  Long texts and questions stay out, and nothing moves while you are scrolled up. `opencode.collapseFinishedTurns` turns this off too.
+- **User — Repeated calls:** the same call made several times in a row is one row (`gh run view ×4`) that opens on every attempt.
+- **User — Live row:** it no longer repeats the command shown right above it, only how long it has been running.
+- **User — Steps as a flat list:** an open step has one line per call, headed by the first sentence of the thought
+  that led to it, instead of rows of "Thoughts" and "3 tool calls".
+- **User — Quieter conversation:** rows start with an icon for the kind of work instead of an arrow and a green tick;
+  the arrow appears on the row you point at, and colour marks only what is running, waiting or failed. A command opens as in a
+  terminal, without its JSON; an edit shows just its diff, a read or a write just the text. Compactions and agent or model switches are a thin rule, questions and
+  prompts have lighter frames, and a reply you stopped is no longer shown as a warning.
+- **User — Compaction:** a turn compacted halfway is no longer split in two, with the first half left open and the
+  steps counted again from 1. The live row says when the conversation is being compacted.
+- **User — Open steps:** a step opened while the agent works no longer closes when the next one starts.
+
 ## 0.8.0 — 2026-12-28
 
 - **User — Turn state:** a chat opened while its turn is already running elsewhere, or a turn that started or

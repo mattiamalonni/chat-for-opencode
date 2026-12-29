@@ -165,7 +165,6 @@ export const STRINGS = {
   expandAll: "Expand all",
   collapseAll: "Collapse all",
   tool: "Tool",
-  toolCalls: "{0} tool calls",
   subagent: "Subagent",
   subagents: "Subagents",
   otherSession: "Another chat",

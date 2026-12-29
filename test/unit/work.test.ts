@@ -2,7 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { ChatState, ToolPart } from "../../src/shared/chatReducer";
 import { STRINGS, type StringKey } from "../../src/shared/strings";
 import type { ConversationItem } from "../../src/webview/conversationItem";
-import { describeWork, editedFiles, failuresOf, liveActivity, standingErrors, stuckCall, uncheckedWork } from "../../src/webview/work";
+import {
+  describeWork,
+  editedFiles,
+  failuresOf,
+  liveActivity,
+  liveTail,
+  mergeRepeats,
+  standingErrors,
+  thoughtTitle,
+  stuckCall,
+  uncheckedWork,
+} from "../../src/webview/work";
 
 const t = (key: StringKey, ...args: (string | number)[]) => STRINGS[key].replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)]));
 let id = 0;
@@ -16,7 +27,7 @@ const tool = (name: string, input: Record<string, unknown>, status: ToolPart["st
   inputText: "",
   output: [],
 });
-const items = (...parts: ToolPart[]): ConversationItem[] => [{ kind: "tools", key: "x", parts }];
+const items = (...parts: ToolPart[]): ConversationItem[] => parts.map((part) => ({ kind: "tool", key: part.key, part }));
 
 describe("describeWork", () => {
   it("puts edits first, then commands, and names a single file", () => {
@@ -25,7 +36,8 @@ describe("describeWork", () => {
       tool("shell", { command: "npm test\nmore" }),
       tool("edit", { filePath: "a/b.ts" }),
     );
-    expect(describeWork(work, t)).toBe("Edited b.ts · npm test · Read b.ts");
+    expect(describeWork(work, t)).toBe("Edited b.ts · npm test");
+    expect(describeWork(work, t, true)).toBe("Edited b.ts · npm test · Read b.ts");
   });
 
   it("counts what does not fit in a line, and the same file once", () => {
@@ -37,7 +49,7 @@ describe("describeWork", () => {
       tool("shell", { command: "ls" }),
       tool("bash", { command: "pwd" }),
     );
-    expect(describeWork(work, t)).toBe("Edited 2 files · 2 commands · Read c.ts");
+    expect(describeWork(work, t, true)).toBe("Edited 2 files · 2 commands · Read c.ts");
   });
 
   it("falls back to the names of tools it does not know, even one called like an object method", () => {
@@ -48,7 +60,7 @@ describe("describeWork", () => {
     const work = items(tool("edit", { filePath: "a.ts" }, "error"), tool("shell", { command: "npm test" }));
     expect(failuresOf(work)).toEqual({ count: 1, call: "a.ts" });
     expect(describeWork(work, t)).toBe("npm test");
-    expect(editedFiles(work.flatMap((item) => (item.kind === "tools" ? item.parts : [])))).toEqual([]);
+    expect(editedFiles(work.flatMap((item) => (item.kind === "tool" ? [item.part] : [])))).toEqual([]);
   });
 
   it("does not blame a call that went well later in the same step", () => {
@@ -164,4 +176,52 @@ describe("stuckCall", () => {
     expect(stuckCall(turnOf(fail(), fail(), fail(), run("npm test")))).toBeUndefined();
     expect(stuckCall(turnOf(fail(), fail(), fail(), ...Array.from({ length: 8 }, () => run("ls"))))).toBeUndefined();
   });
+});
+
+describe("mergeRepeats", () => {
+  const merged = (...parts: ToolPart[]) =>
+    mergeRepeats(items(...parts)).map((item) => (item.kind === "tool" ? (item.earlier?.length ?? 0) + 1 : 0));
+  const run = (command: string, status?: ToolPart["status"]) => tool("shell", { command }, status);
+
+  it("joins only equal calls right after each other", () => {
+    expect(merged(run("a"), run("a"), run("b"), run("a"))).toEqual([2, 1, 1]);
+    expect(merged(tool("read", { filePath: "a" }), tool("read", { filePath: "a", offset: 9 }))).toEqual([1, 1]);
+  });
+
+  it("keeps apart calls that run side by side, and subagents", () => {
+    expect(merged(run("a", "running"), run("a"))).toEqual([1, 1]);
+    expect(merged(tool("task", { prompt: "x" }), tool("task", { prompt: "x" }))).toEqual([1, 1]);
+  });
+
+  it("shows the outcome of the last one under the key of the first", () => {
+    const calls = items(run("a", "error"), run("a", "running"));
+    const [row] = mergeRepeats(calls);
+    expect(row).toMatchObject({ key: (calls[0] as { key: string }).key, part: { status: "running" } });
+    expect(liveTail(calls, () => false)).toHaveLength(1);
+  });
+});
+
+describe("liveTail", () => {
+  it("keeps the latest calls, with older ones that run, wait or are being read", () => {
+    const calls = items(
+      tool("shell", { command: "0" }, "running"),
+      ...["1", "2", "3", "4", "5", "6"].map((command) => tool("shell", { command })),
+    );
+    const shown = (keep: number, held: number) =>
+      liveTail(calls, (part) => part.input?.command === String(keep), [(calls[held] as { key: string }).key]).map((item) =>
+        calls.indexOf(item),
+      );
+    expect(shown(1, 2)).toEqual([0, 1, 2, 4, 5, 6]);
+    expect(shown(-1, 6)).toEqual([0, 4, 5, 6]);
+  });
+});
+
+describe("thoughtTitle", () => {
+  it.each([
+    ["**Checking the reducer**\n\nIt could be stale.", "Checking the reducer"],
+    ["## 2. Look at src/work.ts, e.g. the folds. Then run it.", "Look at src/work.ts, e.g. the folds"],
+    ["Hmm. Let me see. The test reads `a.txt` twice: why?", "The test reads a.txt twice: why?"],
+    ["Ok.", undefined],
+    ["", undefined],
+  ])("%j", (text, title) => expect(thoughtTitle(text)).toBe(title));
 });

@@ -213,9 +213,7 @@ async function expandSteps(page: Page): Promise<void> {
       for (const header of await page.locator(".step-block .step-fold-header").all()) {
         if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
       }
-      const state = await page
-        .locator(".step-block .step-fold-header")
-        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-expanded")));
+      const state = await page.locator(".step-fold-header").evaluateAll((els) => els.map((el) => el.getAttribute("aria-expanded")));
       return state.length > 0 && state.every((value) => value === "true");
     })
     .toBe(true);
@@ -613,7 +611,7 @@ test("streams a real recorded conversation with reasoning, markdown and tool car
   await page.screenshot({ path: join(SHOTS, "02-conversation-wide-dark.png") });
 });
 
-test("keeps thoughts and tools in production order and groups adjacent calls", async ({ page }) => {
+test("keeps thoughts and tools in production order with one line per call", async ({ page }) => {
   await boot(page);
   const sid = "ses_order";
   const m1 = { sessionID: sid, assistantMessageID: "m1" };
@@ -647,14 +645,10 @@ test("keeps thoughts and tools in production order and groups adjacent calls", a
   await expect(blocks).toHaveCount(2);
   await expandSteps(page);
 
-  // Both calls of the first step share one accordion...
-  const group = page.locator(".tool-group");
-  await expect(group).toHaveCount(1);
-  await expect(group.locator(".tool-group-header .tool-summary")).toHaveText("a.txt, b.txt");
-  await group.locator(".tool-group-header").click();
-  await expect(group.locator(".tool")).toHaveCount(2);
+  // Every call is one click away, with no group in between.
+  await expect(blocks.nth(1).locator(".tool")).toHaveCount(3);
   // read/edit steps are one line: status, action, file icon + name/path, no separate file card.
-  const reads = group.locator(".tool");
+  const reads = blocks.nth(1).locator(".tool");
   await expect(reads.nth(0).locator(".chevron")).toHaveCount(1);
   await expect(reads.nth(0).locator(".tool-name")).toHaveText("read");
   await expect(reads.nth(0).locator(".file-base")).toHaveText("a.txt");
@@ -664,7 +658,6 @@ test("keeps thoughts and tools in production order and groups adjacent calls", a
   await reads.nth(0).locator(".file-name").click();
   expect(await lastPosted(page, "openToolFile")).toEqual({ type: "openToolFile", path: "a.txt" });
   await expect(reads.nth(0).locator(".tool-header")).toHaveAttribute("aria-expanded", "false");
-  // ...and the next step's call stays a separate card in the trailing fold.
   const standalone = blocks.nth(1).locator(".tool").filter({ hasText: "shell" });
   await expect(standalone).toHaveCount(1);
   await expect(standalone.locator(".tool-name")).toHaveText("shell");
@@ -678,13 +671,13 @@ test("keeps thoughts and tools in production order and groups adjacent calls", a
     return {
       thought: at(document.querySelector(".reasoning")),
       narration: at(byText(".md", "checking files")),
-      group: at(document.querySelector(".tool-group")),
+      read: at(document.querySelector(".tool")),
       standalone: at(byText(".tool", "shell")),
     };
   });
   expect(y.thought).toBeLessThan(y.narration);
-  expect(y.narration).toBeLessThan(y.group);
-  expect(y.group).toBeLessThan(y.standalone);
+  expect(y.narration).toBeLessThan(y.read);
+  expect(y.read).toBeLessThan(y.standalone);
 });
 
 test("a finished turn folds its intermediate steps and can expand them", async ({ page }) => {
@@ -708,12 +701,13 @@ test("a finished turn folds its intermediate steps and can expand them", async (
     { type: "session.step.ended", created: 1230, data: { ...base, assistantMessageID: "m2", finish: "stop" } },
   ];
   await openSession(page, sid, events);
-  // Both steps carry prose, so each keeps its own fold; the live one is open while streaming.
+  // Both steps carry prose, so each keeps its own fold; the live one shows its latest work.
   const blocks = page.locator(".step-block");
   await expect(blocks).toHaveCount(2);
   await expect(page.locator(".conversation")).toContainText("intermediate narration");
   await expect(page.locator(".conversation")).toContainText("final answer");
-  await expect(blocks.nth(1).locator(".step-fold-header")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".step-fold-body.tail")).toHaveCount(1);
+  await expect(blocks.nth(1).locator(".step-fold-body.tail")).toContainText("final thought");
 
   await host(page, { type: "event", event: { type: "session.execution.succeeded", created: 1300, data: base } });
 
@@ -794,17 +788,9 @@ test("a long finished turn shows its answer, with the work in one line that open
   await expect(chat).not.toContainText("Looking first.");
 
   await work.click();
-  // Each line says what was done, and a failure names the call it belongs to.
-  await expect(page.locator(".step-block .step-fold-label").first()).toHaveText("Read cart.ts · Searched “total”");
-  await expect(page.locator(".step-block").nth(1).locator(".step-fold-header")).toHaveText(/^Edited cart\.ts · npm test failed$/);
-  await expect(page.locator(".step-block").nth(1).locator(".step-fold-failed")).toContainText("npm test");
-  const last = page.locator(".step-block").nth(2).locator(".step-fold-header");
-  await expect(last).toHaveText("npm test");
-  // Open, the call is right below: the header does not repeat it.
-  await last.click();
-  await expect(last).toHaveText("Step 3");
-  await last.click();
-  await expect(last).toHaveText("npm test");
+  // The comments head the calls that follow, with no step to open in turn.
+  await expect(page.locator(".step-block")).toHaveCount(0);
+  await expect(page.locator(".work-block .tool")).toHaveCount(5);
   const text = await chat.innerText();
   const order = ["Looking first.", "Fixing it.", "Once more.", "All fixed."].map((part) => text.indexOf(part));
   expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -816,18 +802,14 @@ test("a long finished turn shows its answer, with the work in one line that open
   await page.getByRole("button", { name: STRINGS.searchMessages }).click();
   await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("once more");
   await expect(page.locator(".conversation mark[data-search-match]")).toHaveCount(1);
-  // Steps without the text stay closed.
-  await expect(page.locator(".step-block")).toHaveCount(3);
-  await expect(page.locator(".step-fold-body")).toHaveCount(0);
+  await expect(page.locator(".tool-body")).toHaveCount(0);
 
-  // A match inside a call opens that step only, and only that call.
+  // A match inside a call opens that call only.
   await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("1 failed");
   await expect(page.locator(".conversation mark[data-search-match]")).toHaveCount(1);
-  await expect(page.locator(".step-fold-body")).toHaveCount(1);
   await expect(page.locator(".tool-body")).toHaveCount(1);
   // It can still be folded, and closing the search leaves the turn as it was.
-  const found = page.locator(".step-block").nth(1).locator(".step-fold-header");
-  await found.click();
+  await work.click();
   await expect(page.locator(".step-fold-body")).toHaveCount(0);
   await page.getByRole("searchbox", { name: STRINGS.searchMessages }).press("Escape");
   await expect(work).toHaveAttribute("aria-expanded", "false");
@@ -837,23 +819,24 @@ test("thoughts take one click in a step that holds nothing else, and the search 
   await boot(page);
   const messages = longTurn().filter((m) => ["u1", "m1", "m4", "i1"].includes(m.id));
   const content = (i: number) => (messages[i] as unknown as { content: unknown[] }).content;
-  content(1).splice(0, 3, { type: "reasoning", text: "only a hunch" }, { type: "text", text: "Looking first." });
+  content(1).splice(0, 3, { type: "reasoning", text: "only a hunch. Nothing more" }, { type: "text", text: "Looking first." });
   content(2).unshift(
-    { type: "reasoning", text: "a second idea" },
+    { type: "reasoning", text: "a second idea to try. It could be the cache." },
     { type: "tool", id: "t9", name: "shell", state: { status: "completed", input: { command: "ls" }, content: [] } },
   );
   await host(page, { type: "session", session: { id: "ses_thoughts", busy: false, messages, permissions: [], forms: [] } });
   const headers = page.locator(".step-block .step-fold-header");
   await expect(headers.first()).toHaveText(STRINGS.thoughts);
   await headers.first().click();
-  await expect(page.getByText("only a hunch")).toBeVisible();
-  // Next to a call they stay folded.
+  await expect(page.getByText("Nothing more")).toBeVisible();
+  // Next to a call only their first sentence shows, as its title.
   await headers.nth(1).click();
   await expect(page.locator(".reasoning")).toHaveCount(2);
-  await expect(page.getByText("a second idea")).toBeHidden();
+  await expect(page.locator(".reasoning-title").nth(1)).toHaveText("a second idea to try");
+  await expect(page.getByText("It could be the cache.")).toBeHidden();
 
   await page.getByRole("button", { name: STRINGS.searchMessages }).click();
-  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("second idea");
+  await page.getByRole("searchbox", { name: STRINGS.searchMessages }).fill("the cache");
   await expect(page.locator(".reasoning mark[data-search-match]")).toBeVisible();
 });
 
@@ -867,11 +850,268 @@ test("a long turn without comments takes one click to open, not two", async ({ p
   await expect(page.locator(".work-fold")).toHaveCount(0);
   const header = page.locator(".step-block .step-fold-header");
   // The test passed in the end: no failure to report.
-  await expect(header).toHaveText("Edited cart.ts · npm test · Read cart.ts · Searched “total”");
+  await expect(header).toHaveText("3 steps · Edited cart.ts · npm test");
+  // What it looked at is in the tooltip.
+  await expect(header).toHaveAttribute("title", "Steps 1–3: Edited cart.ts · npm test · Read cart.ts · Searched “total”");
   // Nothing else to expand.
   await expect(page.locator(".step-fold-all")).toHaveCount(0);
   await header.click();
-  await expect(page.locator(".tool-group, .tool").first()).toBeVisible();
+  await expect(page.locator(".tool").first()).toBeVisible();
+});
+
+/** A model that works without a word: each step is a thought and `calls` commands. */
+function silentSteps(from: number, to: number, calls = 3): SessionMessage[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => {
+    const n = from + i;
+    return {
+      id: `m${n}`,
+      type: "assistant",
+      agent: "build",
+      model: { id: "m", providerID: "p" },
+      time: { created: 1000 + n * 100, completed: 1050 + n * 100 },
+      tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } },
+      content: [
+        { type: "reasoning", text: `**Checking part ${n}**\n\nThe details of part ${n}.` },
+        ...Array.from({ length: calls }, (_, c) => ({
+          type: "tool",
+          id: `t${n}-${c}`,
+          name: "shell",
+          state: { status: "completed", input: { command: `run ${n}-${c}` }, content: [{ type: "text", text: `out ${n}-${c}` }] },
+        })),
+      ],
+    };
+  }) as unknown as SessionMessage[];
+}
+const goPrompt = { id: "u1", type: "user", text: "check again", time: { created: 1000 } } as SessionMessage;
+const compactedAt = (created: number) =>
+  ({
+    id: "c1",
+    type: "compaction",
+    status: "completed",
+    reason: "auto",
+    summary: "",
+    recent: "",
+    time: { created },
+  }) as unknown as SessionMessage;
+
+test("a long silent turn takes a few lines while it runs, compacted or not", async ({ page }) => {
+  await boot(page);
+  const id = "ses_silent_live";
+  const messages = [goPrompt, ...silentSteps(1, 4), compactedAt(1460), ...silentSteps(5, 21)];
+  await host(page, { type: "session", session: { id, busy: true, messages, permissions: [], forms: [] } });
+  const header = page.locator(".step-fold-header");
+  const tools = page.locator(".conversation .tool");
+  // One fold for the whole turn: the compaction neither splits it nor restarts the count.
+  await expect(header).toHaveCount(1);
+  await expect(header).toHaveText("21 steps · 63 commands");
+  await expect(tools).toHaveCount(3);
+  await expect(tools.last()).toContainText("run 21-2");
+  await expect(page.locator(".notice")).toHaveCount(0);
+  await page.screenshot({ path: join(SHOTS, "30-live-tail-dark.png") });
+
+  // A call opened to be read stays when newer ones arrive, and goes once it is closed.
+  await tools.first().locator(".tool-header").click();
+  await expect(page.locator(".tool-body")).toContainText("out 21-0");
+  const send = (type: string, data: Record<string, unknown>) =>
+    host(page, {
+      type: "event",
+      event: { type, created: 9000, data: { sessionID: id, assistantMessageID: "m22", ...data } } as ServerEvent,
+    });
+  await send("session.step.started", { agent: "build" });
+  for (const n of [0, 1, 2, 3]) {
+    await send("session.tool.input.started", { id: `n${n}`, name: "shell" });
+    await send("session.tool.called", { id: `n${n}`, input: { command: `new ${n}` } });
+    // The first one goes on while the others end.
+    if (n > 0) await send("session.tool.success", { id: `n${n}`, content: [{ type: "text", text: "ok" }] });
+  }
+  await expect(tools).toHaveCount(5);
+  await expect(page.locator(".tool-body")).toContainText("out 21-0");
+  await expect(tools.nth(1)).toContainText("new 0");
+  await tools.first().locator(".tool-header").click();
+  await expect(tools).toHaveCount(4);
+  await send("session.tool.success", { id: "n0", content: [{ type: "text", text: "ok" }] });
+  await expect(tools).toHaveCount(3);
+
+  // Opened, it lists everything in order, and new steps do not close it.
+  await header.click();
+  await expect(tools).toHaveCount(67);
+  await expect(page.locator(".reasoning-title").first()).toHaveText("Checking part 1");
+  await expect(page.locator(".step-fold-body .notice")).toHaveText(STRINGS.compacted);
+  await send("session.step.ended", { finish: "tool-calls" });
+  await send("session.step.started", { assistantMessageID: "m23", agent: "build" });
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await page.locator(".conversation").evaluate((el) => (el.scrollTop = 0));
+  await page.screenshot({ path: join(SHOTS, "31-flat-steps-dark.png") });
+});
+
+test("a row shows its chevron only when approached or open, and a command reads as in a terminal", async ({ page }) => {
+  await boot(page);
+  const messages = longTurn();
+  await host(page, { type: "session", session: { id: "ses_rows", busy: false, messages, permissions: [], forms: [] } });
+  await expandSteps(page);
+  const opacity = (row: Locator, part: string) => row.locator(`.row-icon > ${part}`).evaluate((el) => getComputedStyle(el).opacity);
+  const passed = page.locator(".tool", { hasText: "npm test" }).last();
+  const failed = page.locator(".tool", { hasText: "npm test" }).first();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => opacity(passed, ".chevron")).toBe("0");
+  await expect.poll(() => opacity(passed, ".status-dot")).toBe("1");
+  await passed.locator(".tool-header").hover();
+  await expect.poll(() => opacity(passed, ".chevron")).toBe("1");
+  await expect.poll(() => opacity(passed, ".status-dot")).toBe("0");
+
+  await failed.locator(".tool-header").click();
+  await page.mouse.move(0, 0);
+  await page.locator(".conversation").focus();
+  // Open, a failure is still marked as one.
+  await expect.poll(() => opacity(failed, ".status-dot")).toBe("1");
+  await expect(failed.locator(".tool-command")).toHaveText("$ npm test");
+  await expect(failed.locator(".tool-body")).toContainText("1 failed");
+  await expect(failed.locator(".tool-body")).not.toContainText('"command"');
+});
+
+test("a file step that went well shows its diff or its text, without the raw input and the confirmation", async ({ page }) => {
+  await boot(page);
+  const patch = "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-old line\n+new line\n";
+  const call = (id: string, name: string, input: object, text: string, status = "completed", files?: object[]) => ({
+    type: "tool",
+    id,
+    name,
+    state: {
+      status,
+      input,
+      content: [{ type: "text", text }],
+      ...(files ? { metadata: { files } } : {}),
+      ...(status === "error" ? { error: { type: "unknown", message: "no match" } } : {}),
+    },
+  });
+  const files = [{ file: "a.ts", additions: 1, deletions: 1, patch }];
+  const messages = longTurn();
+  (messages[1] as unknown as { content: unknown[] }).content = [
+    call("e1", "edit", { path: "a.ts", oldString: "old line" }, "Edited a.ts (1 replacement)", "completed", files),
+    call("e2", "edit", { path: "b.ts" }, "Edited b.ts\nunused variable", "completed", files),
+    call("r1", "read", { path: "c.ts" }, "Read file c.ts, lines 1-1\n1: hello"),
+    call("w1", "write", { path: "d.ts", content: "first\nsecond" }, "Created file successfully: d.ts"),
+    call("e3", "edit", { path: "f.ts" }, "", "error"),
+  ];
+  await host(page, { type: "session", session: { id: "ses_files", busy: false, messages, permissions: [], forms: [] } });
+  await expandSteps(page);
+  const body = async (id: string) => {
+    await page.locator(`[data-tool-id="${id}"] .tool-header`).click();
+    return page.locator(`[data-tool-id="${id}"] .tool-body`);
+  };
+  const edited = await body("e1");
+  await expect(edited).toContainText("new line");
+  await expect(edited).not.toContainText("replacement");
+  await expect(edited.locator(".tool-label")).toHaveCount(0);
+  // More than a confirmation: worth reading.
+  await expect(await body("e2")).toContainText("unused variable");
+  const read = await body("r1");
+  await expect(read).toContainText("1: hello");
+  await expect(read).not.toContainText('"path"');
+  const written = await body("w1");
+  await expect(written.locator(".tool-pre")).toHaveText("first\nsecond");
+  // What went wrong keeps everything.
+  const failed = await body("e3");
+  await expect(failed).toContainText("no match");
+  await expect(failed).toContainText('"path"');
+});
+
+test("a running turn gathers its past comments, leaving the last one and what follows it", async ({ page }) => {
+  await boot(page);
+  const messages = longTurn().slice(0, -2);
+  await host(page, { type: "session", session: { id: "ses_gather", busy: true, messages, permissions: [], forms: [] } });
+  const chat = page.locator(".conversation");
+  const work = page.locator(".work-fold button");
+  await expect(work).toHaveText("2 steps · 1 file changed");
+  await expect(chat).toContainText("Once more.");
+  await expect(chat).not.toContainText("Fixing it.");
+  await expect(page.locator(".step-fold-body.tail .tool")).toHaveCount(1);
+
+  // Opened, it stays open as the turn goes on, and the comments keep joining it.
+  await work.click();
+  await expect(chat).toContainText("Fixing it.");
+  const data = { sessionID: "ses_gather", assistantMessageID: "x1" };
+  await host(page, { type: "event", event: { type: "session.step.started", created: 2000, data: { ...data, agent: "build" } } });
+  await host(page, {
+    type: "event",
+    event: { type: "session.text.ended", created: 2010, data: { ...data, ordinal: 0, text: "Last words." } },
+  });
+  await expect(work).toHaveText("3 steps · 1 file changed");
+  await expect(work).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".work-block")).toContainText("Once more.");
+  await expect(page.locator(".work-block")).not.toContainText("Last words.");
+});
+
+test("a rebuilt view goes back to the comment being read, also when it is gathered by now", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 420 });
+  await page.addInitScript(() => {
+    (window as unknown as { __initialState: object }).__initialState = {
+      scroll: { sessionId: "ses_back", messageId: "m2", offset: 10 },
+    };
+  });
+  await boot(page);
+  const messages = longTurn("A long answer. ".repeat(80));
+  await host(page, { type: "session", session: { id: "ses_back", busy: false, messages, permissions: [], forms: [] } });
+  await expect(page.locator(".work-fold button")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Fixing it.")).toBeInViewport();
+  await expect(page.locator(".jump-latest")).toBeVisible();
+});
+
+test("the same call made again in a row is one row that opens on every attempt", async ({ page }) => {
+  await boot(page);
+  const call = (id: string, command: string, text: string) => ({
+    type: "tool",
+    id,
+    name: "shell",
+    state: { status: "completed", input: { command, description: `try ${id}` }, content: [{ type: "text", text }] },
+  });
+  const messages = longTurn().slice(0, 2);
+  (messages[1] as unknown as { content: unknown[] }).content = [
+    call("c1", "gh run view", "queued"),
+    {
+      ...call("c2", "gh run view", "running"),
+      state: { ...call("c2", "gh run view", "running").state, metadata: { status: "completed", exit: 1 } },
+    },
+    call("c3", "gh run view", "done"),
+    call("c4", "git tag", "v1"),
+  ];
+  await host(page, { type: "session", session: { id: "ses_repeat", busy: true, messages, permissions: [], forms: [] } });
+  const rows = page.locator(".step-call");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator(".tool-times")).toHaveText("×3 · 1 error");
+  await expect(rows.last().locator(".tool-times")).toHaveCount(0);
+  await rows.first().locator(".tool-header").first().click();
+  await expect(rows.first()).toContainText("done");
+  const attempts = rows.first().locator(".tool-earlier .tool");
+  await expect(attempts).toHaveCount(2);
+  await attempts.first().locator(".tool-header").click();
+  await expect(attempts.first()).toContainText("queued");
+});
+
+test("a call that waits for the user stays among the latest ones", async ({ page }) => {
+  await boot(page);
+  const id = "ses_waiting_call";
+  const messages = [goPrompt, ...silentSteps(1, 2, 4)];
+  const source = { type: "tool", messageID: "m1", id: "t1-0" };
+  const permission = { id: "per_1", sessionID: id, action: "shell", resources: ["run 1-0"], source };
+  await host(page, {
+    type: "session",
+    session: { id, busy: true, messages, permissions: [permission], forms: [] },
+  } as unknown as HostMessage);
+  await expect(page.locator(".conversation .tool")).toHaveCount(4);
+  await expect(page.locator(".conversation .tool.attention")).toContainText("run 1-0");
+});
+
+test("a compaction asked for after the answer stays out of the work", async ({ page }) => {
+  await boot(page);
+  const messages = [
+    ...longTurn(),
+    { ...compactedAt(5000), reason: "manual" },
+    { id: "u2", type: "user", text: "next", time: { created: 6000 } },
+  ] as unknown as SessionMessage[];
+  await host(page, { type: "session", session: { id: "ses_after", busy: false, messages, permissions: [], forms: [] } });
+  await expect(page.locator(".work-fold button")).toHaveText("4 steps · 1 file changed");
+  await expect(page.locator(".conversation > .notice")).toHaveText(STRINGS.compacted);
 });
 
 test("a question asked along the way stays in sight, with the text that introduces it", async ({ page }) => {
@@ -890,7 +1130,7 @@ test("a question asked along the way stays in sight, with the text that introduc
   for (const text of ["Once more.", "Which cart?", "All fixed."]) await expect(chat).toContainText(text);
 });
 
-test("the work of a turn is not folded when it would hide the answer, nor when switched off", async ({ page }) => {
+test("the work of a turn does not hide its answer, and stays in sight when switched off", async ({ page }) => {
   await boot(page);
   const session = { id: "ses_work2", busy: false, permissions: [], forms: [] };
   const work = page.locator(".work-fold");
@@ -899,12 +1139,14 @@ test("the work of a turn is not folded when it would hide the answer, nor when s
   (report[3] as unknown as { content: { text: string }[] }).content[0].text = "Here is the report. ".repeat(40);
   await host(page, { type: "session", session: { ...session, messages: report } });
   await expect(page.locator(".conversation")).toContainText("Here is the report.");
-  await expect(work).toHaveCount(0);
+  await expect(page.locator(".conversation")).toContainText("Done.");
+  await expect(page.locator(".conversation")).not.toContainText("Looking first.");
 
   // Stopped before an answer.
   await host(page, { type: "session", session: { ...session, id: "ses_work3", messages: longTurn().filter((m) => m.id !== "m4") } });
   await expect(page.locator(".conversation")).toContainText("Once more.");
-  await expect(work).toHaveCount(0);
+  await expect(page.locator(".step-block .step-fold-label")).toHaveText("npm test");
+  await expect(work).toHaveText("2 steps · 1 file changed");
 
   await host(page, { type: "session", session: { ...session, id: "ses_work4", messages: longTurn() } });
   await expect(work).toHaveCount(1);
@@ -917,15 +1159,66 @@ test("a turn that ends while its steps are being read keeps them open", async ({
   await page.setViewportSize({ width: 380, height: 420 });
   await boot(page);
   const id = "ses_reading";
-  const messages = longTurn("A long answer. ".repeat(80)).slice(0, -1);
+  // Two steps: nothing is gathered yet.
+  const messages = longTurn().slice(0, 3);
+  (messages[2] as unknown as { content: { text: string }[] }).content[0].text = "A long comment. ".repeat(29);
   await host(page, { type: "session", session: { id, busy: true, messages, permissions: [], forms: [] } });
   await expect(page.locator(".conversation")).toContainText("Looking first.");
   await page.locator(".conversation").hover();
   await page.mouse.wheel(0, -3000);
   await expect(page.locator(".jump-latest")).toBeVisible();
-  await host(page, { type: "event", event: { type: "session.execution.succeeded", created: 1700, data: { sessionID: id } } });
-  await expect(page.locator(".work-fold button")).toHaveAttribute("aria-expanded", "true");
+  const say = async (n: number, text: string) => {
+    const data = { sessionID: id, assistantMessageID: `x${n}` };
+    const send = (type: string, extra: object) =>
+      host(page, { type: "event", event: { type, created: 2000 + n, data: { ...data, ...extra } } as ServerEvent });
+    await send("session.step.started", { agent: "build" });
+    await send("session.text.ended", { ordinal: 0, text });
+    await send("session.tool.input.started", { id: `r${n}`, name: "shell" });
+    await send("session.tool.called", { id: `r${n}`, input: { command: `echo ${n}` } });
+    await send("session.tool.success", { id: `r${n}`, content: [] });
+  };
+  await say(1, "Third comment.");
+  await say(2, "Fourth comment.");
+  // More steps came, but what is being read is not taken away...
+  await expect(page.locator(".conversation")).toContainText("Fourth comment.");
   await expect(page.locator(".conversation")).toContainText("Looking first.");
+  await expect(page.locator(".work-fold")).toHaveCount(0);
+  // ...until the reader goes back to the end.
+  await page.locator(".jump-latest").click();
+  await expect(page.locator(".work-fold button")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".conversation")).not.toContainText("Looking first.");
+  await expect(page.locator(".conversation")).toContainText("Fourth comment.");
+});
+
+test("a turn that ends while its first steps are being read stays as it is until the reader leaves", async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 420 });
+  await boot(page);
+  const id = "ses_reading_end";
+  const messages = longTurn("A long answer. ".repeat(80));
+  const two = messages.slice(0, 3);
+  (two[2] as unknown as { content: { text: string }[] }).content[0].text = "A long comment. ".repeat(29);
+  await host(page, { type: "session", session: { id, busy: true, messages: two, permissions: [], forms: [] } });
+  await expect(page.locator(".conversation")).toContainText("Looking first.");
+  await page.locator(".conversation").hover();
+  await page.mouse.wheel(0, -3000);
+  await expect(page.locator(".jump-latest")).toBeVisible();
+  const data = { sessionID: id, assistantMessageID: "x1" };
+  await host(page, { type: "event", event: { type: "session.step.started", created: 1600, data: { ...data, agent: "build" } } });
+  await host(page, {
+    type: "event",
+    event: { type: "session.text.ended", created: 1610, data: { ...data, ordinal: 0, text: "All good." } },
+  });
+  await host(page, { type: "event", event: { type: "session.execution.succeeded", created: 1700, data: { sessionID: id } } });
+  await expect(page.locator(".turn-stats")).toHaveCount(1);
+  await expect(page.locator(".work-fold")).toHaveCount(0);
+  await expect(page.locator(".conversation")).toContainText("Looking first.");
+  await page.locator(".jump-latest").click();
+  await expect(page.locator(".work-fold button")).toHaveText("3 steps · 1 file changed · 1 error");
+  await expect(page.locator(".conversation")).not.toContainText("Looking first.");
+  // Scrolling up again, now that it is over, does not undo it.
+  await page.locator(".conversation").hover();
+  await page.mouse.wheel(0, -3000);
+  await expect(page.locator(".work-fold")).toHaveCount(1);
 });
 
 test("a turn that changed code without checking it says so and offers to verify", async ({ page }) => {
@@ -1023,7 +1316,11 @@ test("the live row says what is running, also when scrolled up", async ({ page }
     type: "event",
     event: { type: "session.tool.called", created: 2020, data: { ...base, id: "t9", input: { command: "npm run lint" } } },
   });
-  await expect(page.locator(".turn-live")).toContainText("Running npm run lint");
+  // The command is the row right above: the live row does not repeat it, but still says it aloud.
+  await expect(page.locator(".step-fold-body.tail")).toContainText("npm run lint");
+  await expect(page.locator(".turn-live")).toContainText(STRINGS.running);
+  await expect(page.locator(".turn-live")).not.toContainText("npm run lint");
+  await expect(page.locator(".turn-live")).toHaveAttribute("aria-label", /Running npm run lint/);
   // How long this command has been going, next to the time of the whole turn.
   await expect(page.locator(".turn-live .live-elapsed")).toHaveText(/ · [3-9]s/, { timeout: 8000 });
   await page.locator(".conversation").hover();
@@ -1148,6 +1445,7 @@ test("a streaming reply redraws only its tail and ends up like the same reply lo
 
 test("parts already drawn follow a later step and the end of the turn", async ({ page }) => {
   await boot(page);
+  await host(page, { type: "init", strings: STRINGS, platform: "mac", folders: [], collapseFinishedTurns: false });
   const sid = "ses_reuse";
   const send = (type: string, data: Record<string, unknown> = {}, created = 2000) =>
     host(page, { type: "event", event: { type, created, data: { sessionID: sid, ...data } } });
@@ -1276,17 +1574,18 @@ test("a running turn keeps following its steps after switching to another chat a
     },
   ];
   const headers = page.locator(".step-block .step-fold-header");
-  await expect(headers).toHaveAttribute("aria-expanded", "true");
+  const tail = page.locator(".step-fold-body.tail");
+  await expect(tail).toContainText("thinking one");
 
   await host(page, { type: "session", session: { id: S2, busy: false, messages: [], permissions: [], forms: [] } });
   await expect(headers).toHaveCount(0);
   // Returning to the chat reloads it from server history: the still-running turn must stay live.
   await host(page, { type: "session", session: { id: sid, busy: true, messages: history, permissions: [], forms: [] } });
   await expect(headers).toHaveCount(1);
-  await expect(headers).toHaveAttribute("aria-expanded", "true");
+  await expect(tail).toContainText("thinking one");
   await expect(page.locator(".turn-stats")).toHaveCount(0);
 
-  // New steps keep expanding too, instead of folding as if the turn had ended.
+  // New steps show their work too, instead of folding as if the turn had ended.
   await host(page, {
     type: "event",
     event: { type: "session.step.started", created: 1200, data: { ...base, assistantMessageID: "m2", agent: "build" } },
@@ -1308,11 +1607,12 @@ test("a running turn keeps following its steps after switching to another chat a
     event: { type: "session.step.ended", created: 1230, data: { ...base, assistantMessageID: "m2", finish: "tool-calls" } },
   });
   await expect(headers).toHaveCount(2);
-  await expect(headers.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(tail).toHaveCount(1);
+  await expect(tail).toContainText("thinking two");
 
   // Only the terminal event closes the folds, exactly as if we had never left the chat.
   await host(page, { type: "event", event: { type: "session.execution.succeeded", created: 1300, data: base } });
-  await expect(headers.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(tail).toHaveCount(0);
 });
 
 test("a queued prompt does not show the running turn's summary early", async ({ page }) => {
@@ -1436,11 +1736,13 @@ test("a thought emitted after a sentence stays below it, also once tools arrive"
     },
   });
   await expect(page.locator(".conversation .tool")).not.toHaveCount(0);
+  await page.locator(".step-fold-header").click();
   await expect.poll(async () => (await order()).slice(1, 3).join(" | ")).toMatch(/ANSWER_ONE.* \| .*LATE_THOUGHT/);
 });
 
-test("folds past steps while streaming and keeps the accordion open as new steps arrive", async ({ page }) => {
+test("folds past steps while streaming and moves the latest work forward as new steps arrive", async ({ page }) => {
   await boot(page);
+  await host(page, { type: "init", strings: STRINGS, platform: "mac", folders: [], collapseFinishedTurns: false });
   const sid = "ses_stream_fold";
   const base = { sessionID: sid };
   const ev = (type: ServerEvent["type"], created: number, data: Record<string, unknown>): ServerEvent =>
@@ -1479,7 +1781,10 @@ test("folds past steps while streaming and keeps the accordion open as new steps
   await expect(page.locator(".conversation")).toContainText("three");
   await expect(fold(0)).toHaveAttribute("aria-expanded", "false");
   await expect(fold(1)).toHaveAttribute("aria-expanded", "false");
-  await expect(fold(2)).toHaveAttribute("aria-expanded", "true"); // streaming step
+  const tail = (i: number) => blocks.nth(i).locator(".step-fold-body.tail");
+  await expect(tail(0)).toHaveCount(0);
+  await expect(tail(1)).toHaveCount(0);
+  await expect(tail(2)).toContainText("thought three"); // streaming step
 
   await fold(0).click();
   await expect(fold(0)).toHaveAttribute("aria-expanded", "true");
@@ -1499,8 +1804,8 @@ test("folds past steps while streaming and keeps the accordion open as new steps
   });
 
   await expect(blocks).toHaveCount(4);
-  await expect(fold(2)).toHaveAttribute("aria-expanded", "false");
-  await expect(fold(3)).toHaveAttribute("aria-expanded", "true");
+  await expect(tail(2)).toHaveCount(0);
+  await expect(tail(3)).toContainText("thought four");
   await expect(page.locator(".conversation")).toContainText("four");
 });
 
@@ -1526,25 +1831,25 @@ test("a manual fold in one turn does not leak into the next reply", async ({ pag
     ...step("m1", 1100, "thought one", "answer one"),
   ]);
   await expect(headers).toHaveCount(1);
-  await expect(headers.first()).toHaveAttribute("aria-expanded", "true"); // live step
-  await headers.first().click();
   await expect(headers.first()).toHaveAttribute("aria-expanded", "false");
+  await headers.first().click();
+  await expect(headers.first()).toHaveAttribute("aria-expanded", "true");
   for (const event of [
     ev("session.step.ended", 1150, { ...base, assistantMessageID: "m1", finish: "stop" }),
     ev("session.execution.succeeded", 1200, base),
   ])
     await host(page, { type: "event", event });
-  await expect.poll(states).toEqual(["false"]);
+  await expect.poll(states).toEqual(["true"]);
 
-  // Same group/step indices in a new turn must not inherit the previous turn's override: the live
-  // step expands on its own, then folds again once the turn is over.
+  // Same group/step indices in a new turn must not inherit the previous turn's override: it
+  // starts folded, with its latest work below.
   for (const event of [
     prompt("u2", 2000, "second"),
     ev("session.execution.started", 2010, base),
     ...step("m2", 2100, "thought two", "answer two"),
   ])
     await host(page, { type: "event", event });
-  await expect.poll(states).toEqual(["false", "true"]);
+  await expect.poll(states).toEqual(["true", "false"]);
 
   for (const event of [
     ev("session.step.ended", 2150, { ...base, assistantMessageID: "m2", finish: "stop" }),
@@ -1554,7 +1859,7 @@ test("a manual fold in one turn does not leak into the next reply", async ({ pag
     ...step("m3", 3100, "thought three", "answer three"),
   ])
     await host(page, { type: "event", event });
-  await expect.poll(states).toEqual(["false", "false", "true"]);
+  await expect.poll(states).toEqual(["true", "false", "false"]);
 });
 
 test("expanding an older turn does not stop later turns from auto-folding", async ({ page }) => {
@@ -1594,7 +1899,7 @@ test("expanding an older turn does not stop later turns from auto-folding", asyn
     ...step("m3", 3100, "thought three", "answer three"),
   ])
     await host(page, { type: "event", event });
-  await expect.poll(states).toEqual(["true", "false", "true"]);
+  await expect.poll(states).toEqual(["true", "false", "false"]);
 });
 
 test("a new prompt follows the latest message even after scrolling up", async ({ page }) => {
@@ -1902,7 +2207,7 @@ test("permission and compact file links open the file; changed files offer diffs
   expect(await lastPosted(page, "openDiff")).toMatchObject({ type: "openDiff", file: "a.txt" });
 });
 
-test("a permission request shows its diff in place; the edit step keeps it, with the raw input folded", async ({ page }) => {
+test("a permission request shows its diff in place; the edit step keeps it, with nothing else", async ({ page }) => {
   await boot(page);
   const events = fixture("real-sse3.jsonl");
   const asked = events.findIndex((e) => e.type === "permission.asked");
@@ -1921,9 +2226,7 @@ test("a permission request shows its diff in place; the edit step keeps it, with
   const step = page.locator(".tool.compact", { has: page.locator(".tool-name", { hasText: /^edit$/ }) }).first();
   await step.locator(".tool-header").click();
   await expect(step.getByRole("group", { name })).toBeVisible();
-  await expect(step.locator("details .tool-pre")).toBeHidden();
-  await step.locator("details > summary").click();
-  await expect(step.locator("details .tool-pre")).toContainText("oldString");
+  await expect(step.locator(".tool-pre")).toHaveCount(0);
 });
 
 test("a long proposed diff starts folded, wraps its lines and keeps the answer in reach", async ({ page }) => {
@@ -5607,7 +5910,7 @@ test("a background shell keeps the chat visibly waiting until its result arrives
   await expect(page.locator(".drop-hint-waiting")).toContainText(STRINGS.waitingForShellHint);
   // "Show in chat" unfolds the step holding the call and points at it.
   await page.locator(".waiting-shell-row").getByRole("button", { name: STRINGS.showInChat }).click();
-  await expect(page.locator('[data-tool-id="tool-shell"], [data-tool-ids~="tool-shell"]').first()).toBeVisible();
+  await expect(page.locator('[data-tool-id="tool-shell"]').first()).toBeVisible();
   await expect(page.locator(".revealed")).toHaveCount(1);
 
   await host(page, {

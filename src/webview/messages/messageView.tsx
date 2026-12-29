@@ -3,7 +3,7 @@ import { type ChatState, type UiMessage, type UiNotice, type UiUserMessage } fro
 import type { ActionId } from "../../shared/protocol";
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
-import { IconError, IconInfo, IconRefresh, IconRevert, IconSelection, IconWarning } from "../icons";
+import { IconError, IconInfo, IconStop, IconRefresh, IconRevert, IconSelection, IconWarning } from "../icons";
 
 import { post } from "../vscode";
 
@@ -136,6 +136,9 @@ function promptToRetry(state: ChatState, notice: UiNotice): UiUserMessage | unde
   return last && state.messages.indexOf(last) < state.messages.indexOf(notice) ? last : undefined;
 }
 
+/** Points where something changed for the rest of the chat: a rule with their name, not a message. */
+const MARKERS = new Set<UiNotice["code"]>(["compaction", "compacting", "agent", "model"]);
+
 function NoticeView({ notice, state, filteredOut = false }: { notice: UiNotice; state: ChatState; filteredOut?: boolean }) {
   const t = useT();
   const retry = promptToRetry(state, notice);
@@ -151,11 +154,15 @@ function NoticeView({ notice, state, filteredOut = false }: { notice: UiNotice; 
   else if (notice.code === "shell") text = shellEnding(notice, t);
   else if (notice.code === "backgroundResult") text = t(notice.level === "error" ? "backgroundResultFailed" : "backgroundResult");
   else if (notice.code === "syntheticNotice") text = t(notice.autoResume ? "syntheticAutoResume" : "syntheticNotice");
-  const Icon = notice.level === "error" ? IconError : notice.level === "warning" ? IconWarning : IconInfo;
+  const Icon =
+    notice.code === "interrupted" ? IconStop : notice.level === "error" ? IconError : notice.level === "warning" ? IconWarning : IconInfo;
   const providerHint = notice.code === "failed" && /api key|auth|credential|provider|unauthori|401/i.test(notice.text);
   return (
-    <div class={`notice ${notice.level}${filteredOut ? " filtered-out" : ""}`} role={notice.level === "error" ? "alert" : "status"}>
-      <Icon />
+    <div
+      class={`notice ${notice.level}${MARKERS.has(notice.code) ? " marker" : ""}${notice.code === "interrupted" ? " quiet" : ""}${filteredOut ? " filtered-out" : ""}`}
+      role={notice.level === "error" ? "alert" : "status"}
+    >
+      {!MARKERS.has(notice.code) && <Icon />}
       <span>{text}</span>
       {notice.code === "backgroundResult" && (
         <span class="notice-detail">

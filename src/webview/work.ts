@@ -20,7 +20,8 @@ const KINDS: Record<string, Kind> = {
   glob: "search",
   list: "search",
 };
-const kindOf = (part: ToolPart): Kind => (isSubagentTool(part) ? "subagent" : Object.hasOwn(KINDS, part.name) ? KINDS[part.name] : "other");
+export const kindOf = (part: ToolPart): Kind =>
+  isSubagentTool(part) ? "subagent" : Object.hasOwn(KINDS, part.name) ? KINDS[part.name] : "other";
 
 const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const firstLine = (text: unknown) => (typeof text === "string" ? text.trim().split("\n")[0] : "");
@@ -63,14 +64,12 @@ function targetOf(part: ToolPart): string {
 export function toolsOf(items: ConversationItem[]): ToolPart[] {
   return items.flatMap((item) =>
     item.kind === "tool"
-      ? [item.part]
-      : item.kind === "tools"
-        ? item.parts
-        : item.kind === "step"
-          ? toolsOf(item.details)
-          : item.kind === "work"
-            ? toolsOf(item.items)
-            : [],
+      ? [...(item.earlier ?? []), item.part]
+      : item.kind === "step"
+        ? toolsOf(item.details)
+        : item.kind === "work"
+          ? toolsOf(item.items)
+          : [],
   );
 }
 
@@ -111,8 +110,11 @@ export function editedFiles(tools: ToolPart[]): string[] {
   return unique(tools.filter((part) => kindOf(part) === "edit" && !toolFailed(part)).flatMap(pathsOf));
 }
 
-/** One line for a closed step, the most consequential work first: "Edited cart.ts · npm test". */
-export function describeWork(items: ConversationItem[], t: Translate): string {
+/**
+ * One line for a closed step: "Edited cart.ts · npm test". What was only read, searched or asked to
+ * other tools is told when there is nothing else, or in `full`.
+ */
+export function describeWork(items: ConversationItem[], t: Translate, full = false): string {
   // A single failed call is named on its own, next to this line.
   const named = failuresOf(items).call !== undefined;
   const tools = toolsOf(items).filter((part) => !(named && toolFailed(part)));
@@ -129,6 +131,9 @@ export function describeWork(items: ConversationItem[], t: Translate): string {
 
   for (const part of of("subagent")) out.push(subjectOf(part) || t("subagent"));
 
+  // Looking around is worth a line only when nothing else was done.
+  if (out.length > 0 && !full) return out.join(" · ");
+
   const read = unique(of("read").flatMap(pathsOf));
   if (read.length === 1) out.push(t("workRead", baseName(read[0])));
   else if (read.length > 1) out.push(t("workReadFiles", read.length));
@@ -144,10 +149,86 @@ export function describeWork(items: ConversationItem[], t: Translate): string {
   return !named && items.some((item) => item.kind === "assistant") ? t("thoughts") : "";
 }
 
+/** Kept for as long as the part is: a write can hold a whole file, and this runs while text streams. */
+const inputs = new WeakMap<ToolPart, string>();
+function inputOf(part: ToolPart): string {
+  let text = inputs.get(part);
+  if (text === undefined) {
+    const { description: _, ...input } = toolObject(part);
+    inputs.set(part, (text = JSON.stringify(input)));
+  }
+  return text;
+}
+
+/**
+ * One row for a call made again right after itself, as when the agent waits for something: the last
+ * one, with the others inside. It keeps the key of the first, so the row stays the same as they grow.
+ */
+export function mergeRepeats(items: ConversationItem[]): ConversationItem[] {
+  const out: ConversationItem[] = [];
+  for (const item of items) {
+    const before = out.at(-1);
+    if (
+      item.kind === "tool" &&
+      before?.kind === "tool" &&
+      before.part.name === item.part.name &&
+      !isSubagentTool(item.part) &&
+      finished(before.part) &&
+      !stillRunning(before.part) &&
+      inputOf(before.part) === inputOf(item.part)
+    )
+      out[out.length - 1] = { ...item, key: before.key, earlier: [...(before.earlier ?? []), before.part] };
+    else out.push(item);
+  }
+  return out;
+}
+
+/** The latest calls shown while a turn runs. */
+export const TAIL_CALLS = 3;
+
+/**
+ * What a running fold shows while it is closed: its latest calls, those still running or waiting for
+ * the user however old they are, the ones in `held` and what went wrong with the model. Until there
+ * is a call, its last thought or the waiting dots.
+ */
+export function liveTail(items: ConversationItem[], keep: (part: ToolPart) => boolean, held: string[] = []): ConversationItem[] {
+  if (!items.some((item) => item.kind === "tool")) return items.slice(-1);
+  const rows = mergeRepeats(
+    items.filter((item) => item.kind === "tool" || (item.kind === "status" && (!!item.message.error || !!item.message.retry))),
+  );
+  const latest = new Set(rows.filter((item) => item.kind === "tool").slice(-TAIL_CALLS));
+  return rows.filter(
+    (item) => item.kind !== "tool" || latest.has(item) || !finished(item.part) || held.includes(item.key) || keep(item.part),
+  );
+}
+
+/** Shorter than this, a sentence says nothing about the work: "Hmm.", "Let me see." */
+const MIN_TITLE = 12;
+
+/** The first sentence of a thought that says something, to head the calls that follow it. */
+export function thoughtTitle(text: string): string | undefined {
+  const line = text
+    .split("\n")
+    .map((l) =>
+      l
+        .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, "")
+        .replace(/\*\*|__|`/g, "")
+        .trim(),
+    )
+    .filter(Boolean)
+    .slice(0, 3);
+  for (const sentence of line.flatMap((l) => l.split(/(?<=[.!?])\s+(?=[^\p{Ll}\s])|(?<=[。！？])/u))) {
+    const title = sentence.replace(/[.:。：]+$/, "").trim();
+    if (title.length >= MIN_TITLE) return title;
+  }
+  return undefined;
+}
+
 /** What the agent is doing now. `key` changes with the activity, so its own time can be measured. */
 export function liveActivity(chat: ChatState, t: Translate): { key: string; text: string } {
   const last = chat.messages.at(-1);
   if (chat.permissions.length > 0 || chat.forms.length > 0) return { key: "input", text: t("needsInput") };
+  if (last?.kind === "notice" && last.code === "compacting") return { key: "compacting", text: t("compacting") };
   if (last?.kind !== "assistant") return { key: "thinking", text: t("thinking") };
   const active = last.parts.filter(
     (part): part is ToolPart => part.kind === "tool" && (part.status === "running" || part.status === "streaming"),

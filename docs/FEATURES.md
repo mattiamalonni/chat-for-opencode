@@ -6,7 +6,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
 ## Chat and sessions
 
 - **Streaming Markdown** with syntax highlighting and copy buttons on code blocks. While a reply
-  streams only its current step is expanded; when the turn ends all its folds close, leaving the
+  streams its work takes a few lines: a summary (_21 steps · 58 commands_) with the latest three calls below, plus
+  any still running or waiting for you. When the turn ends the calls fold too, leaving the
   answer visible. Steps you open or fold by hand stay that way after a window reload. **Expand all
   steps in this turn** and the header of each step reopen them; choices
   are keyed per turn and never leak into another reply. A `mermaid` code block is drawn as a diagram
@@ -17,10 +18,10 @@ settings, see [REFERENCE.md](REFERENCE.md).
   dashed card under the conversation, with its cost (counted in the session's totals by OpenCode),
   until you dismiss it; it belongs to its session and survives a window reload.
 - **What a turn did**: the header of a step says what happened in it (_Edited cart.ts · npm test failed_), so an
-  error shows without opening anything; its number is in the tooltip, and takes its place once the step is open. When a turn of three or more steps ends, its
-  steps and comments are gathered in one line above the answer (_5 steps · 1 file changed · 1 error_, where a call that failed and later went well is not an error): a click
-  opens them in their order. They stay open if you were reading them, if you had opened one, if the turn ended without an answer, or if a
-  comment is long enough to be the real answer; questions and your replies are never folded. Turn it off with
+  error shows without opening anything; its number and what was only read or searched are in the tooltip; the number takes its place once the step is open. From the third step of a turn on, its
+  steps and comments are gathered in one line above the latest comment, and at the end above the answer (_5 steps · 1 file changed · 1 error_, where a call that failed and later went well is not an error): a click
+  opens them in their order. Nothing is gathered while you are scrolled up, not even when the turn ends, and the line opens by itself if you had opened a step.
+  Questions, your replies and comments long enough to be the real answer stay out of it. The same call made several times in a row is one row (_gh run view ×4_), with how many attempts failed. Turn the gathering off with
   `opencode.collapseFinishedTurns`.
 - **Unchecked changes**: when a turn that changed code ends and no test, type check, linter or build ran after its
   last edit, a line under the reply says so; **Verify** asks the agent to run the project's own checks and report,
@@ -41,7 +42,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
   cannot run (no session, no title, a response still running) gives the text back with a notice.
 - **Plan hand-off**: when a turn answered by the _Plan_ agent ends cleanly, a card under it offers
   **Implement this plan**, which switches the session to _Build_ and asks it to carry the plan out.
-- **Collapsible reasoning** ("Thoughts") and **tool cards** that work with any tool name (input,
+- **Collapsible reasoning** and **tool cards**, one line per call: in an open step the first sentence of a thought
+  heads the calls that follow it (_Thoughts_ when it says too little), and a compaction is a line among them. The icon of a row tells the kind of work, in colour only while it runs, waits or has failed. Cards that work with any tool name (input,
   output, errors). A **Todo list** appears when the agent uses OpenCode's `todowrite` tool; turn on `opencode.todoList`
   to enable that tool in the embedded host.
 - **Rollback to any turn**: OpenCode restores the files changed after it and removes that prompt,
@@ -169,7 +171,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
   hover for the full path. In a file step the file name opens the same per-file diff as its `+N / -N`
   button; tools without a patch still open the plain file.
 - **Diffs in place**: a permission request to edit files shows the changed lines under each file name,
-  and an edit step unfolds to the same view (its raw input is under **Input**). Long lines wrap; a
+  and an edit step unfolds to the same view (its raw input and output show only when it failed, or the output says more than a confirmation). Long lines wrap; a
   long diff starts folded, with **Show all N lines** to open it. The file name still opens the
   native diff.
 - **Permissions and questions** live in a panel docked above the message box and are never

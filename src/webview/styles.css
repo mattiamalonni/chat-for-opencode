@@ -243,7 +243,8 @@ button {
 
 .chevron.down,
 details[open] > summary > .chevron,
-[aria-expanded="true"] > .chevron {
+[aria-expanded="true"] > .chevron,
+[aria-expanded="true"] > .row-icon > .chevron {
   transform: rotate(90deg);
 }
 
@@ -1951,8 +1952,7 @@ details[open] > summary > .chevron,
 }
 
 .msg.revealed,
-.tool.revealed,
-.tool-group.revealed {
+.tool.revealed {
   outline: 1px solid var(--oc-focus);
   outline-offset: 3px;
   border-radius: var(--oc-radius-s);
@@ -1966,7 +1966,8 @@ details[open] > summary > .chevron,
 .msg.user .bubble {
   max-width: 92%;
   background: var(--oc-accent-soft);
-  border: 1px solid var(--oc-accent-line);
+  /* Seen in high contrast only, where there are no tints. */
+  border: 1px solid transparent;
   border-radius: 14px 14px 4px 14px;
   padding: 8px 12px;
 }
@@ -2423,33 +2424,14 @@ button.turn-stats-figures:hover {
   border-color: var(--oc-warning-line);
 }
 
-.tool-group {
-  border: 1px solid var(--oc-line);
-  border-radius: var(--oc-radius);
-  background: var(--oc-surface);
-  min-width: 0;
-}
-
-.tool-group.attention {
-  border-color: var(--oc-warning-line);
-}
-
-/* Small tag that makes it explicit the card belongs to a subagent, not a normal tool. */
+/* Says that the row is a subagent's, not a normal tool's. */
 .subagent-badge {
   flex: none;
-  padding: 1px 7px;
-  border: 1px solid var(--oc-accent-line);
-  border-radius: var(--oc-pill);
   color: var(--oc-accent);
-  font-size: 0.78em;
-  line-height: 1.5;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  background: var(--oc-accent-soft);
-  font-weight: 600;
+  font-size: 0.92em;
 }
 
-/* Same shape as the subagent badge, in amber: the child is blocked on user input. */
+/* The child is blocked on user input. */
 .subagent-waiting {
   flex: none;
   padding: 1px 7px;
@@ -2465,7 +2447,6 @@ button.turn-stats-figures:hover {
 }
 
 /* Subagent calls get a subtle accent; all detail stays collapsed until clicked. */
-.tool-group.subagent,
 .tool.subagent {
   border-color: var(--oc-accent-line);
 }
@@ -2524,23 +2505,6 @@ button.turn-stats-figures:hover {
   cursor: pointer;
 }
 
-.tool-group-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 4px 4px;
-}
-
-.tool-group-body > .tool {
-  border: none;
-  border-radius: 0;
-  background: transparent;
-}
-
-.tool-group-body > .tool + .tool {
-  border-top: 1px solid var(--oc-line);
-}
-
 /* One block per step: prose stays visible, thoughts/tools collapse right underneath it. */
 .step-block {
   min-width: 0;
@@ -2557,12 +2521,13 @@ button.turn-stats-figures:hover {
 }
 
 .step-fold-bar .step-fold-header {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
 .step-fold-all {
   flex: none;
+  margin-left: auto;
   padding: 2px 8px;
   border: none;
   border-radius: var(--oc-pill);
@@ -2600,7 +2565,9 @@ button.turn-stats-figures:hover {
   background: none;
   border: none;
   border-radius: var(--oc-radius-s);
-  padding: 3px 8px 3px 4px;
+  /* The text lines up with the prose around it; the hover tint goes past it. */
+  margin-left: -6px;
+  padding: 3px 6px;
   cursor: pointer;
   text-align: left;
   color: var(--oc-muted);
@@ -2632,13 +2599,22 @@ button.turn-stats-figures:hover {
   flex: 0 1 auto;
   display: flex;
   gap: 4px;
-  min-width: 12ch;
   color: var(--vscode-errorForeground);
   white-space: nowrap;
 }
 
+.step-fold-failed:has(> .step-fold-label) {
+  min-width: 12ch;
+}
+
+.step-fold-header > .chevron {
+  width: 11px;
+  height: 11px;
+  opacity: 0.7;
+}
+
 .work-fold > .step-fold-header {
-  max-width: 100%;
+  max-width: calc(100% + 6px);
 }
 
 /* Expanded details read as one indented timeline instead of a stack of loud cards. */
@@ -2646,22 +2622,44 @@ button.turn-stats-figures:hover {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 4px 0 8px 11px;
-  padding: 2px 0 2px 14px;
-  border-left: 1.5px solid var(--oc-line-strong);
+  margin: 4px 0 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--oc-line);
 }
 
-/* Thoughts: quiet, note-like; only the reasoning text keeps a faint accent rail. */
-.step-fold-body .reasoning {
-  font-size: 0.92em;
-}
-
+/* The first sentence of a thought is the heading of the calls it led to; its text opens in place. */
 .step-fold-body .reasoning > summary {
-  /* Same vertical padding as .tool-header: every row in a step keeps the same rhythm. */
-  padding: 4px 6px;
-  color: var(--oc-muted);
-  font-style: italic;
+  padding: 3px 6px;
+  color: var(--oc-text);
   border-radius: var(--oc-radius-s);
+}
+
+.step-fold-body > :not(:first-child) .reasoning {
+  margin-top: 8px;
+}
+
+.reasoning > summary > .chevron {
+  width: 11px;
+  height: 11px;
+  opacity: 0;
+}
+
+.reasoning[open] > summary > .chevron,
+.reasoning > summary:hover > .chevron,
+.reasoning > summary:focus-visible > .chevron {
+  opacity: 0.7;
+}
+
+.reasoning-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reasoning[open] .reasoning-title,
+.reasoning:not([open]) .reasoning-open {
+  display: none;
 }
 
 .step-fold-body .reasoning > summary:hover {
@@ -2669,35 +2667,117 @@ button.turn-stats-figures:hover {
 }
 
 .step-fold-body .reasoning .md {
-  border-left: 2px solid var(--oc-accent-line);
+  margin: 0 0 4px;
+  padding: 0 6px;
+  border: none;
   color: var(--oc-muted);
-  font-size: 0.92em;
-  margin: 4px 0 6px 11px;
-  padding-left: 10px;
+  font-size: 0.95em;
+}
+
+.step-fold-body .reasoning.whole .md {
+  padding: 3px 6px;
+  color: var(--oc-text);
+  font-size: 1em;
 }
 
 /* Tools: flat rows with no separators — they are all part of the same reasoning run. */
-.step-fold-body .tool,
-.step-fold-body .tool-group {
+.step-fold-body .tool {
   border: none;
   border-radius: 0;
   background: transparent;
 }
 
-.step-fold-body .tool:hover,
-.step-fold-body .tool-group:hover {
+.step-fold-body .tool:hover {
   background: var(--oc-hover);
   border-radius: var(--oc-radius-s);
 }
 
-/* The global tool-group divider would still draw lines between adjacent tools. */
-.step-fold-body .tool-group-body > .tool + .tool {
-  border-top: none;
-}
-
 /* Tool rows share the thoughts' indent and rhythm. */
 .step-fold-body .tool-header {
-  padding: 4px 6px;
+  padding: 3px 6px;
+}
+
+/* The same call made more than once in a row. */
+.tool-times {
+  flex: none;
+  color: var(--oc-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-summary.repeated {
+  flex: 0 1 auto;
+}
+
+.tool-earlier {
+  margin: 0 -10px 4px 0;
+}
+
+/* The comments of the model, among the calls they announced. */
+.step-fold-body .msg.assistant {
+  margin-top: 0;
+}
+
+.work-block .step-fold-body > :not(:first-child) > .msg.assistant {
+  margin-top: 8px;
+}
+
+.work-block .step-fold-body > div > .msg.assistant > .md {
+  padding: 3px 6px;
+}
+
+/* The kind of work and, when the row is approached or open, the chevron: one place for both. */
+.row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.row-icon > * {
+  grid-area: 1 / 1;
+}
+
+.row-icon svg,
+.row-icon .file-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* The colour of a row is its state, not its file type. Themed icons are the user's choice. */
+.row-icon .file-icon:not(.themed) {
+  color: inherit;
+}
+
+.row-icon > .chevron {
+  width: 11px;
+  height: 11px;
+  opacity: 0;
+}
+
+.tool-header:is(:hover, :focus-visible) > .row-icon > .chevron,
+.tool-header[aria-expanded="true"] > .row-icon:not(:has(> .error)) > .chevron {
+  opacity: 1;
+}
+
+.tool-header:is(:hover, :focus-visible) > .row-icon > .status-dot,
+.tool-header[aria-expanded="true"] > .row-icon > .status-dot:not(.error) {
+  opacity: 0;
+  animation: none;
+}
+
+/* Colour is for what needs a look: at work, waiting, failed. */
+.row-icon > .status-dot.completed {
+  color: var(--oc-muted);
+}
+
+.row-icon > .status-dot:is(.running, .streaming) {
+  color: var(--oc-accent);
+}
+
+.tool.attention .row-icon > .status-dot {
+  color: var(--oc-warning);
 }
 
 .tool-header {
@@ -2714,9 +2794,10 @@ button.turn-stats-figures:hover {
 }
 
 .tool-name {
+  flex: none;
+  color: var(--oc-muted);
   font-family: var(--vscode-editor-font-family);
-  font-weight: 600;
-  font-size: 0.95em;
+  font-size: 0.92em;
 }
 
 .tool-summary {
@@ -2725,7 +2806,7 @@ button.turn-stats-figures:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--oc-muted);
+  color: color-mix(in srgb, var(--oc-text) 82%, transparent);
   font-family: var(--vscode-editor-font-family);
   font-size: 0.92em;
 }
@@ -2776,6 +2857,30 @@ button.turn-stats-figures:hover {
   max-height: 300px;
   overflow: auto;
   line-height: 1.5;
+}
+
+.tool-command + .tool-section .tool-pre {
+  margin-top: 0;
+  border-radius: 0 0 var(--oc-radius-s) var(--oc-radius-s);
+}
+
+.tool-command:has(+ .tool-section > .sr-only) {
+  padding-bottom: 0;
+  border-radius: var(--oc-radius-s) var(--oc-radius-s) 0 0;
+}
+
+.tool-command + .tool-section:not(:has(> .sr-only)) .tool-pre {
+  margin-top: 4px;
+  border-radius: var(--oc-radius-s);
+}
+
+.tool-command + .tool-section:has(> .sr-only) .tool-pre {
+  color: var(--oc-muted);
+}
+
+.tool-command > span[aria-hidden] {
+  color: var(--oc-muted);
+  user-select: none;
 }
 
 .error-text {
@@ -3048,9 +3153,15 @@ button.turn-stats-figures:hover {
 
 /* An answered question stays in the transcript as prose, not as a folded tool card. */
 .card.question-turn {
+  margin: 0;
   border-color: var(--oc-line);
-  padding: 12px 14px;
-  gap: 12px;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.card.question-turn .card-title > svg {
+  width: 13px;
+  height: 13px;
 }
 
 .card.question-turn .card-title {
@@ -3086,10 +3197,7 @@ button.turn-stats-figures:hover {
 
 .question-turn-header {
   font-size: 0.85em;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--oc-muted);
-  font-weight: 600;
 }
 
 .question-turn-prompt {
@@ -3102,10 +3210,6 @@ button.turn-stats-figures:hover {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--oc-radius-s);
-  background: var(--oc-success-soft);
-  border: 1px solid var(--oc-success-line);
 }
 
 .question-turn-answer-label {
@@ -3360,6 +3464,35 @@ button:disabled {
 
 .notice.warning {
   color: var(--oc-warning-text);
+}
+
+/* Stopping a reply is the user's own doing: said, not alarmed about. */
+.notice.quiet {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--oc-muted);
+}
+
+/* A rule across the chat with the name of what changed there. */
+.notice.marker {
+  flex-wrap: nowrap;
+  gap: 10px;
+  font-size: 0.85em;
+}
+
+.notice.marker::before,
+.notice.marker::after {
+  content: "";
+  flex: 1;
+  min-width: 12px;
+  height: 1px;
+  background: var(--oc-line);
+}
+
+.step-fold-body .notice.marker {
+  margin: 8px 0 2px;
+  padding: 0 6px;
 }
 
 .notice-detail {
@@ -5198,11 +5331,14 @@ button.context-meter[aria-expanded="true"] {
 
 /* High contrast themes: the tokens in theme.css already turn every tint into a border. */
 body.vscode-high-contrast .tool,
-body.vscode-high-contrast .tool-group,
 body.vscode-high-contrast .chip,
 body.vscode-high-contrast .msg.user .bubble,
 body.vscode-high-contrast .tooltip-host::after {
   border-color: var(--vscode-contrastBorder);
+}
+
+body:is(.vscode-high-contrast, .vscode-high-contrast-light) .tool-summary {
+  color: var(--oc-text);
 }
 
 /* Shapes that are drawn with a gradient or a tint elsewhere. */

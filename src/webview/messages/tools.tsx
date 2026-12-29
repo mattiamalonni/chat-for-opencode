@@ -1,6 +1,7 @@
-import { toolFailed } from "../../shared/toolOutcome";
+import { shellCommand, toolFailed } from "../../shared/toolOutcome";
 import { toolOutputLabel } from "../../shared/toolOutput";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useMemo, useState } from "preact/hooks";
 import {
   formsForTool,
   permissionsForTool,
@@ -16,7 +17,8 @@ import { env } from "../env";
 
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
-import { IconCheck, IconChevron, IconError, IconOpen, IconTool, IconWarning } from "../icons";
+import { IconCheck, IconChevron, IconError, IconOpen, IconSearch, IconSubagent, IconTerminal, IconTool, IconWarning } from "../icons";
+import { kindOf } from "../work";
 
 import { useOpenSubagent, useSubagent } from "../subagents";
 import { formatDuration, useNow } from "./turnStats";
@@ -87,112 +89,39 @@ export function toolSearchText(part: ToolPart): string {
   return [part.name, part.inputText, ...part.output.map((c) => toolOutputLabel(c)), part.error?.message ?? ""].join(" ");
 }
 
-export function ToolGroup({
-  parts,
-  state,
-  filteredOut = false,
-  searchQuery = "",
-}: {
-  parts: ToolPart[];
-  state: ChatState;
-  filteredOut?: boolean;
-  searchQuery?: string;
-}) {
-  const t = useT();
-  const openSubagent = useOpenSubagent();
-  const needsUser = parts.some((p) => permissionsForTool(state, p.id).length > 0 || formsForTool(state, p.id).length > 0);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (needsUser) setOpen(true);
-  }, [needsUser]);
-  const subagentPart = parts.find(isSubagentTool);
-  const subEntry = useSubagent(subagentPart ? subagentChildId(subagentPart) : undefined);
-  const sub = subagentPart ? subagentView(subagentPart, subEntry?.state, subEntry?.meta, state.subagentReports) : undefined;
-  const subSessionId = sub?.sessionId;
-  const subWaiting = !!sub?.needsInput;
-  // Search must be able to reach text inside a collapsed card.
-  const expanded = open || needsUser || subWaiting || !!searchQuery;
-  const running = parts.some((p) => p.status === "running" || p.status === "streaming");
-  const failed = parts.some(toolFailed);
-  const status = sub ? (subWaiting ? "waiting" : subagentDot(sub.status)) : running ? "running" : failed ? "error" : "completed";
-  const statusLabel = sub
-    ? subWaiting
-      ? t("needsInput")
-      : sub.status === "error"
-        ? t("failed")
-        : sub.status === "cancelled"
-          ? t("cancelled")
-          : sub.status === "completed"
-            ? t("completed")
-            : t("running")
-    : running
-      ? t("running")
-      : failed
-        ? t("failed")
-        : t("completed");
-  const names = [...new Set(parts.map((p) => p.name))].join(", ");
-  // A run of file-tool calls says more with its files than with a repeated "read, read".
-  const paths = parts.every(isCompactTool) ? parts.map(toolSummary).filter(Boolean).join(", ") : "";
-  const headerName = sub ? sub.agent : t("toolCalls", parts.length);
-  const headerSummary = sub
-    ? [sub.title, subWaiting ? t("subagentWaitingForInput") : activityText(sub.activity, t)].filter(Boolean).join(" · ")
-    : paths || names;
-  const id = `tool-group-${parts[0].id}`;
+/**
+ * What opens a row: the kind of work, which is what tells rows apart. Going well is the norm and has
+ * no mark of its own; a failure or a wait takes the place of the kind. The chevron does too, but only
+ * under the pointer, on keyboard focus and while the row is open (a failure stays in sight then too).
+ */
+function RowIcon({ part, status, label, path }: { part: ToolPart; status: string; label: string; path?: string }) {
+  const kind = kindOf(part);
   return (
-    <section
-      class={`tool-group${sub ? " subagent" : ""}${needsUser || subWaiting ? " attention" : ""}${filteredOut ? " filtered-out" : ""}`}
-      data-tool-ids={parts.map((p) => p.id).join(" ")}
-    >
-      <div class="tool-header-row">
-        <button
-          type="button"
-          class="tool-header tool-group-header"
-          aria-expanded={expanded}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-        >
-          <IconChevron class="chevron" />
-          <span class={`status-dot ${status} tooltip-host`} role="img" aria-label={statusLabel} data-tooltip={statusLabel}>
-            {subWaiting ? <IconWarning /> : status === "completed" ? <IconCheck /> : status === "error" ? <IconError /> : <IconTool />}
-          </span>
-          {sub && <span class="subagent-badge">{t("subagent")}</span>}
-          {subWaiting && <span class="subagent-waiting">{t("needsInput")}</span>}
-          <span class="tool-name">{headerName}</span>
-          <span class="tool-summary" title={headerSummary}>
-            <Highlight text={headerSummary} query={searchQuery} />
-          </span>
-        </button>
-        {subSessionId && (
-          <button
-            type="button"
-            class="icon-button tool-open tooltip-host"
-            data-tooltip={t("openSubagent")}
-            aria-label={t("openSubagent")}
-            onClick={() => openSubagent(subSessionId, sub.agent || sub.title)}
-          >
-            <IconOpen />
-          </button>
+    <span class="row-icon">
+      <span class={`status-dot ${status} tooltip-host`} role="img" aria-label={label} data-tooltip={label}>
+        {status === "error" ? (
+          <IconError />
+        ) : status === "waiting" ? (
+          <IconWarning />
+        ) : path ? (
+          <FileTypeIcon path={path} />
+        ) : kind === "command" ? (
+          <IconTerminal />
+        ) : kind === "search" ? (
+          <IconSearch />
+        ) : kind === "subagent" ? (
+          <IconSubagent />
+        ) : (
+          <IconTool />
         )}
-      </div>
-      {expanded && (
-        <div class="tool-group-body" id={id}>
-          {parts.map((p) => (
-            // Only the calls that hold the text open up.
-            <ToolCard
-              key={p.key}
-              part={p}
-              state={state}
-              searchQuery={toolSearchText(p).toLowerCase().includes(searchQuery) ? searchQuery : ""}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+      </span>
+      <IconChevron class="chevron" />
+    </span>
   );
 }
 
 /** Dispatch on the tool name so hook order stays stable for each card. */
-export function ToolCard(props: { part: ToolPart; state: ChatState; filteredOut?: boolean; searchQuery?: string }) {
+export function ToolCard(props: { part: ToolPart; earlier?: ToolPart[]; state: ChatState; filteredOut?: boolean; searchQuery?: string }) {
   return isSubagentTool(props.part) ? <SubagentToolCard {...props} /> : <GenericToolCard {...props} />;
 }
 
@@ -258,10 +187,7 @@ function SubagentToolCard({
             if (next && sessionId && (!entry || entry.state.messages.length === 0)) post({ type: "refreshSubagent", sessionId });
           }}
         >
-          <IconChevron class="chevron" />
-          <span class={`status-dot ${dot} tooltip-host`} role="img" aria-label={statusLabel} data-tooltip={statusLabel}>
-            {waiting ? <IconWarning /> : dot === "completed" ? <IconCheck /> : dot === "error" ? <IconError /> : <IconTool />}
-          </span>
+          <RowIcon part={part} status={dot} label={statusLabel} />
           <span class="subagent-badge">{t("subagent")}</span>
           {waiting && <span class="subagent-waiting">{t("needsInput")}</span>}
           <span class="tool-summary" title={header}>
@@ -358,6 +284,7 @@ function FileStepHeader({
   onToggle,
   searchQuery,
   statusLabel,
+  times,
 }: {
   part: ToolPart;
   path: string;
@@ -366,6 +293,7 @@ function FileStepHeader({
   onToggle: () => void;
   searchQuery: string;
   statusLabel: string;
+  times: ComponentChildren;
 }) {
   const t = useT();
   const { name, dir } = splitFilePath(path);
@@ -377,11 +305,9 @@ function FileStepHeader({
   return (
     <div class="tool-header-row compact-step-row">
       <button type="button" class="tool-header" aria-expanded={expanded} aria-controls={`tool-${part.id}`} onClick={onToggle}>
-        <IconChevron class="chevron" />
-        <span class={`status-dot ${part.status} tooltip-host`} role="img" aria-label={statusLabel} data-tooltip={statusLabel}>
-          {part.status === "completed" ? <IconCheck /> : part.status === "error" ? <IconError /> : <IconTool />}
-        </span>
+        <RowIcon part={part} status={part.status} label={statusLabel} path={path} />
         <span class="tool-name">{part.name}</span>
+        {times}
       </button>
       <button
         type="button"
@@ -394,7 +320,6 @@ function FileStepHeader({
             : post({ type: "openToolFile", path })
         }
       >
-        <FileTypeIcon path={path} />
         <span class="file-base">
           <Highlight text={name} query={searchQuery} />
         </span>
@@ -421,11 +346,14 @@ function FileStepHeader({
 
 function GenericToolCard({
   part,
+  earlier = [],
   state,
   filteredOut = false,
   searchQuery = "",
 }: {
   part: ToolPart;
+  /** The same call, made just before this one. */
+  earlier?: ToolPart[];
   state: ChatState;
   filteredOut?: boolean;
   searchQuery?: string;
@@ -441,7 +369,10 @@ function GenericToolCard({
   const expanded = open || (needsUser && proposed.length === 0) || !!searchQuery;
   // When a question is pending, the FormCard already renders the same
   // information in a friendly way — showing the raw JSON input too is noise.
-  const showInput = part.inputText && forms.length === 0;
+  // A command and what it printed read as in a terminal; its raw input is worth a look only when it
+  // says more than that.
+  const command = shellCommand(part);
+  const plainCommand = !!command && Object.keys(part.input ?? {}).every((key) => key === "command" || key === "description");
   const compact = isCompactTool(part);
   const summary = toolSummary(part);
   // The first changed file becomes part of the step's own line; any others stay in the body.
@@ -457,7 +388,25 @@ function GenericToolCard({
   // A completed tool's output can be large, and the card is usually collapsed. Only rebuild the
   // string when this part's output actually changes (the reducer keeps part identity stable).
   const output = useMemo(() => part.output.map((c) => toolOutputLabel(c)).join("\n"), [part.output]);
+  // A file step that went well is its diff, or the text it read or wrote: the path is in the row above
+  // and "Edited a.txt (1 replacement)" adds nothing. A longer answer may (what a linter found, say).
+  // The search opens the call to show where the text is, so nothing is left out then.
+  const { content } = toolObject(part);
+  const written = part.name === "write" && diffs.length === 0 && typeof content === "string" ? content : undefined;
+  const settled = compact && part.status === "completed" && !searchQuery;
+  const shown = diffs.length > 0 || written !== undefined;
+  const showInput = part.inputText && forms.length === 0 && !plainCommand && !(settled && (shown || part.name === "read"));
+  const showOutput = output && !(settled && shown && !output.trim().includes("\n"));
   const id = `tool-${part.id}`;
+  // Said also when the last attempt went well: the icon tells only about that one.
+  const failures = earlier.length > 0 ? [...earlier, part].filter(toolFailed).length : 0;
+  const times =
+    earlier.length > 0 ? (
+      <span class="tool-times">
+        ×{earlier.length + 1}
+        {failures > 0 && ` · ${failures === 1 ? t("workErrorsOne") : t("workErrors", failures)}`}
+      </span>
+    ) : null;
   return (
     <section
       class={`tool ${status}${compact ? " compact" : ""}${needsUser ? " attention" : ""}${filteredOut ? " filtered-out" : ""}`}
@@ -473,26 +422,40 @@ function GenericToolCard({
           onToggle={() => setOpen(!open)}
           searchQuery={searchQuery}
           statusLabel={statusLabel}
+          times={times}
         />
       ) : (
         <button type="button" class="tool-header" aria-expanded={expanded} aria-controls={id} onClick={() => setOpen(!open)}>
-          <IconChevron class="chevron" />
-          <span class={`status-dot ${status} tooltip-host`} role="img" aria-label={statusLabel} data-tooltip={statusLabel}>
-            {status === "completed" ? <IconCheck /> : status === "error" ? <IconError /> : <IconTool />}
-          </span>
-          <span class="tool-name">{part.name}</span>
-          <span class="tool-summary" title={summary}>
+          <RowIcon part={part} status={status} label={statusLabel} />
+          {/* On every other row "shell" would only push the command away. */}
+          <span class={`tool-name${summary && shellCommand(part) ? " sr-only" : ""}`}>{part.name}</span>
+          <span class={`tool-summary${times ? " repeated" : ""}`} title={summary}>
             <Highlight text={summary} query={searchQuery} />
           </span>
+          {times}
         </button>
       )}
       {expanded && (
         <div class="tool-body" id={id}>
+          {earlier.length > 0 && (
+            <div class="tool-earlier">
+              {earlier.map((p) => (
+                <ToolCard key={p.key} part={p} state={state} />
+              ))}
+            </div>
+          )}
           {diffs.map((f) => (
             <InlineDiff key={f.file} file={f.file} patch={f.patch} />
           ))}
+          {settled && written !== undefined && <TruncatedPre text={written} />}
+          {command && (
+            <pre class="tool-pre tool-command">
+              <span aria-hidden="true">$ </span>
+              <Highlight text={command} query={searchQuery} />
+            </pre>
+          )}
           {showInput &&
-            (diffs.length > 0 ? (
+            (diffs.length > 0 || command ? (
               <details class="tool-section" open={!!searchQuery}>
                 <summary class="tool-label">{t("input")}</summary>
                 <pre class="tool-pre">
@@ -507,9 +470,9 @@ function GenericToolCard({
                 </pre>
               </div>
             ))}
-          {output && (
+          {showOutput && (
             <div class="tool-section">
-              <div class="tool-label">{t("output")}</div>
+              <div class={command || (settled && part.name === "read") ? "sr-only" : "tool-label"}>{t("output")}</div>
               <TruncatedPre text={output} query={searchQuery} />
             </div>
           )}

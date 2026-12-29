@@ -48,7 +48,18 @@ export function LiveActivity({ activity, since }: { activity: string; since?: nu
 }
 
 /** The footer of a turn that is still running: what is going on now and how long the turn has taken so far. */
-export function LiveTurnRow({ stats, activity, since }: { stats: TurnStats; activity: string; since?: number }) {
+export function LiveTurnRow({
+  stats,
+  activity,
+  since,
+  inSight = false,
+}: {
+  stats: TurnStats;
+  activity: string;
+  since?: number;
+  /** The call going on is the row right above: only its time is left to say. */
+  inSight?: boolean;
+}) {
   const t = useT();
   const now = useNow(true);
   const elapsed = formatDuration(now - stats.started, t);
@@ -62,7 +73,7 @@ export function LiveTurnRow({ stats, activity, since }: { stats: TurnStats; acti
       </span>
       <span class="turn-stats-line" aria-hidden="true" />
       <span class="turn-stats-text" aria-hidden="true">
-        <LiveActivity activity={activity} since={since} />
+        <LiveActivity activity={inSight ? t("running") : activity} since={since} />
       </span>
       <span class="turn-stats-line" aria-hidden="true" />
       <span class="turn-stats-time" aria-hidden="true">
