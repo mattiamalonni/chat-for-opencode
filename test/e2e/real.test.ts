@@ -367,7 +367,8 @@ describe("embedded OpenCode SDK", () => {
     }
   });
 
-  it("lists the chats in use, and reads a settled history once", async () => {
+  it("lists the chats in use, and reads a settled history once", async (ctx) => {
+    if (!model) ctx.skip();
     const kept = await client.createSession({ directory: dir, agent: "build", model });
     const archived = await client.createSession({ directory: dir, agent: "build", model });
     const mark = events.length;
@@ -399,7 +400,8 @@ describe("embedded OpenCode SDK", () => {
     reads.mockRestore();
   });
 
-  it("stops a shell command that would run forever, and the chat goes on meanwhile", async () => {
+  it("stops a shell command that would run forever, and the chat goes on meanwhile", async (ctx) => {
+    if (!model) ctx.skip();
     const session = await client.createSession({ directory: dir, agent: "build", model });
     const mark = events.length;
     const running = client.shell(session.id, "echo up; sleep 30");
