@@ -98,13 +98,8 @@ export class AttachmentService {
       const uri = file.uri ?? file.source?.uri;
       const target = uri?.startsWith("file:") ? localPathFromUri(uri) : undefined;
       const name = file.name || (target ? path.basename(target) : "attachment");
-      const exists =
-        !!target &&
-        (await fs.stat(target).then(
-          () => true,
-          () => false,
-        ));
-      if (uri && exists) items.push({ uri, name, kind: "file" });
+      const stat = target ? await fs.stat(target).catch(() => undefined) : undefined;
+      if (uri && stat) items.push({ uri, name, kind: stat.isDirectory() ? "folder" : "file" });
       else if (file.data !== undefined) {
         const item = await this.stage(name, file.data, file.mime);
         if (item) items.push(item);
@@ -114,21 +109,54 @@ export class AttachmentService {
   }
 
   private async attachUri(uri: vscode.Uri, name?: string): Promise<void> {
-    if (uri.scheme !== "file") return;
+    const item = await this.fromUri(uri, name);
+    if (item) this.onAttachment(item);
+  }
+
+  private async fromUri(uri: vscode.Uri, name?: string): Promise<Attachment | undefined> {
+    if (uri.scheme !== "file") return undefined;
     const label = name || path.basename(uri.fsPath);
     const detail = vscode.workspace.asRelativePath(uri, false);
     const folder = vscode.workspace.getWorkspaceFolder(uri);
     if (folder && (await isWithinDirectoryReal(uri.fsPath, folder.uri.fsPath))) {
       // The server can read project files itself, preserving line ranges on @-mentions. A link that
       // resolves outside the folder is staged inline instead of being treated as a project file.
-      this.onAttachment({ uri: uri.toString(), name: label, kind: "file", detail });
-      return;
+      const isFolder = (await fs.stat(uri.fsPath)).isDirectory();
+      return { uri: uri.toString(), name: label, kind: isFolder ? "folder" : "file", detail };
     }
     // Outside the workspace: send the content inline so the model actually receives it.
     const stat = await fs.stat(uri.fsPath);
-    if (stat.size > MAX_ATTACHMENT_BYTES) return this.tooLarge(label);
+    if (stat.isDirectory()) {
+      this.unreadable(label, vscode.l10n.t("Only folders of the open project can be added."));
+      return undefined;
+    }
+    if (stat.size > MAX_ATTACHMENT_BYTES) {
+      this.tooLarge(label);
+      return undefined;
+    }
     const bytes = await fs.readFile(uri.fsPath);
-    await this.attachInline(label, bytes.toString("base64"), mimeFromName(label), detail);
+    return this.stage(label, bytes.toString("base64"), mimeFromName(label), detail);
+  }
+
+  /** Text that comes from no file, as an attachment. */
+  prepareText(name: string, text: string): Promise<Attachment | undefined> {
+    const lines = text.trimEnd().split("\n").length;
+    const detail = vscode.l10n.t("{0} lines", lines);
+    return this.stage(`${name}.txt`, Buffer.from(text).toString("base64"), "text/plain", detail);
+  }
+
+  /** The files and folders as attachments, for a caller that delivers them itself. */
+  async prepare(uris: readonly vscode.Uri[]): Promise<Attachment[]> {
+    const items: Attachment[] = [];
+    for (const uri of uris) {
+      try {
+        const item = await this.fromUri(uri);
+        if (item) items.push(item);
+      } catch (err) {
+        this.unreadable(path.basename(uri.fsPath), describeError(err));
+      }
+    }
+    return items;
   }
 
   async addFile(uri: vscode.Uri): Promise<void> {
@@ -211,6 +239,15 @@ export class AttachmentService {
       // A malformed range simply opens the file at the top.
     }
     if (line === undefined) {
+      if (
+        await fs.stat(target.fsPath).then(
+          (s) => s.isDirectory(),
+          () => false,
+        )
+      ) {
+        await vscode.commands.executeCommand("revealInExplorer", target);
+        return;
+      }
       // Preserve `vscode.open`: it is the only way to show images/PDFs, not just text documents.
       await vscode.commands.executeCommand("vscode.open", target);
       return;

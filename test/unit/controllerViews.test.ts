@@ -78,6 +78,19 @@ function makeViews(onShown: (view: unknown) => void = () => {}) {
   return new ChatViews({} as never, () => {}, onShown as never);
 }
 
+describe("the number on the chat's icon", () => {
+  it("shows how many requests wait and goes away with them, even with no side bar yet", () => {
+    const views = makeViews();
+    views.setBadge(1);
+    const sidebar = talkingView("sidebar") as ReturnType<typeof talkingView> & { badge?: { value: number } };
+    views.attachView(sidebar as never);
+    views.setBadge(2);
+    expect(sidebar.badge?.value).toBe(2);
+    views.setBadge(0);
+    expect(sidebar.badge).toBeUndefined();
+  });
+});
+
 describe("posting to the view an action came from", () => {
   const openTools = { type: "openTools" };
 
@@ -248,5 +261,49 @@ describe("loadSession staleness", () => {
 
     expect(c.ctx.workspaceState.update).not.toHaveBeenCalled();
     expect(c.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChatViews.show", () => {
+  const msg = { type: "focusInput" } as const;
+  const sidebarOf = (views: ChatViews) => {
+    const view = talkingView("sidebar");
+    views.attachView(view as never);
+    return view;
+  };
+
+  it("opens the side bar and holds the message until its script is ready", async () => {
+    const views = makeViews();
+    let sidebar: ReturnType<typeof sidebarOf> | undefined;
+    const post = await views.show(async () => (sidebar = sidebarOf(views)));
+    post(msg);
+    expect(sidebar!.received).toEqual([]);
+    sidebar!.send({ type: "ready" });
+    expect(sidebar!.received).toEqual([msg]);
+  });
+
+  it("keeps the message when the side bar takes longer than the command that opens it", async () => {
+    const views = makeViews();
+    const post = await views.show(async () => undefined);
+    post(msg);
+    const sidebar = sidebarOf(views);
+    sidebar.send({ type: "ready" });
+    expect(sidebar.received).toEqual([msg]);
+  });
+
+  it("uses the editor tab when that is the chat on screen, and only it", async () => {
+    const views = makeViews();
+    const sidebar = sidebarOf(views);
+    sidebar.send({ type: "ready" });
+    const reveal = vi.fn();
+    const panel = Object.assign(talkingView("panel"), { reveal });
+    views.attachPanel(panel as never);
+    panel.send({ type: "ready" });
+    const focus = vi.fn(async () => undefined);
+    (await views.show(focus))(msg);
+    expect(reveal).toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+    expect(panel.received).toEqual([msg]);
+    expect(sidebar.received).toEqual([]);
   });
 });

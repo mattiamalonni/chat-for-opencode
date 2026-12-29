@@ -1,6 +1,6 @@
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
-import { IconOpenCode, IconTool } from "../icons";
+import { IconOpenCode, IconTool, IconFolder } from "../icons";
 import type { MentionItem } from "./mention";
 
 export function MentionPopup(props: {
@@ -44,7 +44,11 @@ export function MentionPopup(props: {
             }}
           >
             {r.kind === "file" ? (
-              <FileTypeIcon path={r.item.detail ?? r.item.name} />
+              r.item.kind === "folder" ? (
+                <IconFolder />
+              ) : (
+                <FileTypeIcon path={r.item.detail ?? r.item.name} />
+              )
             ) : r.kind === "agent" ? (
               <IconOpenCode />
             ) : (

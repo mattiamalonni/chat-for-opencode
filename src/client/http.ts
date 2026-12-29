@@ -440,8 +440,34 @@ export class OpenCodeClient {
     return await this.call(() => this.api.experimental.job.list({ status: "running" }, this.req(signal)));
   }
 
+  /**
+   * What the whole session changed. Without a range the server answers with the turn of the newest
+   * prompt alone. `context` is short because its default is the full file, which stops matching the
+   * one on disk as soon as any other line of it is edited.
+   */
   async diff(id: string): Promise<FileDiff[]> {
-    return await this.call(() => this.api.session.diff({ sessionID: id }));
+    const [from, to] = await Promise.all([this.edgePrompt(id, "asc"), this.edgePrompt(id, "desc")]);
+    if (!from || !to) return [];
+    try {
+      return await this.call(() => this.api.session.diff({ sessionID: id, from, to, context: 3 }));
+    } catch {
+      // The range is refused when the session moved to another folder on the way.
+      return await this.call(() => this.api.session.diff({ sessionID: id, context: 3 }));
+    }
+  }
+
+  /** The first (`asc`) or newest (`desc`) message the user sent in a session. */
+  private async edgePrompt(id: string, order: "asc" | "desc"): Promise<string | undefined> {
+    let cursor: string | undefined;
+    do {
+      const res = await this.call(() =>
+        this.api.message.list({ sessionID: id, limit: order === "asc" ? 10 : 50, order: cursor ? undefined : order, cursor }),
+      );
+      const found = res.data.find((m) => m.type === "user");
+      if (found) return found.id;
+      cursor = res.data.length > 0 ? (res.cursor?.next ?? undefined) : undefined;
+    } while (cursor);
+    return undefined;
   }
 
   async models(signal?: AbortSignal): Promise<ModelInfo[]> {

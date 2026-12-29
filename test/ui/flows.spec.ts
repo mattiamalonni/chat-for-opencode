@@ -464,3 +464,56 @@ test("a request that arrives while an answer is being written leaves the questio
   await host(page, { type: "event", event: { type: "form.replied", data: { sessionID: A, id: "frm_1" } } } as HostMessage);
   await expect(page.locator(".attention-overlay .card.permission")).toBeVisible();
 });
+
+const FREE = { id: "free", modelID: "free", providerID: "opencode", name: "Free", enabled: true, variants: [], free: true };
+const PAID = { ...FREE, id: "paid", modelID: "paid", providerID: "acme", name: "Paid", free: false };
+
+test("without a provider the welcome screen says that only limited free models are there", async ({ page }) => {
+  const note = page.getByRole("note");
+  const catalog = (models: (typeof FREE)[]) => host(page, { type: "catalog", models, agents: [], skills: [] });
+  await catalog([FREE]);
+  await expect(note).toContainText(STRINGS.freeModelsOnly);
+  await note.getByRole("button", { name: STRINGS["action.login"] }).click();
+  expect(await posted(page, "action")).toEqual([{ type: "action", id: "login" }]);
+  await catalog([FREE, PAID]);
+  await expect(note).toHaveCount(0);
+});
+
+test("a reply refused for a usage limit offers another model", async ({ page }) => {
+  await host(page, { type: "catalog", models: [FREE, PAID], agents: [], skills: [] });
+  await load(page, A, [user("u1", "hi", 1)], { busy: true });
+  const fail = (id: string, message: string) =>
+    host(page, {
+      type: "event",
+      event: { type: "session.execution.failed", id, created: 2, data: { sessionID: A, error: { type: "x", message } } },
+    } as HostMessage);
+  await fail("e1", "socket hang up");
+  const change = page.getByRole("button", { name: STRINGS["action.changeModel"] });
+  await expect(page.getByText("socket hang up")).toBeVisible();
+  await expect(change).toHaveCount(0);
+  await fail("e2", "Free usage limit reached");
+  await change.click();
+  await expect(page.getByRole("listbox", { name: STRINGS.model })).toBeVisible();
+});
+
+test("lines added from the editor show once, are sent once and stay out when removed", async ({ page }) => {
+  const uri = "file:///work/app.ts?start=3&end=9";
+  await host(page, { type: "context", items: [FILE, { id: uri, kind: "selection", uri, label: "app.ts:3-9" }] });
+  const chip = page.locator(".composer .chip", { hasText: "app.ts:3-9" });
+  const item = { uri, name: "app.ts", kind: "selection" as const, detail: "app.ts:3-9" };
+  await host(page, { type: "addAttachment", item });
+  await expect(chip).toHaveCount(1);
+  await expect(chip.locator(".chip-open")).toBeVisible();
+  await expect(input(page)).toBeFocused();
+  await expect(page.getByRole("button", { name: STRINGS.starterBugs })).toBeVisible();
+  await input(page).fill("explain");
+  await input(page).press("Enter");
+  expect((await posted(page, "send")).at(-1)).toMatchObject({ attachments: [item], context: [] });
+
+  await host(page, { type: "addAttachment", item });
+  await chip.getByRole("button", { name: new RegExp(STRINGS.removeContext) }).click();
+  await expect(chip).toHaveClass(/off/);
+  await input(page).fill("again");
+  await input(page).press("Enter");
+  expect((await posted(page, "send")).at(-1)).toMatchObject({ attachments: [], context: [] });
+});

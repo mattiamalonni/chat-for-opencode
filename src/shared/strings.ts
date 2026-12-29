@@ -4,7 +4,7 @@
  */
 export const STRINGS = {
   appName: "OpenCode",
-  inputPlaceholder: "Ask OpenCode… @ for files, # for agents, / for skills, ! for shell",
+  inputPlaceholder: "Ask OpenCode… (@ files, # agents, / skills, ! shell)",
   inputLocked: "Fix the problem shown above to start chatting",
   inputLabel: "Message to OpenCode",
   send: "Send",
@@ -223,6 +223,7 @@ export const STRINGS = {
   compactTooltip: "Summarize the current conversation to free context space",
   compactBusy: "Wait for the current response to finish before compacting",
   compactCommand: "Compact the conversation, then send the rest of the prompt",
+  freeModelsOnly: "No provider connected: only OpenCode's free models are available, and their use is limited.",
   welcomeStarters: "Try one of these",
   welcomeHint: "Enter to send · @ for files · # for agents · / for skills · ! for shell",
   starterExplain: "Explain the active file",
@@ -254,6 +255,7 @@ export const STRINGS = {
   changedFiles: "{0} Changed files",
   refresh: "Refresh changed files",
   dismissChanges: "Mark changed files as reviewed and hide this section",
+  undoFileChanges: "Undo the changes to this file",
   viewAllChanges: "View all session changes in one diff",
   todos: "Todos",
   context: "Context",
@@ -352,7 +354,7 @@ export const STRINGS = {
   "contract.changedFiles": "Changed-files panel",
   "contract.inbox": "Queued-messages panel",
   welcomeTitle: "Chat with OpenCode",
-  welcomeBody: "Ask a question, request a change or @-mention files. OpenCode runs locally with the providers you configured in OpenCode.",
+  welcomeBody: "Ask a question, request a change or describe a bug in this project.",
   // Setup-aware empty state: shown until the workspace is trusted, the CLI is installed and a
   // provider is configured. The action labels themselves come from `action.*`.
   setupTitle: "Get ready to chat",
@@ -457,7 +459,8 @@ export const STRINGS = {
   "action.showLogs": "Show logs",
   "action.openSettings": "Open settings",
   "action.install": "Check setup",
-  "action.login": "Configure a provider",
+  "action.login": "Connect a provider",
+  "action.changeModel": "Change model",
   "action.setPassword": "Enter password",
   "action.openFolder": "Open folder",
   "action.trustWorkspace": "Trust workspace",

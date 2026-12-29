@@ -24,7 +24,7 @@
   },
   "pricing": "Free",
   "engines": {
-    "vscode": "^1.134.0"
+    "vscode": "^1.128.0"
   },
   "categories": [
     "AI",
@@ -154,6 +154,18 @@
         "icon": "$(add)"
       },
       {
+        "command": "opencode.addToChat",
+        "title": "%command.addToChat%"
+      },
+      {
+        "command": "opencode.addFilesToChat",
+        "title": "%command.addFilesToChat%"
+      },
+      {
+        "command": "opencode.addTerminalToChat",
+        "title": "%command.addTerminalToChat%"
+      },
+      {
         "command": "opencode.openSettings",
         "title": "%command.openSettings%",
         "category": "OpenCode",
@@ -248,6 +260,12 @@
         "category": "OpenCode"
       }
     ],
+    "submenus": [
+      {
+        "id": "opencode.troubleshooting",
+        "label": "%submenu.troubleshooting%"
+      }
+    ],
     "menus": {
       "view/title": [
         {
@@ -276,24 +294,9 @@
           "group": "1_server@1"
         },
         {
-          "command": "opencode.restart",
+          "submenu": "opencode.troubleshooting",
           "when": "view == opencode.chatView",
           "group": "1_server@2"
-        },
-        {
-          "command": "opencode.stopServer",
-          "when": "view == opencode.chatView",
-          "group": "1_server@3"
-        },
-        {
-          "command": "opencode.showLogs",
-          "when": "view == opencode.chatView",
-          "group": "2_diagnostics@1"
-        },
-        {
-          "command": "opencode.install",
-          "when": "view == opencode.chatView",
-          "group": "2_diagnostics@2"
         },
         {
           "command": "opencode.moveView",
@@ -323,6 +326,18 @@
         {
           "command": "opencode.setServerPassword",
           "when": "config.opencode.endpoint"
+        },
+        {
+          "command": "opencode.addToChat",
+          "when": "resourceScheme == file"
+        },
+        {
+          "command": "opencode.addFilesToChat",
+          "when": "false"
+        },
+        {
+          "command": "opencode.addTerminalToChat",
+          "when": "terminalTextSelected"
         }
       ],
       "editor/title": [
@@ -347,24 +362,9 @@
           "group": "1_server@1"
         },
         {
-          "command": "opencode.restart",
+          "submenu": "opencode.troubleshooting",
           "when": "activeWebviewPanelId == 'opencode.chat'",
           "group": "1_server@2"
-        },
-        {
-          "command": "opencode.stopServer",
-          "when": "activeWebviewPanelId == 'opencode.chat'",
-          "group": "1_server@3"
-        },
-        {
-          "command": "opencode.showLogs",
-          "when": "activeWebviewPanelId == 'opencode.chat'",
-          "group": "2_diagnostics@1"
-        },
-        {
-          "command": "opencode.install",
-          "when": "activeWebviewPanelId == 'opencode.chat'",
-          "group": "2_diagnostics@2"
         },
         {
           "command": "opencode.whatsNew",
@@ -376,6 +376,45 @@
           "when": "activeWebviewPanelId == 'opencode.chat'",
           "group": "4_help@2"
         }
+      ],
+      "editor/context": [
+        {
+          "command": "opencode.addToChat",
+          "when": "resourceScheme == file",
+          "group": "1_opencode@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "opencode.addFilesToChat",
+          "when": "resourceScheme == file",
+          "group": "5_opencode@1"
+        }
+      ],
+      "terminal/context": [
+        {
+          "command": "opencode.addTerminalToChat",
+          "when": "terminalTextSelected",
+          "group": "1_opencode@1"
+        }
+      ],
+      "opencode.troubleshooting": [
+        {
+          "command": "opencode.showLogs",
+          "group": "1_look@1"
+        },
+        {
+          "command": "opencode.install",
+          "group": "1_look@2"
+        },
+        {
+          "command": "opencode.restart",
+          "group": "2_server@1"
+        },
+        {
+          "command": "opencode.stopServer",
+          "group": "2_server@2"
+        }
       ]
     },
     "keybindings": [
@@ -383,6 +422,12 @@
         "command": "opencode.searchSessions",
         "key": "ctrl+alt+shift+f",
         "mac": "cmd+alt+shift+f"
+      },
+      {
+        "command": "opencode.addToChat",
+        "key": "ctrl+alt+shift+o",
+        "mac": "cmd+alt+shift+o",
+        "when": "editorTextFocus && resourceScheme == file"
       }
     ],
     "configuration": {
@@ -600,7 +645,7 @@
     "@playwright/test": "^1.65.1",
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.20.5",
-    "@types/vscode": "1.134.0",
+    "@types/vscode": "1.125.0",
     "@vitest/coverage-v8": "5.1.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",

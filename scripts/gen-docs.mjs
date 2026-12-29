@@ -19,14 +19,17 @@ const MARKERS = {
 // Hints that cannot be derived from the manifest (where a command lives, what it does).
 // Keep them next to the generator so REFERENCE.md stays the single generated artefact.
 const COMMAND_NOTES = {
+  "opencode.addToChat": "editor context menu; the selected lines, or the whole file",
+  "opencode.addFilesToChat": "Explorer context menu, one or more files or folders",
+  "opencode.addTerminalToChat": "terminal context menu, with some text selected",
   "opencode.account": "view saved logins or sign in",
   "opencode.install": "show the bundled-SDK setup help, open settings or logs, retry the connection",
   "opencode.searchSessions": "searches titles and message bodies across every session",
   "opencode.stopTurn": "in the command palette while a response runs",
   "opencode.openSettings": "toolbar gear icon",
-  "opencode.restart": "toolbar, with confirmation",
+  "opencode.restart": "**…** menu → _Troubleshooting_, with confirmation",
   "opencode.moveView": "left/right side bar or panel",
-  "opencode.showLogs": "toolbar overflow menu",
+  "opencode.showLogs": "**…** menu → _Troubleshooting_",
   "opencode.compact": "header and usage panel; in the command palette when idle",
   "opencode.setServerPassword": "external server only",
 };

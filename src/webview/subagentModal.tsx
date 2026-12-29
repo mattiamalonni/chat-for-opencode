@@ -9,7 +9,7 @@ import { chord, isolateKeys } from "./env";
 import { useT } from "./i18n";
 import { IconChevron, IconClose, IconSend, IconStop } from "./icons";
 
-import { type SubagentEntry } from "./subagents";
+import { OpenModelsContext, type SubagentEntry } from "./subagents";
 import { post } from "./vscode";
 
 /**
@@ -160,7 +160,9 @@ export function SubagentModal({
         <div class="subagent-modal-body">
           {entry ? (
             <>
-              <Conversation chat={entry.state} models={models} scrollToken={0} searchQuery="" label={t("subagentConversation")} />
+              <OpenModelsContext.Provider value={undefined}>
+                <Conversation chat={entry.state} models={models} scrollToken={0} searchQuery="" label={t("subagentConversation")} />
+              </OpenModelsContext.Provider>
               {/* The backdrop hides the chat's overlay, so a subagent waiting for approval needs its
                   own card here. Replies still carry the child's session id. */}
               <AttentionOverlay key={currentId} state={entry.state} subagents={subagents} />

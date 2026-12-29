@@ -55,6 +55,8 @@ export interface EventRouterHooks {
   postExternalCard(event: ServerEvent, sid: string): void;
   execution: ExecutionStateService;
   attention: BoundedSet<string>;
+  /** Requests waiting for an answer while no chat is on screen (key → session), for the badge. */
+  waiting: { add(key: string, sid: string): void; delete(key: string): void; settle(sid: string): void };
   scheduleInbox(): void;
   scheduleSessions(): void;
   scheduleReconcile(): void;
@@ -201,9 +203,11 @@ export class ChatEventRouter {
       const requestId = (event.data as { requestID?: string }).requestID;
       if (requestId) h.permissions.forgetRequest(requestId);
       h.attention.delete(`permission.asked:${requestId}`);
+      h.waiting.delete(`permission.asked:${requestId}`);
     }
     if (event.type === "form.replied" || event.type === "form.cancelled") {
       h.attention.delete(`form.created:${(event.data as { id?: string }).id}`);
+      h.waiting.delete(`form.created:${(event.data as { id?: string }).id}`);
     }
 
     // Plugins can register/remove skills and commands while the chat is open.
@@ -232,6 +236,10 @@ export class ChatEventRouter {
     const terminal = h.execution.observe(event.type, sid, h.getSessionId(), requestIdOf(event));
     if (LIST_REFRESH_EVENTS.has(event.type)) h.scheduleSessions();
 
+    // A turn that ended, or a session that is gone, takes its open requests with it.
+    if (sid && (event.type.startsWith("session.execution.") || event.type === "session.deleted")) {
+      if (event.type !== "session.execution.started") h.waiting.settle(sid);
+    }
     if (terminal) this.announceTerminal(sid, terminal);
     if (event.type === "session.deleted" && sid === h.getSessionId()) void h.newSession();
     if (sid === h.getSessionId() && event.type === "session.step.ended") {
@@ -286,6 +294,7 @@ export class ChatEventRouter {
     // A resync re-posts the same pending request: announce it once, not on every event.
     if (h.attention.has(key)) return;
     h.attention.add(key);
+    h.waiting.add(key, sid);
     const message =
       event.type === "permission.asked"
         ? vscode.l10n.t("OpenCode is asking for permission.")

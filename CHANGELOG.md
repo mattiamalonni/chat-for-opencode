@@ -4,6 +4,32 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
+## Unreleased
+
+- **User — Undo one file:** each row of _Changed files_ has a button that takes that file back to how it was before the
+  conversation, without touching the others. Until now the only way was to roll back a whole turn.
+- **User — Changed files:** the panel and its diffs now cover the whole conversation. A file edited in more than one turn showed the last turn only.
+- **User — Right file in the message:** on VS Code versions up to at least 1.134, after closing _View all changes_ the chat could keep
+  offering a file of that diff instead of the one you were working on.
+- **User — Requests in sight:** while the chat is hidden, its icon shows how many approvals and questions wait for you.
+- **User — More editors:** VS Code 1.128 is enough now (it was 1.134).
+- **User — Tidier menu:** logs, setup check, restart and stop are together under **… → Troubleshooting**.
+- **User — Add to Chat:** right-click in the editor, on files and folders in the Explorer or on text selected in the terminal, and pick _Add to OpenCode Chat_
+  (`Cmd/Ctrl+Alt+Shift+O` in the editor). The selected lines, or the whole file, join your message and the chat opens
+  with the cursor in it. They stay there while you select something else, so one message can hold several pieces of code. Nothing is sent.
+- **User — Starting without a provider:** the welcome screen now says when only OpenCode's free models are available, with their
+  usage limit, and has a button to connect a provider, instead of letting the first message fail without warning.
+- **User — Reply refused:** when a reply fails for a usage limit, missing credit or an unavailable model, **Change model** opens the
+  model picker right from the error, next to **Connect a provider** and **Retry**.
+- **User — Fewer interruptions:** the invitation to support the project appears at most once every 30 days, no longer up to three times a day.
+- **User — Connect a provider:** the first characters typed in a field right after the form opens no longer end up in the API key.
+- **User — Shorter texts:** the message box hint fits one line again, and the welcome text no longer repeats what is below it.
+- **User — Folders:** `@` finds folders too; the agent gets the list of what is in them.
+- **Internal — Release:** optional publishing to Open VSX with trusted publishing, off until the repository variable `OPEN_VSX` is `true`.
+- **Internal — Contract check:** a usage limit of the free models no longer counts as a change in OpenCode.
+- **Internal — Tests:** every VS Code suite runs in its own fresh profile, so suites can run side by side; the opt-in webview
+  test no longer waits for a call that a finished turn folds.
+
 ## 0.8.1 — 2026-12-29
 
 - **User — Long turns stay short:** while the agent works, the chat shows a summary line and its latest three calls

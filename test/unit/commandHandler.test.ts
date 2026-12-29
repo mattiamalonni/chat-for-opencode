@@ -77,6 +77,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     generation: { bump: vi.fn(() => 2), current: vi.fn(() => 2), is: vi.fn(() => true) } as never,
     getFileIndex: () => undefined,
     applyCode: vi.fn(async () => undefined),
+    undoFile: vi.fn(async () => true),
     usePrompt: vi.fn(async () => undefined),
     fileIcons: { resolve: vi.fn(async () => ({ icons: {}, fonts: {}, reset: false })) },
     diffs: { open: vi.fn(async () => undefined), openCombined: vi.fn(async () => undefined) },

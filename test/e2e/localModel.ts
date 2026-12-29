@@ -32,8 +32,8 @@ export async function startLocalModel(): Promise<{ config: string; close(): Prom
         const args: Record<string, string> = {};
         for (const key of Object.keys(edit.function.parameters.properties)) {
           if (/path/i.test(key)) args[key] = "a.txt";
-          else if (/^old/i.test(key)) args[key] = "a";
-          else if (/^new/i.test(key)) args[key] = "b";
+          else if (/^old/i.test(key)) args[key] = prompt.includes("c instead of b") ? "b" : "a";
+          else if (/^new/i.test(key)) args[key] = prompt.includes("c instead of b") ? "c" : "b";
         }
         const call = { index: 0, id: "call_1", type: "function", function: { name: "edit", arguments: JSON.stringify(args) } };
         send({ role: "assistant", tool_calls: [call] });

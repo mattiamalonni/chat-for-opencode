@@ -10,15 +10,18 @@ Do not edit the generated blocks by hand; change the manifest and regenerate.
 | Command                                                | Default key          | Notes                                                                        |
 | ------------------------------------------------------ | -------------------- | ---------------------------------------------------------------------------- |
 | OpenCode: New Session                                  | –                    |                                                                              |
+| Add to OpenCode Chat                                   | Cmd/Ctrl+Alt+Shift+O | editor context menu; the selected lines, or the whole file                   |
+| Add to OpenCode Chat                                   | –                    | Explorer context menu, one or more files or folders                          |
+| Add to OpenCode Chat                                   | –                    | terminal context menu, with some text selected                               |
 | OpenCode: Open Extension Settings                      | –                    | toolbar gear icon                                                            |
-| OpenCode: Restart Server…                              | –                    | toolbar, with confirmation                                                   |
+| OpenCode: Restart Server…                              | –                    | **…** menu → _Troubleshooting_, with confirmation                            |
 | OpenCode: Compact Conversation                         | –                    | header and usage panel; in the command palette when idle                     |
 | OpenCode: Search All Session Conversations             | Cmd/Ctrl+Alt+Shift+F | searches titles and message bodies across every session                      |
-| OpenCode: Stop current response                        | –                    | in the command palette while a response runs                                 |
+| OpenCode: Stop Current Response                        | –                    | in the command palette while a response runs                                 |
 | OpenCode: Open Chat in Editor                          | –                    |                                                                              |
 | OpenCode: Account                                      | –                    | view saved logins or sign in                                                 |
 | OpenCode: Connect Provider…                            | –                    |                                                                              |
-| OpenCode: Show Logs                                    | –                    | toolbar overflow menu                                                        |
+| OpenCode: Show Logs                                    | –                    | **…** menu → _Troubleshooting_                                               |
 | OpenCode: Set Server Password…                         | –                    | external server only                                                         |
 | OpenCode: Tools & Permissions                          | –                    |                                                                              |
 | OpenCode: Reload Configuration                         | –                    |                                                                              |
@@ -26,7 +29,7 @@ Do not edit the generated blocks by hand; change the manifest and regenerate.
 | OpenCode: About                                        | –                    |                                                                              |
 | OpenCode: Stop Server                                  | –                    |                                                                              |
 | OpenCode: Move Chat View… (left/right side bar, panel) | –                    | left/right side bar or panel                                                 |
-| OpenCode: Check setup…                                 | –                    | show the bundled-SDK setup help, open settings or logs, retry the connection |
+| OpenCode: Check Setup…                                 | –                    | show the bundled-SDK setup help, open settings or logs, retry the connection |
 
 <!-- END GENERATED: commands -->
 

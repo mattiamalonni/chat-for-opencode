@@ -4,7 +4,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import type { ChatController, ExecutionState } from "../../../src/chat/controller";
 import { readUri } from "../../../src/chat/services/hostAdapters";
-import type { HostMessage } from "../../../src/shared/protocol";
+import type { Attachment, HostMessage } from "../../../src/shared/protocol";
 import { normalizeFsPath } from "./paths";
 
 const workspace = process.env.OC_IT_WORKSPACE!;
@@ -55,6 +55,8 @@ describe("chat-for-opencode extension", () => {
     const all = await vscode.commands.getCommands(true);
     for (const c of [
       "opencode.newSession",
+      "opencode.addToChat",
+      "opencode.addFilesToChat",
       "opencode.restart",
       "opencode.openSettings",
       "opencode.openChatInEditor",
@@ -1227,6 +1229,77 @@ describe("chat-for-opencode extension", () => {
     }
   });
 
+  it("undoes the changes to one file: old text back, a new file to the trash, nothing without a yes", async () => {
+    const window = vscode.window as unknown as Record<string, unknown>;
+    const original = window.showWarningMessage;
+    let answer: string | undefined;
+    let asked = 0;
+    window.showWarningMessage = async (_message: string, _options: unknown, action: string) => {
+      asked++;
+      return answer === "yes" ? action : undefined;
+    };
+    const edited = vscode.Uri.file(path.join(workspace, "src", "undo-edited.ts"));
+    const created = vscode.Uri.file(path.join(workspace, "src", "undo-created.ts"));
+    try {
+      await controller.receive({ type: "newSession" });
+      await controller.receive({ type: "send", text: "hello", attachments: [], context: [] });
+      await waitFor(() => controller.currentSessionId, "session open");
+      const sessionId = controller.currentSessionId!;
+      await controller.receive({ type: "abort" });
+      // Refused while a turn is open, without asking.
+      let status = "";
+      const execution = controller.onDidChangeExecution((state) => (status = state.status));
+      await waitFor(() => status !== "running" && status !== "needsInput", "turn over");
+      execution.dispose();
+      const undo = async (file: string, patch: string, status: "added" | "modified") => {
+        const mark = posted.length;
+        await controller.receive({ type: "undoFile", sessionId, file, patch, status });
+        return lastPosted("fileUndone", mark);
+      };
+      await vscode.workspace.fs.writeFile(edited, Buffer.from("mine\none\nTWO\n"));
+      await vscode.workspace.fs.writeFile(created, Buffer.from("new\n"));
+      const change = "@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n";
+      assert.equal(await undo("src/undo-edited.ts", change, "modified"), undefined);
+      assert.equal(asked, 1);
+      assert.equal(await readUri(edited), "mine\none\nTWO\n");
+      answer = "yes";
+      assert.ok(await undo("src/undo-edited.ts", change, "modified"));
+      assert.equal(readFileSync(edited.fsPath, "utf8"), "mine\none\ntwo\n");
+      assert.ok(await undo("src/undo-created.ts", "@@ -0,0 +1 @@\n+new\n", "added"));
+      assert.equal(await readUri(created), undefined);
+      assert.equal(await undo("../outside.ts", change, "modified"), undefined);
+    } finally {
+      window.showWarningMessage = original;
+      await vscode.workspace.fs.delete(edited);
+    }
+  });
+
+  it("adds the text selected in the terminal, and gives the clipboard back", async () => {
+    const before = await vscode.env.clipboard.readText();
+    const terminal = vscode.window.createTerminal("oc-it");
+    try {
+      terminal.show();
+      terminal.sendText("echo from-the-terminal");
+      await vscode.env.clipboard.writeText("mine");
+      // The shell may take a moment to start and print.
+      let item: Attachment | undefined;
+      for (const until = Date.now() + 20_000; !item && Date.now() < until; await new Promise((r) => setTimeout(r, 300))) {
+        await vscode.commands.executeCommand("workbench.action.terminal.focus");
+        await vscode.commands.executeCommand("workbench.action.terminal.selectAll");
+        const mark = posted.length;
+        await vscode.commands.executeCommand("opencode.addTerminalToChat");
+        const added = lastPosted("addAttachment", mark)?.item;
+        if (added && readFileSync(vscode.Uri.parse(added.uri).fsPath, "utf8").includes("from-the-terminal")) item = added;
+      }
+      assert.ok(item, "terminal text attached");
+      assert.equal(item.kind, "file");
+      assert.equal(await vscode.env.clipboard.readText(), "mine");
+    } finally {
+      terminal.dispose();
+      await vscode.env.clipboard.writeText(before);
+    }
+  });
+
   it("proposes code against unsaved edits instead of discarding them", async () => {
     const uri = vscode.Uri.file(path.join(workspace, "src", "dirty.ts"));
     await vscode.workspace.fs.writeFile(uri, Buffer.from("const saved = 1;\n"));
@@ -1251,5 +1324,45 @@ describe("chat-for-opencode extension", () => {
           : undefined,
       "session usage in a posted payload",
     );
+  });
+
+  it("adds the selected lines, the whole file or files picked in the Explorer to the message, without sending", async () => {
+    const app = vscode.Uri.file(path.join(workspace, "src", "app.ts"));
+    const text = vscode.Uri.file(path.join(workspace, "src", "a.txt"));
+    const added = (since: number) => posted.slice(since).flatMap((m) => (m.type === "addAttachment" ? [m.item] : []));
+    const editor = await vscode.window.showTextDocument(app);
+    try {
+      editor.selection = new vscode.Selection(0, 0, 1, 5);
+      let mark = posted.length;
+      await vscode.commands.executeCommand("opencode.addToChat");
+      assert.deepEqual(added(mark), [{ uri: `${app}?start=1&end=2`, name: "app.ts", kind: "selection", detail: "app.ts:1-2" }]);
+      assert.ok(controller.isVisible, "the chat is on screen");
+      await waitFor(() => lastPosted("focusInput", mark), "composer focused");
+
+      // Not `activeTextEditor`: VS Code 1.134 can still name an editor of a diff closed before.
+      (await vscode.window.showTextDocument(app)).selection = new vscode.Selection(0, 0, 0, 0);
+      mark = posted.length;
+      await vscode.commands.executeCommand("opencode.addToChat");
+      assert.deepEqual(
+        added(mark).map((a) => [a.uri, a.kind]),
+        [[app.toString(), "file"]],
+      );
+
+      // The Explorer passes the clicked file and the whole selection.
+      mark = posted.length;
+      const folder = vscode.Uri.file(path.join(workspace, "src"));
+      await vscode.commands.executeCommand("opencode.addFilesToChat", text, [text, folder, app]);
+      assert.deepEqual(
+        added(mark).map((a) => [a.name, a.kind]),
+        [
+          ["a.txt", "file"],
+          ["src", "folder"],
+          ["app.ts", "file"],
+        ],
+      );
+      assert.ok(!posted.slice(mark).some((m) => m.type === "event"), "nothing is sent");
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    }
   });
 });

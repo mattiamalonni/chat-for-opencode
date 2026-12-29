@@ -25,6 +25,12 @@ export function registerCommands(deps: CommandDependencies): vscode.Disposable[]
       await focusView();
       await chat.newSession();
     }),
+    // Two commands, because VS Code passes the file to both menus: from the editor it is the selection that counts.
+    vscode.commands.registerCommand("opencode.addToChat", () => chat.addToChat()),
+    vscode.commands.registerCommand("opencode.addFilesToChat", (file?: vscode.Uri, selected?: vscode.Uri[]) =>
+      chat.addToChat(selected?.length ? selected : file ? [file] : undefined),
+    ),
+    vscode.commands.registerCommand("opencode.addTerminalToChat", () => chat.addTerminalToChat()),
     vscode.commands.registerCommand("opencode.restart", async () => {
       const restart = vscode.l10n.t("Restart");
       // A modal showWarningMessage already gets a native Cancel button: adding one as an action

@@ -18,10 +18,18 @@ import type { ActionId, Attachment, ConnectionStatus, HostMessage, SessionLayout
 import { AttachmentService } from "./attachmentService";
 import { SessionListService, type SessionSearchResult } from "./sessionListService";
 import { SubagentTracker } from "./subagentTracker";
-import { ContextTracker, FileIndex } from "./context";
+import { currentEditor } from "./activeEditor";
+import { ContextTracker, FileIndex, selectionAttachment } from "./context";
 import type { PromptLibraryService } from "./promptLibrary";
 import type { ApplyCodeService } from "./applyCode";
-import { createApplyCodeService, createFileIconThemeService, createPromptLibraryService, unsavedText } from "./services/hostAdapters";
+import type { UndoFileService } from "./undoFile";
+import {
+  createApplyCodeService,
+  createUndoFileService,
+  createFileIconThemeService,
+  createPromptLibraryService,
+  unsavedText,
+} from "./services/hostAdapters";
 import { ChatViews, type ChatWebview } from "./views";
 import { DiffService } from "./diff";
 
@@ -99,6 +107,7 @@ export class ChatController implements vscode.Disposable {
   private readonly context: ContextTracker;
   /** Applies a reply's code block as a reviewable, accepted-only WorkspaceEdit. */
   private readonly applyCode: ApplyCodeService<vscode.Uri>;
+  private readonly undoFile: UndoFileService<vscode.Uri>;
   /** Built-in + user prompts inserted into the composer with editor context resolved. */
   private readonly prompts: PromptLibraryService;
   private readonly disposables: vscode.Disposable[] = [];
@@ -127,6 +136,8 @@ export class ChatController implements vscode.Disposable {
   private readonly attachments: AttachmentService;
   /** Attention requests already announced while the chat was hidden (avoids notification spam). */
   private readonly announcedHiddenAttention = new BoundedSet<string>(500);
+  /** Requests still open among them, with their session: the number on the chat's icon. */
+  private readonly waitingRequests = new Map<string, string>();
 
   // The supervisor owns these; the controller reads them through the same names it always used.
   private get client(): OpenCodeClient | undefined {
@@ -150,6 +161,8 @@ export class ChatController implements vscode.Disposable {
       () => {
         // Back in view: the user can see the cards, so a later resync must not announce them again.
         this.announcedHiddenAttention.clear();
+        this.waitingRequests.clear();
+        this.chatViews.setBadge(0);
         // `resync()` also publishes a "connected" status, so never run it while still connecting.
         if (this.state.status === "connected" && this.client) void this.sessionService.resync();
       },
@@ -235,6 +248,10 @@ export class ChatController implements vscode.Disposable {
       diffs: this.diffs,
       warn: (message) => this.output.warn(message),
     });
+    this.undoFile = createUndoFileService({
+      resolve: (targetPath) => this.resolveWorkspacePath(targetPath),
+      warn: (message) => this.output.warn(message),
+    });
     this.prompts = createPromptLibraryService({
       getFolder: () => this.state.folder,
       trustBlocked: () => this.trustBlocked(),
@@ -285,6 +302,19 @@ export class ChatController implements vscode.Disposable {
       turns: this.turns,
       execution: this.execution,
       attention: this.announcedHiddenAttention,
+      waiting: {
+        add: (key, sid) => {
+          this.waitingRequests.set(key, sid);
+          this.chatViews.setBadge(this.waitingRequests.size);
+        },
+        delete: (key) => {
+          if (this.waitingRequests.delete(key)) this.chatViews.setBadge(this.waitingRequests.size);
+        },
+        settle: (sid) => {
+          for (const [key, owner] of this.waitingRequests) if (owner === sid) this.waitingRequests.delete(key);
+          this.chatViews.setBadge(this.waitingRequests.size);
+        },
+      },
       scheduleInbox: () => this.refreshActions.scheduleInbox(),
       scheduleSessions: () => this.refreshActions.scheduleSessions(),
       scheduleReconcile: () => this.sessionService.scheduleReconcile(),
@@ -372,6 +402,7 @@ export class ChatController implements vscode.Disposable {
         return this.fileIndex;
       },
       applyCode: (text, targetPath) => this.applyCode.apply(text, targetPath),
+      undoFile: (file) => this.undoFile.undo(file),
       usePrompt: (id) => this.promptActions.usePrompt(id),
       fileIcons: this.fileIcons,
       diffs: this.diffs,
@@ -579,6 +610,43 @@ export class ChatController implements vscode.Disposable {
   async openToolsPanel(): Promise<void> {
     if (!this.chatViews.isVisible) await vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`);
     this.chatViews.postToActive({ type: "openTools" });
+  }
+
+  /**
+   * Adds files, or the lines selected in the editor, to the message being written and puts the
+   * cursor there. Nothing is sent.
+   */
+  async addToChat(uris?: readonly vscode.Uri[]): Promise<void> {
+    // Read before the chat takes the focus.
+    const editor = currentEditor();
+    const selection = !uris && editor ? selectionAttachment(editor) : undefined;
+    const files = uris ?? (editor && !selection ? [editor.document.uri] : []);
+    const post = await this.chatViews.show(() => vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`));
+    const items = selection ? [selection] : await this.attachments.prepare(files);
+    for (const item of items) post({ type: "addAttachment", item });
+    post({ type: "focusInput" });
+  }
+
+  /** Adds the text selected in the terminal to the message being written. Nothing is sent. */
+  async addTerminalToChat(): Promise<void> {
+    // VS Code has no API for a terminal's selection: copy it, then put the clipboard back.
+    // The command is offered only with a selection, so what is read back is never an older copy.
+    const previous = await vscode.env.clipboard.readText();
+    let text: string;
+    try {
+      await vscode.commands.executeCommand("workbench.action.terminal.copySelection");
+      text = await vscode.env.clipboard.readText();
+    } finally {
+      if (previous) await vscode.env.clipboard.writeText(previous);
+    }
+    if (!text.trim()) {
+      void vscode.window.showInformationMessage(vscode.l10n.t("Select some text in the terminal first."));
+      return;
+    }
+    const post = await this.chatViews.show(() => vscode.commands.executeCommand(`${ChatViewProvider.viewId}.focus`));
+    const item = await this.attachments.prepareText(vscode.l10n.t("Terminal output"), text);
+    if (item) post({ type: "addAttachment", item });
+    post({ type: "focusInput" });
   }
 
   /** Search session titles and message bodies across the workspace (delegated to the picker service). */

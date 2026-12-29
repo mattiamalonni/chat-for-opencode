@@ -47,6 +47,7 @@ function routerFor() {
     postExternalCard: vi.fn(),
     execution: new ExecutionStateService(),
     attention: new BoundedSet<string>(10),
+    waiting: { add: vi.fn(), delete: vi.fn(), settle: vi.fn() },
     scheduleInbox: vi.fn(),
     scheduleSessions: vi.fn(),
     scheduleReconcile: vi.fn(),

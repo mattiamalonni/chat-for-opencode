@@ -54,7 +54,7 @@ test or a manual probe actually ran.
   a blocking gate in release CI: `test:unit` checks that every recorded 2.2.7 SSE event
   normalizes and that the OpenAPI snapshot lists every endpoint the client calls. `test:host` runs
   turns, permissions and interruptions on the bundled OpenCode with a model scripted on localhost.
-- **Untrusting a workspace mid-session.** The VS Code API (still in 1.134) exposes only `onDidGrantWorkspaceTrust`;
+- **Untrusting a workspace mid-session.** The VS Code API (still in 1.151) exposes only `onDidGrantWorkspaceTrust`;
   removing trust takes effect in VS Code after a window reload. The extension re-checks `isTrusted`
   on every connect/reconnect, so no process is started or secret read in the meantime.
 
@@ -67,6 +67,9 @@ test or a manual probe actually ran.
 
 ## Behaviour limits
 
+- **Free models without an account** have a limit decided by OpenCode, which the extension cannot read in advance.
+  In a test without credentials on 2026-12-29 the first prompt was already refused (HTTP 429), with three
+  different free models: whether a new user gets an answer before connecting a provider is not known.
 - **External servers older than 2.4.1** lack some location-wide endpoints. Without
   `experimental.job.list`, jobs started while disconnected appear only with their next update. Without
   `GET /api/permission/request` and `GET /api/form`, the amber session-list dot is probed per session
@@ -162,10 +165,7 @@ test or a manual probe actually ran.
   Alpine, node-pty has no musl binary: OpenCode's terminal features need the `gcompat` package.
   OpenCode publishes no `@number0/iroh` binary for macOS Intel, so iroh-backed features are missing
   on `darwin-x64`.
-- **Status bar usage is the same estimate** as the composer's context meter (see API_NOTES). It is
-  unknown until the first reply (and after a compaction), so the item stays hidden until OpenCode
-  reports numbers. It mirrors the **open session** only and is cleared when that session closes. The
-  usage panel adds up the cost of the sessions **loaded in the session list**, so sessions on pages
+- **The usage panel** adds up the cost of the sessions **loaded in the session list**, so sessions on pages
   not yet loaded (and archived ones) are not counted.
 - **Mermaid diagrams are images.** They cannot be selected, searched or clicked (links in a diagram do
   nothing). While Mermaid lays a diagram out, the webview's CSP blocks its inline styles, which logs
@@ -208,6 +208,11 @@ test or a manual probe actually ran.
 - **Session diff** (`GET /session/{id}/diff`) is empty outside git repositories. The webview
   fills the changed-files panel from completed tools' patch metadata as a fallback, but the panel
   can miss a change whose tool did not record `metadata.files`.
+- **Undoing one file** needs the server's session diff, so outside git the button is not there. It is refused when the
+  same lines changed after the last reply. The server keeps reporting an undone change until the next turn: the panel
+  leaves it out, but a window reload shows it again (undoing it twice does nothing and says so). The agent is not told.
+- **Terminal text** is read through the clipboard, because VS Code has no API for a terminal's selection. Text that was
+  in the clipboard is put back; an image or files copied before are replaced by the terminal text.
 - **Diff reconstruction** applies the server's patch to the current file for a single-file diff. If
   the file changed again afterwards and the patch does not apply, the fallback shows the hunk-only
   before/after. The combined turn/session diff always uses that hunk-only form, so it shows only the

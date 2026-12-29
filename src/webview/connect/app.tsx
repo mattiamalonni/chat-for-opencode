@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { CredentialSummary, FormField, FormValue, IntegrationInfo, IntegrationMethod } from "../../shared/api";
 import type { ConnectAttemptView, ConnectHostMessage } from "../../shared/protocol";
 import { CUSTOM_ANSWER, fieldApplies, formAnswer } from "../../shared/formWhen";
@@ -112,10 +112,11 @@ function Connect({ setStrings }: { setStrings: (value: Strings) => void }) {
   }, [renaming]);
 
   // Each step replaces the one before, and the focus with it: land on the first thing to do, and on
-  // the provider that was opened when coming back to the list.
+  // the provider that was opened when coming back to the list. Before paint: moved later, the focus
+  // could leave a field already being filled, and what was typed ended up in the first one.
   const lastProvider = useRef<string | undefined>(undefined);
   const lastView = useRef(view.kind);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (view.kind === "form" || view.kind === "methods") lastProvider.current = view.integration.id;
     if (lastView.current === view.kind) return;
     lastView.current = view.kind;

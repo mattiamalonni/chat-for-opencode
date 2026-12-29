@@ -263,6 +263,12 @@ export function normalizeServerEvent(raw: unknown): ServerEvent | undefined {
   };
 }
 
+/** Prices are listed per tier; without a list nothing is known, which is not the same as free. */
+function isFree(raw: unknown): boolean {
+  const tiers = arr(raw).map(obj);
+  return tiers.length > 0 && tiers.every((tier) => num(tier?.input) === 0 && num(tier?.output) === 0);
+}
+
 export function normalizeModel(raw: unknown): ModelInfo | undefined {
   const o = obj(raw);
   const id = o && firstString(o.id, o.modelID);
@@ -290,6 +296,7 @@ export function normalizeModel(raw: unknown): ModelInfo | undefined {
       num(limit.context) === undefined
         ? undefined
         : { context: num(limit.context) as number, input: num(limit.input), output: num(limit.output) ?? 0 },
+    ...(isFree(o.cost) ? { free: true } : {}),
   };
 }
 

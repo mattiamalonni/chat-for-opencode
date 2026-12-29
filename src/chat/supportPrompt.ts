@@ -5,8 +5,8 @@ import type { ProjectLinks } from "../shared/projectLinks";
 import type { HostMessage } from "../shared/protocol";
 import {
   applyAction,
-  initialSupportPromptState,
   markAsked,
+  readSupportPromptState,
   recordReply,
   shouldAsk,
   type SupportPromptAction,
@@ -37,7 +37,7 @@ export class SupportPromptService {
   }
 
   private get state(): SupportPromptState {
-    return this.d.globalState.get<SupportPromptState>(SUPPORT_PROMPT_KEY) ?? initialSupportPromptState();
+    return readSupportPromptState(this.d.globalState.get(SUPPORT_PROMPT_KEY));
   }
 
   private save(state: SupportPromptState): Thenable<void> {
@@ -51,7 +51,7 @@ export class SupportPromptService {
     if (!wasRunning || execution.status !== "succeeded") return;
     let state = this.state;
     if (state.done) return;
-    state = recordReply(state, this.now());
+    state = recordReply(state);
     if (this.d.isVisible() && shouldAsk(state, this.now())) {
       state = markAsked(state, this.now());
       this.d.post({ type: "supportPrompt" });

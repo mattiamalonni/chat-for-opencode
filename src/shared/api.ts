@@ -290,6 +290,8 @@ export interface ModelInfo {
   variants: { id: string }[];
   capabilities?: { tools: boolean; input: string[]; output: string[] };
   limit?: { context: number; input?: number; output: number };
+  /** Every price the server lists for it is zero. */
+  free?: boolean;
 }
 
 export interface AgentInfo {

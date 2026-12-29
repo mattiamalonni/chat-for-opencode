@@ -1,10 +1,13 @@
 import { type ChatState, type UiMessage, type UiNotice, type UiUserMessage } from "../../shared/chatReducer";
 
+import { useContext } from "preact/hooks";
+import { anotherModelMayHelp } from "../../shared/freeModels";
 import type { ActionId } from "../../shared/protocol";
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
 import { IconError, IconInfo, IconStop, IconRefresh, IconRevert, IconSelection, IconWarning } from "../icons";
 
+import { OpenModelsContext } from "../subagents";
 import { post } from "../vscode";
 
 export function MessageView({
@@ -141,6 +144,7 @@ const MARKERS = new Set<UiNotice["code"]>(["compaction", "compacting", "agent", 
 
 function NoticeView({ notice, state, filteredOut = false }: { notice: UiNotice; state: ChatState; filteredOut?: boolean }) {
   const t = useT();
+  const openModels = useContext(OpenModelsContext);
   const retry = promptToRetry(state, notice);
   let text = notice.text;
   if (notice.code === "interrupted") text = t("interrupted");
@@ -218,6 +222,11 @@ function NoticeView({ notice, state, filteredOut = false }: { notice: UiNotice; 
             </button>
           )}
           {notice.code === "failed" && providerHint && <ActionButton id="login" />}
+          {notice.code === "failed" && openModels && anotherModelMayHelp(notice.text) && (
+            <button type="button" class="link-button" onClick={openModels}>
+              {t("action.changeModel")}
+            </button>
+          )}
           {notice.code === "failed" && <ActionButton id="showLogs" />}
         </span>
       )}

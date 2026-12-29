@@ -2,11 +2,24 @@ import { type ChangedFile } from "../../shared/chatReducer";
 
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
+import { IconRevert } from "../icons";
 
 import { post } from "../vscode";
 
 /** `preview` shows each file's changed lines under its row; the row itself opens the native diff. */
-export function FileList({ files, applied, preview = false }: { files: ChangedFile[]; applied: boolean; preview?: boolean }) {
+export function FileList<T extends ChangedFile>({
+  files,
+  applied,
+  preview = false,
+  onUndo,
+  canUndo,
+}: {
+  files: T[];
+  applied: boolean;
+  preview?: boolean;
+  onUndo?: (file: T) => void;
+  canUndo?: (file: T) => boolean;
+}) {
   const t = useT();
   return (
     <ul class="file-list">
@@ -37,6 +50,18 @@ export function FileList({ files, applied, preview = false }: { files: ChangedFi
                 <FileTypeIcon path={f.file} />
                 {label}
               </span>
+            )}
+            {onUndo && canUndo?.(f) && (
+              // The list is a scrolling panel: a CSS tooltip inside it would be cut off.
+              <button
+                type="button"
+                class="icon-button undo-file"
+                title={t("undoFileChanges")}
+                aria-label={`${t("undoFileChanges")}: ${f.file}`}
+                onClick={() => onUndo(f)}
+              >
+                <IconRevert />
+              </button>
             )}
             {preview && f.patch && <InlineDiff file={f.file} patch={f.patch} limit={files.length > 1 ? 8 : 14} />}
           </li>

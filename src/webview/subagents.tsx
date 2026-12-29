@@ -22,6 +22,9 @@ export function useSubagent(sessionId?: string): SubagentEntry | undefined {
  */
 export type OpenSubagent = (sessionId: string, label?: string) => void;
 
+/** Opens the model picker of the main composer; absent where it cannot be reached (the subagent window). */
+export const OpenModelsContext = createContext<(() => void) | undefined>(undefined);
+
 export const SubagentNavContext = createContext<OpenSubagent>(() => {});
 
 export function useOpenSubagent(): OpenSubagent {

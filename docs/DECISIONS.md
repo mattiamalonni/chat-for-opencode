@@ -70,7 +70,7 @@ to answer.
 `contributes.viewsContainers.secondarySidebar` exists only from VS Code 1.104 (checked in
 `viewsExtensionPoint.ts` at tags 1.103.0 / 1.104.0). The extension contributes only that container.
 It used to support `engines.vscode ^1.99.0`, where VS Code logged a warning and placed the view in the
-Explorer. Embedding the OpenCode SDK raised the floor to `^1.134.0` (the SDK needs the Node 24
+Explorer. Embedding the OpenCode SDK raised the floor to `^1.128.0` (at first `^1.134.0`) (the SDK needs the Node 24
 runtime of recent extension hosts), so every supported version shows the view in the Secondary Side
 Bar. _OpenCode: Move Chat View…_ (`workbench.action.moveView`) moves it elsewhere. An extra Activity
 Bar container was rejected because it would create a duplicate, empty icon.
@@ -245,3 +245,35 @@ and the outcome.
 - **Repeats** merge only when adjacent and equal, so the order of the work is never rearranged. Runs of different
   reads and searches are not grouped: it would bring back the nesting removed above. A failure followed by the
   same call going well reads as gone well, with the attempts inside.
+
+## D26 — One way in from the editor
+
+Quick Fixes, selection commands, the editor title button and the review/commit commands were removed in favour of
+a chat-only interaction. That left no path from the code to the chat: someone who has just installed the
+extension looks for it where the code is, and the automatic selection chip holds one selection at a time.
+
+_Add to OpenCode Chat_ is the only one that came back, in the editor and the Explorer. It adds and never sends, has no
+prompt of its own, and takes one row per menu. Commands with a built-in prompt stay in the `/` library. It is two
+commands because VS Code passes the file to both menus, and only in the editor does the selection count.
+
+The same command is in the terminal's menu, for its selected text, and the Explorer takes folders too: OpenCode reads
+one as the list of what is in it.
+
+The support invitation follows the same measure: once every 30 days at most, because a dialog over the chat
+several times a day costs more users than the stars it brings.
+
+## D27 — The oldest VS Code is the one that runs, not the one at hand
+
+The floor was 1.134 because that was the version checked when the SDK was embedded; what it needs is Node 24, which
+1.128 has. Editors built on VS Code follow it months later, so a floor higher than needed shuts out their users
+without a reason. CI runs the integration suite on the floor; raise it only when a test there fails for a cause that
+cannot be fixed here. `@types/vscode` has no 1.128 release: the newest one before it keeps later APIs out of the code.
+
+## D28 — _Changed files_ covers the session, and undoes one file at a time
+
+`GET /session/{id}/diff` without a range is the turn of the newest prompt alone, while the panel promises the whole
+session: a file edited in two turns showed the last edit only. The client now asks from the first prompt to the newest.
+
+Rolling back a turn is all or nothing, so one bad file out of five meant losing the other four. **Undo** reverses the
+session's patch on the file as it is now: edits elsewhere in it stay, and when the same lines changed since it refuses
+instead of guessing. It asks first, moves files the agent created to the trash, and is off while the agent works.

@@ -126,6 +126,7 @@ interface IndexedFile {
   /** Path inside its folder; `label` also names the folder when there is more than one. */
   rel: string;
   label: string;
+  folder?: boolean;
 }
 
 /** The workspace file list with fuzzy search for `@` mentions, scanned on first use. */
@@ -172,6 +173,14 @@ export class FileIndex implements vscode.Disposable {
       const rel = vscode.workspace.asRelativePath(uri, false).replace(/\\/g, "/");
       const owner = this.folders.length > 1 ? vscode.workspace.getWorkspaceFolder(uri) : undefined;
       files.set(uri.toString(), { uri, rel, label: owner ? `${owner.name}/${rel}` : rel });
+      // Folders come from the paths of their files: VS Code has no search for them.
+      const root = vscode.workspace.getWorkspaceFolder(uri);
+      for (let dir = path.posix.dirname(rel); root && dir !== "." && dir !== "/" && !path.isAbsolute(dir); dir = path.posix.dirname(dir)) {
+        const folder = vscode.Uri.joinPath(root.uri, dir);
+        const key = folder.toString();
+        if (files.has(key)) break;
+        files.set(key, { uri: folder, rel: dir, label: owner ? `${owner.name}/${dir}` : dir, folder: true });
+      }
     }
     return [...files.values()];
   }
@@ -201,12 +210,20 @@ export class FileIndex implements vscode.Disposable {
       const score = file.label === file.rel ? own : Math.max(own, fuzzyScore(query, file.label));
       if (score > 0) scored.push({ file, score });
     }
-    scored.sort((a, b) => b.score - a.score || a.file.label.length - b.file.label.length || a.file.label.localeCompare(b.file.label));
+    // A folder never comes before a file that matches as well.
+    const isFolder = (s: { file: IndexedFile }) => Number(s.file.folder ?? false);
+    scored.sort(
+      (a, b) =>
+        b.score - a.score ||
+        isFolder(a) - isFolder(b) ||
+        a.file.label.length - b.file.label.length ||
+        a.file.label.localeCompare(b.file.label),
+    );
     return scored.slice(0, limit).map(({ file }) => ({
       uri: file.uri.toString(),
       name: path.basename(file.label),
-      kind: "file" as const,
-      detail: file.label,
+      kind: file.folder ? ("folder" as const) : ("file" as const),
+      detail: file.folder ? `${file.label}/` : file.label,
     }));
   }
 

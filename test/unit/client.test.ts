@@ -162,7 +162,22 @@ describe("OpenCodeClient adapter over the SDK", () => {
     const revert = group("stage", "commit", "clear");
     const form = group("list", "reply", "cancel");
     const session = { form, inbox, revert, diff: vi.fn(), wait: vi.fn(), interrupt: vi.fn() };
-    const api = { permission: group("list", "reply"), session };
+    const message = group("list");
+    // The prompts are looked up from both ends, page after page.
+    message.list.mockImplementation(async ({ order, cursor }: { order?: string; cursor?: string }) =>
+      order === "asc"
+        ? {
+            data: [
+              { id: "msg_0", type: "agent-switched" },
+              { id: "msg_1", type: "user" },
+            ],
+            cursor: {},
+          }
+        : cursor
+          ? { data: [{ id: "msg_7", type: "user" }], cursor: {} }
+          : { data: [{ id: "msg_9", type: "assistant" }], cursor: { next: "older" } },
+    );
+    const api = { permission: group("list", "reply"), session, message };
     api.permission.list.mockResolvedValue([{ id: "per_1" }]);
     form.list.mockResolvedValue([{ id: "form_1" }]);
     inbox.list.mockResolvedValue([{ id: "in_1", delivery: "queue" }]);
@@ -181,6 +196,10 @@ describe("OpenCodeClient adapter over the SDK", () => {
     await client.setInboxDelivery("ses", "in_1", "steer");
     expect(inbox.update).toHaveBeenCalledWith({ sessionID: "ses", inboxID: "in_1", delivery: "steer" });
     expect((await client.diff("ses"))[0].file).toBe("a.ts");
+    expect(session.diff).toHaveBeenCalledWith({ sessionID: "ses", from: "msg_1", to: "msg_7", context: 3 });
+    session.diff.mockRejectedValueOnce(new Error("Turn range spans a location change"));
+    expect((await client.diff("ses"))[0].file).toBe("a.ts");
+    expect(session.diff).toHaveBeenLastCalledWith({ sessionID: "ses", context: 3 });
     await client.waitIdle("ses");
     await client.revertStage("ses", "msg_1", false);
     expect(revert.stage).toHaveBeenCalledWith({ sessionID: "ses", messageID: "msg_1", files: false });

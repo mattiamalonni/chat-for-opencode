@@ -143,7 +143,8 @@ export interface ContextItem {
 export interface Attachment {
   uri: string;
   name: string;
-  kind: "file" | "selection";
+  /** OpenCode reads a folder as the list of what is in it. */
+  kind: "file" | "selection" | "folder";
   detail?: string;
 }
 
@@ -318,6 +319,8 @@ export type HostMessage =
   | { type: "fileResults"; query: string; items: Attachment[] }
   | { type: "addAttachment"; item: Attachment }
   | { type: "changedFiles"; files: FileDiff[] }
+  /** The server keeps reporting an undone change until the next turn: the panel leaves this patch out. */
+  | { type: "fileUndone"; sessionId: string; file: string; patch: string }
   /** Prompts waiting in the server's inbox for the current session. */
   | { type: "inbox"; items: InboxItem[] }
   /** A session was forked from a turn and is now the open conversation. */
@@ -432,6 +435,8 @@ export type WebviewMessage =
   | { type: "openDiff"; file: string; patch: string; applied: boolean }
   /** Show all the patches of a turn in one read-only VS Code diff view (virtual documents only). */
   | { type: "openDiffs"; files: Array<{ file: string; patch: string }> }
+  /** Take one file back to how it was before the session. Answered by `fileUndone` when it was done. */
+  | { type: "undoFile"; sessionId: string; file: string; patch: string; status: FileDiff["status"] }
   | { type: "openFile"; path: string }
   /**
    * Opens a file reported by a tool step after the user clicks its name. Unlike `openFile`, it may

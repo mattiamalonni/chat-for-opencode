@@ -19,6 +19,7 @@ import type {
   WebviewMessage,
 } from "../shared/protocol";
 import type { SupportPromptAction } from "../shared/supportPrompt";
+import type { UndoableFile } from "./undoFile";
 import type { OpenCodeClient } from "../client/http";
 import type { ExecutionStateService } from "./executionState";
 import type { Generation } from "./generation";
@@ -94,6 +95,7 @@ export interface CommandHandlerHooks {
   generation: Generation;
   getFileIndex(): { search(query: string): Promise<Attachment[]> } | undefined;
   applyCode(text: string, path?: string): Promise<void>;
+  undoFile(file: UndoableFile): Promise<boolean>;
   usePrompt(id: string): Promise<void>;
   fileIcons: { resolve(paths: string[]): Promise<FileIconsResponse> };
   diffs: {
@@ -420,6 +422,12 @@ export class ChatCommandHandler {
         // Native per-file diffs when a folder is available; hunk-only patch view otherwise.
         await h.diffs.openCombined(msg.files, h.getFolder()?.uri);
         return;
+      case "undoFile": {
+        // The agent may be editing the same file: the panel offers this only while it is idle.
+        if (msg.sessionId !== h.getSessionId() || h.execution.turnOpen) return;
+        if (await h.undoFile(msg)) h.post({ type: "fileUndone", sessionId: msg.sessionId, file: msg.file, patch: msg.patch });
+        return;
+      }
       case "openFile":
         return h.openFile(msg.path);
       case "openToolFile":

@@ -85,7 +85,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
 - **Attention while hidden**: with the chat view hidden, a permission or question from this session
   or a subagent, an interrupted turn and a finished background command each raise a VS Code
   notification with an **Open chat** action. Successful turns still follow `notifyOnComplete` (off
-  by default); failures and interruptions follow `notifyOnFailure`.
+  by default); failures and interruptions follow `notifyOnFailure`. The chat's icon also shows how many requests
+  wait for you, so one is not lost with its notification.
 - **Turn stats**: while the agent works, a live footer says what it is doing (_Running npm test · 12s_)
   and the time elapsed since the prompt; scrolled up, the button that goes back to the latest message says the
   same. When the agent finishes, one badge shows start/end clock times, time to the last step, cost and
@@ -137,7 +138,11 @@ settings, see [REFERENCE.md](REFERENCE.md).
 
 - **Editor context**: the active file and selection are attached automatically as removable chips,
   with your active file icon theme's icons (including dark/light/high-contrast and glyph fonts).
-- **`@` mentions** are reserved for files, with fuzzy workspace search: picking a file attaches it as
+- **Add to Chat**: _Add to OpenCode Chat_ in the editor's context menu (or `Cmd/Ctrl+Alt+Shift+O`) adds the selected
+  lines to the message, or the whole file when nothing is selected; in the Explorer it adds every selected file or
+  folder (the agent gets the list of what is in a folder), and in the terminal the selected text. The chat opens with the cursor in the message box and nothing is sent. Unlike the automatic
+  selection chip, what you add stays while you select something else.
+- **`@` mentions** are reserved for files and folders, with fuzzy workspace search: picking one attaches it as
   a chip and removes the `@query` from the input.
 - **`#` mentions** name a subagent (`#explore`, `#general`, your own agents with `mode: subagent` or
   `all`; hidden and primary agents are left out) to suggest the model delegate to it. Known names are
@@ -155,8 +160,7 @@ settings, see [REFERENCE.md](REFERENCE.md).
   prompt in the composer with its `$selection`, `$file`, `$diff` and `$problems` variables marked;
   they are filled from the editor and working tree **when you send**, so they are never stale. Only
   library prompts are filled: `$diff` typed by hand is sent as written. Nothing is sent automatically.
-  This is the single entry point for diagnostics, git diffs and editor selections: everything is
-  attached inside the chat, and nothing is sent until you press Enter.
+  Diagnostics and git diffs enter the chat only from here, and nothing is sent until you press Enter.
 
 ## Diffs and permissions
 
@@ -170,6 +174,9 @@ settings, see [REFERENCE.md](REFERENCE.md).
   create nothing on disk. Rows lead with the file name, then its parent folder in smaller text;
   hover for the full path. In a file step the file name opens the same per-file diff as its `+N / -N`
   button; tools without a patch still open the plain file.
+- **Undo one file**: the arrow on a row of _Changed files_ takes that file back to how it was before the conversation,
+  after a confirmation, and leaves the others alone. A file the agent created goes to the trash. It needs a git
+  repository, waits for the agent to finish, and refuses when the same lines changed since.
 - **Diffs in place**: a permission request to edit files shows the changed lines under each file name,
   and an edit step unfolds to the same view (its raw input and output show only when it failed, or the output says more than a confirmation). Long lines wrap; a
   long diff starts folded, with **Show all N lines** to open it. The file name still opens the
@@ -229,7 +236,7 @@ project are therefore not shown here.
 
 - **Where the buttons are**: the title bar holds what concerns the extension — **Tools & permissions**,
   **Connect provider**, **Open chat in editor** and **Settings** as icons; the **…** menu groups
-  _Reload configuration_, _Restart server_ and _Stop server_; _Show logs_ and _Check setup_; _Move chat
+  _Reload configuration_ and _Troubleshooting_ (_Show logs_, _Check setup_, _Restart server_, _Stop server_); _Move chat
   view_; and _What's New_ and _About_. An editor tab with the chat has the same bar except the side-bar-only
   entries. The chat itself holds what concerns the session: the header has search, a
   **…** menu with the timeline, sync, compact and export, then **New session** set apart; the composer has files, agent, model and send inside the box, with
@@ -253,6 +260,9 @@ project are therefore not shown here.
   the picker shows the context window and effort after the model name (e.g. _Hy4 flash Free 1M · High_).
   `Cmd/Ctrl+M` opens the model picker while the chat has focus and returns focus to the composer after
   a selection.
+- **Without a provider**: while only OpenCode's free models are available, the welcome screen says that their use is
+  limited and offers to connect a provider. A reply refused for a limit, missing credit or an unavailable model has
+  **Change model** and **Connect a provider** in its error.
 - **Onboarding**: the welcome screen offers starter prompts that the current editor context can
   satisfy (one about the active file or the selection attaches it; with no editor open they are about the
   whole project), or a short checklist — trust the workspace, check the bundled setup, sign in to a provider —
@@ -268,9 +278,9 @@ project are therefore not shown here.
   to paste them into a bug report, and links to the Marketplace, the source code, the issue tracker
   and the licenses. A small **Support the project** card links to GitHub Sponsors (the same link as
   the **Sponsor** button VS Code shows on the extension page), a Marketplace review and a GitHub star.
-- **An invitation to support the project**: each day, after 50, 150 and 300 completed
-  replies (at most three times a day), a small dialog over the chat suggests a GitHub star, a
-  review or a sponsorship. It appears when a reply has finished, never while the agent works, and
+- **An invitation to support the project**: after 50 completed replies, and then at most once every 30 days
+  (and 50 more replies), a small dialog over the chat suggests a GitHub star, a review or a sponsorship.
+  It appears when a reply has finished, never while the agent works, and
   only in a visible chat. Only _Don't ask again_ ends it for good; its buttons just open the link.
   The extension is free and stays free: nothing is ever locked behind it. `/sponsor` opens the same
   dialog whenever you like.

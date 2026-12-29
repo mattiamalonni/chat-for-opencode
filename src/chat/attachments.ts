@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { FileAttachment } from "../shared/api";
 
@@ -118,6 +118,13 @@ export async function resolveAttachment(
   }
   try {
     const info = await stat(filePath);
+    if (info.isDirectory()) {
+      // The same list a local server makes of a folder.
+      const entries = (await readdir(filePath, { withFileTypes: true })).filter((e) => e.isFile() || e.isDirectory());
+      const list = entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+      const text = list.map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).join("\n");
+      return { status: "ok", attachment: { uri: `data:text/plain;base64,${Buffer.from(text).toString("base64")}`, name } };
+    }
     if (info.size > maxBytes) return { status: "tooLarge", name };
     return inline(await readFile(filePath));
   } catch (err) {

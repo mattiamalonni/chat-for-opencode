@@ -15,6 +15,7 @@ export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new
   // Waits on a diff review and an Accept/Reject notification for as long as the user takes. Queued,
   // it held back every later send, stop and permission reply until that notification was answered.
   "applyCode",
+  "undoFile",
   // The registry and package installs can take minutes; Stop must not wait for them.
   "checkPlugins",
   "updatePlugins",

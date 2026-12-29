@@ -8,8 +8,10 @@ import * as vscode from "vscode";
 import { currentEditor } from "../activeEditor";
 import { ApplyCodeService } from "../applyCode";
 import type { DiffService } from "../diff";
+import { UndoFileService } from "../undoFile";
 import { FileIconThemeService, type LanguageContribution } from "../fileIconTheme";
 import { workingDiff } from "../gitDiff";
+import { describeError } from "../../log/log";
 import { formatPromptDiagnostics, formatPromptDiff } from "../promptContext";
 import { PromptLibraryService } from "../promptLibrary";
 
@@ -53,7 +55,9 @@ async function writeUri(uri: vscode.Uri, content: string): Promise<boolean> {
     edit.insert(uri, new vscode.Position(0, 0), content);
   }
   if (!(await vscode.workspace.applyEdit(edit))) return false;
-  return (await vscode.workspace.save(uri)) !== undefined;
+  // Not `workspace.save`: it saves editors, and says no for a file that is not open in one.
+  const written = await vscode.workspace.openTextDocument(uri);
+  return !written.isDirty || (await written.save());
 }
 
 export interface ApplyCodeAdapterDeps {
@@ -91,6 +95,27 @@ export function createApplyCodeService(d: ApplyCodeAdapterDeps): ApplyCodeServic
     write: writeUri,
     warn: (message) => d.warn(message),
     info: (message) => void vscode.window.showInformationMessage(message),
+  });
+}
+
+export function createUndoFileService(d: Pick<ApplyCodeAdapterDeps, "resolve" | "warn">): UndoFileService<vscode.Uri> {
+  return new UndoFileService<vscode.Uri>({
+    t: (message, ...args) => vscode.l10n.t(message, ...args),
+    resolve: (targetPath) => d.resolve(targetPath),
+    read: readUri,
+    confirm: async (message, detail, action) =>
+      (await vscode.window.showWarningMessage(message, { modal: true, detail }, action)) === action,
+    write: writeUri,
+    remove: async (uri) => {
+      try {
+        await vscode.workspace.fs.delete(uri, { useTrash: true });
+        return true;
+      } catch (err) {
+        d.warn(`[chat] could not move a file to the trash: ${describeError(err)}`);
+        return false;
+      }
+    },
+    warn: (message) => void vscode.window.showWarningMessage(message),
   });
 }
 

@@ -4038,6 +4038,45 @@ test("the changed-files view-all button opens one diff with every session file",
   });
 });
 
+test("a changed file can be undone alone, and leaves the panel until it changes again", async ({ page }) => {
+  await bootWithOwnedChanges(page, ["src/a.txt", "src/b.txt"]);
+  const file = (name: string, to: string) => ({
+    file: name,
+    patch: `@@ -1 +1 @@\n-a\n+${to}\n`,
+    additions: 1,
+    deletions: 1,
+    status: "modified" as const,
+  });
+  await host(page, { type: "changedFiles", files: [file("src/a.txt", "b")] });
+  await page.locator(".panel.changes > summary").click();
+  // b.txt was touched but the server gives no patch for it: there is nothing to go back to.
+  await expect(page.locator(".panel.changes .file-item")).toHaveCount(2);
+  const undo = page.getByRole("button", { name: `${STRINGS.undoFileChanges}: src/a.txt` });
+  await expect(page.locator(".undo-file")).toHaveCount(1);
+  await undo.click();
+  expect(await lastPosted(page, "undoFile")).toEqual({
+    type: "undoFile",
+    sessionId: S1,
+    file: "src/a.txt",
+    patch: file("", "b").patch,
+    status: "modified",
+  });
+  await expect(undo).toBeVisible();
+  await host(page, { type: "fileUndone", sessionId: S1, file: "src/a.txt", patch: file("", "b").patch });
+  await expect(undo).toHaveCount(0);
+  // The server keeps reporting the old change until the next turn.
+  await host(page, { type: "changedFiles", files: [file("src/a.txt", "b")] });
+  await expect(undo).toHaveCount(0);
+  await host(page, { type: "changedFiles", files: [file("src/a.txt", "c")] });
+  await expect(undo).toBeVisible();
+  // Not while the agent works: it may be writing the same file.
+  await host(page, {
+    type: "event",
+    event: { type: "session.execution.started", id: "evt_busy", created: Date.now(), data: { sessionID: S1 } },
+  });
+  await expect(undo).toHaveCount(0);
+});
+
 test("the changed-files check button hides the panel until the changes change", async ({ page }) => {
   await bootWithOwnedChanges(page, ["src/a.txt"]);
   const file = (name: string) => ({ file: name, patch: "@@", additions: 1, deletions: 1, status: "modified" as const });

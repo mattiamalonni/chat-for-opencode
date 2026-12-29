@@ -31,6 +31,7 @@ export const IconChevron = svg("M5.7 3.3 10.4 8l-4.7 4.7-1-1L8.4 8 4.7 4.3z");
 export const IconArchive = svg("M1 2h14v4h-1v8H2V6H1zm2 5v6h10V7zm3 1h4v1H6z");
 export const IconRestore = svg("M5 3 1 6.5 5 10V7.5h5a3 3 0 0 1 0 6H7V15h3a4.5 4.5 0 0 0 0-9H5z");
 export const IconFile = svg("M3 1h6.4L13 4.6V15H3zm1 1v12h8V5H9V2zm6 .4V4h1.6z");
+export const IconFolder = svg("M1.5 3h4.6l1.5 1.5h6.9V13h-13zm1 1v8h11V5.5H7.2L5.7 4z");
 export const IconFileCode = fileSvg("M6.3 8 4.8 9.5 6.3 11M9.7 8l1.5 1.5-1.5 1.5M8.6 7.4 7.4 12.6");
 export const IconFileMarkdown = fileSvg("M4.9 12V8.6l1.3 1.8 1.3-1.8V12M9.5 12V8.6M9.5 10.2l2-1.6M9.5 10.2l2 1.8");
 export const IconFileJson = fileSvg(

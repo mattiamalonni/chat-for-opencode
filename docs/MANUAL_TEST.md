@@ -1,6 +1,6 @@
 # Manual test (real VS Code + embedded OpenCode SDK)
 
-Prerequisites: VS Code 1.134+, a provider configured through the Connect panel, and the `.vsix`
+Prerequisites: VS Code 1.128+, a provider configured through the Connect panel, and the `.vsix`
 built with `npx @vscode/vsce package`. OpenCode itself is bundled — no CLI or server is needed.
 
 ## What is already automated

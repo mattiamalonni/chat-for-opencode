@@ -4,16 +4,14 @@ import { SupportPromptService } from "../../src/chat/supportPrompt";
 import { projectLinks } from "../../src/shared/projectLinks";
 import {
   applyAction,
-  dayKey,
   initialSupportPromptState,
   markAsked,
-  recordReply,
+  readSupportPromptState,
   shouldAsk,
   SUPPORT_PROMPT,
   type SupportPromptState,
 } from "../../src/shared/supportPrompt";
 
-// Local noon, so adding a day never lands on the same calendar day whatever the timezone.
 const T0 = new Date(2026, 11, 1, 12).getTime();
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -21,52 +19,39 @@ function state(patch: Partial<SupportPromptState> = {}): SupportPromptState {
   return { ...initialSupportPromptState(), ...patch };
 }
 
+const { replies: ENOUGH, interval: INTERVAL } = SUPPORT_PROMPT;
+
 describe("shouldAsk", () => {
-  const [first, second, third] = SUPPORT_PROMPT.thresholds;
-  const today = (patch: Partial<SupportPromptState> = {}) => state({ day: dayKey(T0), ...patch });
-
-  it("first asks as soon as enough replies are completed today", () => {
-    expect(shouldAsk(today({ replies: first - 1 }), T0)).toBe(false);
-    expect(shouldAsk(today({ replies: first }), T0)).toBe(true);
+  it("first asks as soon as enough replies are completed", () => {
+    expect(shouldAsk(state({ replies: ENOUGH - 1 }), T0)).toBe(false);
+    expect(shouldAsk(state({ replies: ENOUGH }), T0)).toBe(true);
   });
 
-  it("asks again at each further threshold, with no time limit, and stops after the third", () => {
-    const once = markAsked(today({ replies: first }), T0);
-    expect(shouldAsk({ ...once, replies: second - 1 }, T0)).toBe(false);
-    expect(shouldAsk({ ...once, replies: second }, T0)).toBe(true);
-    const twice = markAsked({ ...once, replies: second }, T0);
-    expect(shouldAsk({ ...twice, replies: third - 1 }, T0)).toBe(false);
-    expect(shouldAsk({ ...twice, replies: third }, T0)).toBe(true);
-    const thrice = markAsked({ ...twice, replies: third }, T0);
-    expect(shouldAsk({ ...thrice, replies: 100_000 }, T0)).toBe(false);
+  it("asks again only after the interval and as many replies", () => {
+    const asked = markAsked(state({ replies: ENOUGH }), T0);
+    expect(shouldAsk({ ...asked, replies: 100_000 }, T0 + INTERVAL - 1)).toBe(false);
+    expect(shouldAsk({ ...asked, replies: ENOUGH - 1 }, T0 + INTERVAL)).toBe(false);
+    expect(shouldAsk({ ...asked, replies: ENOUGH }, T0 + INTERVAL)).toBe(true);
   });
 
-  it("starts again from zero the next day", () => {
-    const spent = markAsked(today({ replies: third, asks: 2 }), T0);
-    expect(shouldAsk(spent, T0)).toBe(false);
-    const tomorrow = T0 + DAY;
-    expect(shouldAsk(spent, tomorrow)).toBe(false);
-    let next = spent;
-    for (let i = 0; i < first; i++) next = recordReply(next, tomorrow);
-    expect(next.replies).toBe(first);
-    expect(shouldAsk(next, tomorrow)).toBe(true);
-  });
-
-  it("uses up every threshold already passed, so one ask covers them", () => {
-    const late = markAsked(today({ replies: second + 10 }), T0);
-    expect(late.asks).toBe(2);
-    expect(shouldAsk({ ...late, replies: second + 11 }, T0)).toBe(false);
-    expect(shouldAsk({ ...late, replies: third }, T0)).toBe(true);
-  });
-
-  it("only Don't ask again ends it, on any day; the actions and Later keep the schedule", () => {
-    const ready = today({ replies: 999 });
-    expect(shouldAsk(applyAction(ready, "never"), T0)).toBe(false);
-    expect(shouldAsk(applyAction(ready, "never"), T0 + 30 * DAY)).toBe(false);
+  it("only Don't ask again ends it; the actions and Later keep the schedule", () => {
+    const ready = state({ replies: 999 });
+    expect(shouldAsk(applyAction(ready, "never"), T0 + 10 * INTERVAL)).toBe(false);
     expect(shouldAsk(applyAction(ready, "later", true), T0)).toBe(false);
     expect(shouldAsk(applyAction(ready, "star", true), T0)).toBe(false);
     for (const action of ["star", "sponsor", "review", "later"] as const) {
       expect(shouldAsk(applyAction(ready, action), T0)).toBe(true);
+    }
+  });
+
+  it("keeps the choice and the last ask saved by earlier versions", () => {
+    expect(readSupportPromptState({ day: "2026-12-01", replies: 400, asks: 3, done: true }).done).toBe(true);
+    const asked = readSupportPromptState({ day: "2026-12-01", replies: 400, asks: 3, done: false });
+    expect(shouldAsk(asked, T0 + DAY)).toBe(false);
+    expect(shouldAsk(asked, T0 + INTERVAL + DAY)).toBe(true);
+    expect(readSupportPromptState({ day: "2026-12-01", replies: 12, asks: 0, done: false })).toEqual({ replies: 12, done: false });
+    for (const broken of [undefined, null, "x", { replies: "9", askedAt: "now" }]) {
+      expect(readSupportPromptState(broken)).toEqual(initialSupportPromptState());
     }
   });
 });
@@ -96,27 +81,23 @@ describe("SupportPromptService", () => {
     return { service, store, post, openExternal, reply, advance: (ms: number) => (now += ms) };
   }
 
-  it("counts only completed replies and asks at each threshold, three times a day", () => {
-    const [first, second, third] = SUPPORT_PROMPT.thresholds;
+  it("counts only completed replies and asks once in the interval, however many follow", () => {
     const s = setup();
     s.service.onExecution({ status: "succeeded" }); // not after a running turn: ignored
-    for (let i = 0; i < first - 1; i++) s.reply();
+    for (let i = 0; i < ENOUGH - 1; i++) s.reply();
     s.reply("failed");
     expect(s.post).not.toHaveBeenCalled();
     s.reply();
     expect(s.post).toHaveBeenCalledTimes(1);
     expect(s.post).toHaveBeenCalledWith({ type: "supportPrompt" });
-    for (let i = first; i < second - 1; i++) s.reply();
+    for (let day = 0; day < 29; day++) {
+      for (let i = 0; i < 100; i++) s.reply();
+      s.advance(DAY);
+    }
     expect(s.post).toHaveBeenCalledTimes(1);
+    s.advance(2 * DAY);
     s.reply();
     expect(s.post).toHaveBeenCalledTimes(2);
-    for (let i = second; i < third; i++) s.reply();
-    expect(s.post).toHaveBeenCalledTimes(3);
-    for (let i = 0; i < 1000; i++) s.reply();
-    expect(s.post).toHaveBeenCalledTimes(3);
-    s.advance(DAY);
-    for (let i = 0; i < first; i++) s.reply();
-    expect(s.post).toHaveBeenCalledTimes(4);
   });
 
   it("stays silent on later days after Don't ask again", async () => {
@@ -132,7 +113,7 @@ describe("SupportPromptService", () => {
   it("asks on the next reply in a visible chat when the threshold passed while it was hidden", () => {
     let visible = false;
     const s = setup(() => visible);
-    for (let i = 0; i < SUPPORT_PROMPT.thresholds[0] + 5; i++) s.reply();
+    for (let i = 0; i < ENOUGH + 5; i++) s.reply();
     expect(s.post).not.toHaveBeenCalled();
     visible = true;
     s.reply();
@@ -143,7 +124,7 @@ describe("SupportPromptService", () => {
     const s = setup(() => false);
     for (let i = 0; i < 100; i++) s.reply();
     expect(s.post).not.toHaveBeenCalled();
-    expect((s.store.get("opencode.supportPrompt") as SupportPromptState).asks).toBe(0);
+    expect((s.store.get("opencode.supportPrompt") as SupportPromptState).askedAt).toBeUndefined();
   });
 
   it("opens the chosen link without changing the schedule", async () => {
@@ -153,7 +134,7 @@ describe("SupportPromptService", () => {
     await s.service.act("later");
     expect(s.openExternal).toHaveBeenCalledTimes(1);
     expect((s.store.get("opencode.supportPrompt") as SupportPromptState | undefined)?.done ?? false).toBe(false);
-    for (let i = 0; i < SUPPORT_PROMPT.thresholds[0]; i++) s.reply();
+    for (let i = 0; i < ENOUGH; i++) s.reply();
     expect(s.post).toHaveBeenCalledTimes(1);
   });
 

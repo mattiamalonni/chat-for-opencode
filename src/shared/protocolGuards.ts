@@ -123,7 +123,7 @@ function accepts<M extends Message>(validators: Validators<M>, value: unknown): 
 const isAttachment: Check<Attachment> = shape({
   uri: str(MAX_URI),
   name: str(MAX_LABEL),
-  kind: oneOf(["file", "selection"]),
+  kind: oneOf(["file", "selection", "folder"]),
   detail: opt(str(MAX_TEXT)),
 });
 
@@ -360,6 +360,12 @@ const WEBVIEW_VALIDATORS: Validators<WebviewMessage> = {
   pickFiles: true,
   openDiff: shape({ file: str(MAX_URI), patch: str(MAX_PATCH), applied: bool }),
   openDiffs: shape({ files: arr(shape({ file: str(MAX_URI), patch: str(MAX_PATCH) }), 500) }),
+  undoFile: shape({
+    sessionId: str(),
+    file: str(MAX_URI),
+    patch: str(MAX_PATCH),
+    status: oneOf(["added", "deleted", "modified"]),
+  }),
   openFile: shape({ path: str(MAX_URI) }),
   openToolFile: shape({ path: str(MAX_URI) }),
   openAttachment: shape({ uri: str(MAX_URI) }),
@@ -459,6 +465,7 @@ const HOST_VALIDATORS: Validators<HostMessage> = {
   fileResults: shape({ query: str(MAX_LABEL), items: arr(isAttachment) }),
   addAttachment: shape({ item: isAttachment }),
   changedFiles: shape({ files: arr(opaque()) }),
+  fileUndone: shape({ sessionId: str(), file: str(MAX_URI), patch: str(MAX_PATCH) }),
   inbox: shape({ items: arr(opaque()) }),
   forked: shape({ sessionId: str(), title: opt(str(MAX_TEXT)) }),
   autoApprove: shape({ enabled: bool }),

@@ -40,7 +40,7 @@ import { StringsContext, useT } from "./i18n";
 import { setApplyLabel, setCopyLabel } from "./markdown";
 
 import { clearReplyFailures, markReplyFailed } from "./replyFeedback";
-import { SubagentNavContext, SubagentsContext, type SubagentEntry } from "./subagents";
+import { OpenModelsContext, SubagentNavContext, SubagentsContext, type SubagentEntry } from "./subagents";
 import { messageSearchText } from "./messages";
 import {
   getAsides,
@@ -88,6 +88,8 @@ interface Catalog {
   selectedAgent?: string;
 }
 
+const undoneKey = (sessionId: string | null | undefined, file: string) => `${sessionId ?? ""}\n${file}`;
+
 export function App() {
   const t = useT();
   const [strings, setStrings] = useState<Strings>({ ...STRINGS });
@@ -126,14 +128,18 @@ export function App() {
   const [usageStats, setUsageStats] = useState<UsageData["stats"]>();
   const listedCost = useMemo(() => ({ cost: sessions.reduce((sum, s) => sum + (s.cost ?? 0), 0), count: sessions.length }), [sessions]);
   const [folders, setFolders] = useState<{ list: FolderInfo[]; active?: string }>({ list: [] });
-  const [context, setContext] = useState<ContextItem[]>([]);
+  const [editorContext, setContext] = useState<ContextItem[]>([]);
   const [prompts, setPrompts] = useState<PromptDefinition[]>([]);
   // Explicit user choices per context chip: the active file is opt-in, selections are opt-out.
   const [contextChoice, setContextChoice] = useState<Map<string, boolean>>(new Map());
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  // What was added to the message on purpose has its own chip: the editor's one would be a copy of it.
+  const context = useMemo(() => editorContext.filter((c) => !attachments.some((a) => a.uri === c.uri)), [editorContext, attachments]);
   const [fileResults, setFileResults] = useState<{ query?: string; items: Attachment[] }>({ items: [] });
   const [changes, setChanges] = useState<FileDiff[]>([]);
   const [dismissedChanges, setDismissedChanges] = useState<string | null>(null);
+  /** Changes undone from the panel (session and file → patch), left out until the file changes again. */
+  const [undoneFiles, setUndoneFiles] = useState<ReadonlyMap<string, string>>(new Map());
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [autoApprove, setAutoApprove] = useState(false);
   const [notice, setNotice] = useState<UiError | undefined>();
@@ -170,6 +176,7 @@ export function App() {
   const sessionsOpen = docked ? !sideHidden : showSessions;
   const sessionsOpenRef = useRef(sessionsOpen);
   sessionsOpenRef.current = sessionsOpen;
+  const openModels = useCallback(() => setModelPickerToken((n) => n + 1), []);
   const focusComposer = () => setFocusToken((n) => n + 1);
   const hideSide = (hidden: boolean) => {
     setSideHidden(hidden);
@@ -487,6 +494,9 @@ export function App() {
         case "changedFiles":
           setChanges(msg.files);
           break;
+        case "fileUndone":
+          setUndoneFiles((prev) => new Map(prev).set(undoneKey(msg.sessionId, msg.file), msg.patch));
+          break;
         case "inbox":
           // A snapshot is authoritative over the events queued before it. Apply those first,
           // otherwise an `inbox.enqueued` still in the rAF queue would recreate a prompt that this
@@ -710,7 +720,7 @@ export function App() {
   // signature below is not rebuilt on every frame.
   const lastChangedFiles = useRef<FileDiff[]>([]);
   const changedFiles = useMemo(() => {
-    const next = mergeChangedFiles(changes, chat);
+    const next = mergeChangedFiles(changes, chat).filter((f) => !f.patch || undoneFiles.get(undoneKey(chat.sessionId, f.file)) !== f.patch);
     const prev = lastChangedFiles.current;
     if (
       prev.length === next.length &&
@@ -724,7 +734,7 @@ export function App() {
       return prev;
     lastChangedFiles.current = next;
     return next;
-  }, [changes, chat.messages, chat.touchedFiles]);
+  }, [changes, chat.messages, chat.touchedFiles, undoneFiles, chat.sessionId]);
   // "Mark as reviewed" hides the panel until the set of changed files actually changes again.
   const changesSignature = useMemo(
     () => JSON.stringify(changedFiles.map((f) => [f.file, f.status, f.additions, f.deletions, f.patch])),
@@ -978,192 +988,209 @@ export function App() {
     <StringsContext.Provider value={strings}>
       <SubagentsContext.Provider value={subagentEntries}>
         <SubagentNavContext.Provider value={openSubagent}>
-          <WebviewErrorBoundary resetToken={errorResetToken}>
-            <div class="shell">
-              {docked && sessionsOpen && <SessionSide>{sessionList("side")}</SessionSide>}
-              {!docked && sessionLayout === "side" && showSessions && <div class="session-backdrop">{sessionList("drawer")}</div>}
-              <div class="app">
-                <Header
-                  title={chat.sessionId ? title : strings.untitled}
-                  folders={folders}
-                  showSessions={sessionsOpen}
-                  sideSessions={sessionLayout === "side"}
-                  onToggleSessions={toggleSessions}
-                  onExport={exportConversation}
-                  onSync={syncNow}
-                  onCompact={() => post({ type: "compact" })}
-                  canCompact={!!chat.sessionId && !chat.busy && connected}
-                  busy={chat.busy}
-                  onNewSession={() => {
-                    setShowSessions(false);
-                    post({ type: "newSession" });
-                  }}
-                  syncing={syncing}
-                  searchOpen={searchOpen}
-                  // Closing it from the button clears it too, or the chat would stay dimmed with no search in sight.
-                  onToggleSearch={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                  onTimeline={() => setTimelineToken((n) => n + 1)}
-                  empty={chat.messages.length === 0}
-                  onCloseSearch={closeSearch}
-                  searchFocusToken={searchFocusToken}
-                  searchQuery={searchQuery}
-                  onSearchChange={(value) => {
-                    setSearchQuery(value);
-                    if (chat.sessionId) searchQueries.current.set(chat.sessionId, value);
-                    setActiveMatch(0);
-                  }}
-                  searchCount={searchCount}
-                  activeMatch={activeMatch}
-                  matchCount={matchCount}
-                  onNavigateMatch={navigateMatch}
-                />
-                {showTools && <ToolsPanel data={toolsData} onClose={() => setShowTools(false)} />}
-                {sessionLayout === "menu" && showSessions && sessionList("menu")}
-                <div class="timeline-picker">
-                  <Picker
-                    label={t("sessionTimeline")}
-                    items={timelineItems}
-                    value=""
-                    onChange={revealTurn}
-                    onSelected={focusComposer}
-                    openToken={timelineToken}
-                    hideTrigger
-                    searchable
-                    searchPlaceholder={t("timelineSearchPlaceholder")}
-                    emptyText={t("timelineEmpty")}
-                    placement="bottom"
+          <OpenModelsContext.Provider value={openModels}>
+            <WebviewErrorBoundary resetToken={errorResetToken}>
+              <div class="shell">
+                {docked && sessionsOpen && <SessionSide>{sessionList("side")}</SessionSide>}
+                {!docked && sessionLayout === "side" && showSessions && <div class="session-backdrop">{sessionList("drawer")}</div>}
+                <div class="app">
+                  <Header
+                    title={chat.sessionId ? title : strings.untitled}
+                    folders={folders}
+                    showSessions={sessionsOpen}
+                    sideSessions={sessionLayout === "side"}
+                    onToggleSessions={toggleSessions}
+                    onExport={exportConversation}
+                    onSync={syncNow}
+                    onCompact={() => post({ type: "compact" })}
+                    canCompact={!!chat.sessionId && !chat.busy && connected}
+                    busy={chat.busy}
+                    onNewSession={() => {
+                      setShowSessions(false);
+                      post({ type: "newSession" });
+                    }}
+                    syncing={syncing}
+                    searchOpen={searchOpen}
+                    // Closing it from the button clears it too, or the chat would stay dimmed with no search in sight.
+                    onToggleSearch={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                    onTimeline={() => setTimelineToken((n) => n + 1)}
+                    empty={chat.messages.length === 0}
+                    onCloseSearch={closeSearch}
+                    searchFocusToken={searchFocusToken}
+                    searchQuery={searchQuery}
+                    onSearchChange={(value) => {
+                      setSearchQuery(value);
+                      if (chat.sessionId) searchQueries.current.set(chat.sessionId, value);
+                      setActiveMatch(0);
+                    }}
+                    searchCount={searchCount}
+                    activeMatch={activeMatch}
+                    matchCount={matchCount}
+                    onNavigateMatch={navigateMatch}
                   />
-                </div>
-                <StatusBanner status={status.status} error={status.error} />
-                {(compatibility.status === "untested" || compatibility.status === "unsupported") && !compatibility.dismissed && (
-                  <CompatibilityBanner
-                    key={`${compatibility.status}:${compatibility.version ?? "?"}`}
-                    status={compatibility.status}
-                    version={compatibility.version}
-                    issuesUrl={issuesUrl}
-                  />
-                )}
-                {contract.report.failures.length > 0 && !contract.dismissed && (
-                  <ContractBanner key={contractSignature(contract.report)} failures={contract.report.failures} issuesUrl={issuesUrl} />
-                )}
-                {notice && <NoticeBanner error={notice} onDismiss={() => setNotice(undefined)} />}
-                {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}
-                <Conversation
-                  chat={chat}
-                  switching={switching && connected}
-                  pendingJobs={pendingJobs.filter((job) => job.sessionID === chat.sessionId)}
-                  models={catalog.models}
-                  status={status.status}
-                  error={status.error}
-                  hasActiveFile={context.some((c) => c.kind === "file")}
-                  hasSelection={context.some((c) => c.kind === "selection")}
-                  scrollToken={scrollToken}
-                  searchQuery={searchQuery}
-                  revealMessageId={revealMessageId}
-                  onRevealed={() => setRevealMessageId(undefined)}
-                  onImplementPlan={() => post({ type: "implementPlan" })}
-                  onVerify={() => post({ type: "verifyChanges" })}
-                  onStepIn={() => {
-                    post({ type: "abort" });
-                    focusComposer();
-                  }}
-                  asides={asides.filter((a) => a.sessionId === chat.sessionId)}
-                  onDismissAside={(id) => setAsides((prev) => prev.filter((a) => a.id !== id))}
-                  onSuggestedPrompt={(text, kind) => {
-                    // The prompt talks about "the active file" or "the selection": send it along.
-                    setContextChoice(
-                      (prev) => new Map([...prev, ...context.filter((c) => c.kind === kind).map((c) => [c.id, true] as const)]),
-                    );
-                    insert(text);
-                    focusComposer();
-                  }}
-                />
-                <div class="sr-only" role="status" aria-live="polite">
-                  {announcement.text + "\u200b".repeat(announcement.seq % 2)}
-                </div>
-                {todos && todos.length > 0 && <TodoPanel todos={todos} />}
-                {changedFiles.length > 0 && !changesDismissed && (
-                  <ChangesPanel files={changedFiles} onDismiss={() => setDismissedChanges(changesSignature)} />
-                )}
-                {/* When the subagent modal is open it renders its own overlay; passing the child requests
-            here too would duplicate the same cards (and the same DOM ids) behind the backdrop. */}
-                <AttentionOverlay
-                  key={chat.sessionId ?? "new"}
-                  state={chat}
-                  subagents={subagentStack.length === 0 ? subagents : undefined}
-                  external={subagentStack.length === 0 ? visibleExternal : undefined}
-                  onAnswered={focusComposer}
-                />
-                {inbox.length > 0 && <InboxPanel items={inbox} onSendNow={sendQueuedNow} onEdit={editQueued} onRemove={removeQueued} />}
-                <Composer
-                  sessionId={chat.sessionId ?? undefined}
-                  sessionKnown={sessionKnown}
-                  switching={switching && connected}
-                  variablesActive={templatePending}
-                  onEmptied={() => markTemplate(chat.sessionId, false)}
-                  draftToken={draftToken}
-                  restoredDraft={restoredDraft}
-                  insertion={insertion}
-                  busy={chat.busy}
-                  waitingShell={pendingShells.length > 0 || pendingJobs.some((job) => job.sessionID === chat.sessionId)}
-                  contextTokens={chat.contextTokens === undefined ? undefined : chat.contextTokens + attachmentTokens}
-                  contextEstimated={attachmentTokens > 0}
-                  disabled={!connected}
-                  locked={status.status === "error"}
-                  models={catalog.models}
-                  agents={catalog.agents}
-                  mentionAgents={catalog.mentionAgents}
-                  skills={catalog.skills}
-                  commands={catalog.commands}
-                  selectedModel={catalog.selectedModel}
-                  selectedAgent={catalog.selectedAgent}
-                  autoApprove={autoApprove}
-                  cost={chat.usage?.cost}
-                  usage={usage}
-                  onToggleAutoApprove={(enabled) => post({ type: "setAutoApprove", enabled })}
-                  context={context}
-                  prompts={prompts}
-                  selectedContext={selectedContext}
-                  onToggleContext={(id) =>
-                    setContextChoice((prev) => {
-                      const next = new Map(prev);
-                      const item = context.find((c) => c.id === id);
-                      next.set(id, !(prev.get(id) ?? item?.kind === "selection"));
-                      return next;
-                    })
-                  }
-                  attachments={attachments}
-                  onRemoveAttachment={(uri) => setAttachments((prev) => prev.filter((a) => a.uri !== uri))}
-                  onAddAttachment={(a) => setAttachments((prev) => (prev.some((x) => x.uri === a.uri) ? prev : [...prev, a]))}
-                  fileResults={fileResults}
-                  onSend={send}
-                  promptHistory={promptHistory}
-                  focusToken={focusToken}
-                  modelPickerToken={modelPickerToken}
-                  onModelSelected={focusComposer}
-                  canActOnSession={!!chat.sessionId && !chat.busy && connected}
-                />
-                {dropping && (
-                  <div class="drop-overlay" aria-hidden="true">
-                    <div class="drop-overlay-inner">{strings.dropFilesOverlay}</div>
+                  {showTools && <ToolsPanel data={toolsData} onClose={() => setShowTools(false)} />}
+                  {sessionLayout === "menu" && showSessions && sessionList("menu")}
+                  <div class="timeline-picker">
+                    <Picker
+                      label={t("sessionTimeline")}
+                      items={timelineItems}
+                      value=""
+                      onChange={revealTurn}
+                      onSelected={focusComposer}
+                      openToken={timelineToken}
+                      hideTrigger
+                      searchable
+                      searchPlaceholder={t("timelineSearchPlaceholder")}
+                      emptyText={t("timelineEmpty")}
+                      placement="bottom"
+                    />
                   </div>
-                )}
-                {subagentStack.length > 0 && (
-                  <SubagentModal
-                    stack={subagentStack}
-                    entries={subagentEntries}
-                    labels={subagentLabels}
-                    subagents={subagents}
-                    parentTitle={title}
+                  <StatusBanner status={status.status} error={status.error} />
+                  {(compatibility.status === "untested" || compatibility.status === "unsupported") && !compatibility.dismissed && (
+                    <CompatibilityBanner
+                      key={`${compatibility.status}:${compatibility.version ?? "?"}`}
+                      status={compatibility.status}
+                      version={compatibility.version}
+                      issuesUrl={issuesUrl}
+                    />
+                  )}
+                  {contract.report.failures.length > 0 && !contract.dismissed && (
+                    <ContractBanner key={contractSignature(contract.report)} failures={contract.report.failures} issuesUrl={issuesUrl} />
+                  )}
+                  {notice && <NoticeBanner error={notice} onDismiss={() => setNotice(undefined)} />}
+                  {configChanged && <ConfigChangedBanner onDismiss={() => setConfigChanged(false)} />}
+                  <Conversation
+                    chat={chat}
+                    switching={switching && connected}
+                    pendingJobs={pendingJobs.filter((job) => job.sessionID === chat.sessionId)}
                     models={catalog.models}
-                    onNavigate={(depth) => setSubagentStack((prev) => truncateSubagentStack(prev, depth))}
-                    onClose={() => setSubagentStack([])}
+                    status={status.status}
+                    error={status.error}
+                    hasActiveFile={editorContext.some((c) => c.kind === "file")}
+                    hasSelection={editorContext.some((c) => c.kind === "selection")}
+                    scrollToken={scrollToken}
+                    searchQuery={searchQuery}
+                    revealMessageId={revealMessageId}
+                    onRevealed={() => setRevealMessageId(undefined)}
+                    onImplementPlan={() => post({ type: "implementPlan" })}
+                    onVerify={() => post({ type: "verifyChanges" })}
+                    onStepIn={() => {
+                      post({ type: "abort" });
+                      focusComposer();
+                    }}
+                    asides={asides.filter((a) => a.sessionId === chat.sessionId)}
+                    onDismissAside={(id) => setAsides((prev) => prev.filter((a) => a.id !== id))}
+                    onSuggestedPrompt={(text, kind) => {
+                      // The prompt talks about "the active file" or "the selection": send it along.
+                      setContextChoice(
+                        (prev) => new Map([...prev, ...context.filter((c) => c.kind === kind).map((c) => [c.id, true] as const)]),
+                      );
+                      insert(text);
+                      focusComposer();
+                    }}
                   />
-                )}
-                {showSupport && <SupportPrompt onClose={() => setShowSupport(false)} />}
+                  <div class="sr-only" role="status" aria-live="polite">
+                    {announcement.text + "\u200b".repeat(announcement.seq % 2)}
+                  </div>
+                  {todos && todos.length > 0 && <TodoPanel todos={todos} />}
+                  {changedFiles.length > 0 && !changesDismissed && (
+                    <ChangesPanel
+                      files={changedFiles}
+                      onDismiss={() => setDismissedChanges(changesSignature)}
+                      // Only the server knows what a file was before the session: outside git there is
+                      // the last edit alone. While the agent works, it may be writing the same file.
+                      canUndo={(f) => !chat.busy && !!f.patch && changes.some((c) => c.file === f.file && c.patch === f.patch)}
+                      onUndo={(f) =>
+                        chat.sessionId &&
+                        post({ type: "undoFile", sessionId: chat.sessionId, file: f.file, patch: f.patch, status: f.status })
+                      }
+                    />
+                  )}
+                  {/* When the subagent modal is open it renders its own overlay; passing the child requests
+            here too would duplicate the same cards (and the same DOM ids) behind the backdrop. */}
+                  <AttentionOverlay
+                    key={chat.sessionId ?? "new"}
+                    state={chat}
+                    subagents={subagentStack.length === 0 ? subagents : undefined}
+                    external={subagentStack.length === 0 ? visibleExternal : undefined}
+                    onAnswered={focusComposer}
+                  />
+                  {inbox.length > 0 && <InboxPanel items={inbox} onSendNow={sendQueuedNow} onEdit={editQueued} onRemove={removeQueued} />}
+                  <Composer
+                    sessionId={chat.sessionId ?? undefined}
+                    sessionKnown={sessionKnown}
+                    switching={switching && connected}
+                    variablesActive={templatePending}
+                    onEmptied={() => markTemplate(chat.sessionId, false)}
+                    draftToken={draftToken}
+                    restoredDraft={restoredDraft}
+                    insertion={insertion}
+                    busy={chat.busy}
+                    waitingShell={pendingShells.length > 0 || pendingJobs.some((job) => job.sessionID === chat.sessionId)}
+                    contextTokens={chat.contextTokens === undefined ? undefined : chat.contextTokens + attachmentTokens}
+                    contextEstimated={attachmentTokens > 0}
+                    disabled={!connected}
+                    locked={status.status === "error"}
+                    models={catalog.models}
+                    agents={catalog.agents}
+                    mentionAgents={catalog.mentionAgents}
+                    skills={catalog.skills}
+                    commands={catalog.commands}
+                    selectedModel={catalog.selectedModel}
+                    selectedAgent={catalog.selectedAgent}
+                    autoApprove={autoApprove}
+                    cost={chat.usage?.cost}
+                    usage={usage}
+                    onToggleAutoApprove={(enabled) => post({ type: "setAutoApprove", enabled })}
+                    context={context}
+                    prompts={prompts}
+                    selectedContext={selectedContext}
+                    onToggleContext={(id) =>
+                      setContextChoice((prev) => {
+                        const next = new Map(prev);
+                        const item = context.find((c) => c.id === id);
+                        next.set(id, !(prev.get(id) ?? item?.kind === "selection"));
+                        return next;
+                      })
+                    }
+                    attachments={attachments}
+                    onRemoveAttachment={(uri) => {
+                      setAttachments((prev) => prev.filter((a) => a.uri !== uri));
+                      // Removed means not sent: the editor's chip for the same lines comes back switched off.
+                      const same = editorContext.find((c) => c.uri === uri);
+                      if (same) setContextChoice((prev) => new Map(prev).set(same.id, false));
+                    }}
+                    onAddAttachment={(a) => setAttachments((prev) => (prev.some((x) => x.uri === a.uri) ? prev : [...prev, a]))}
+                    fileResults={fileResults}
+                    onSend={send}
+                    promptHistory={promptHistory}
+                    focusToken={focusToken}
+                    modelPickerToken={modelPickerToken}
+                    onModelSelected={focusComposer}
+                    canActOnSession={!!chat.sessionId && !chat.busy && connected}
+                  />
+                  {dropping && (
+                    <div class="drop-overlay" aria-hidden="true">
+                      <div class="drop-overlay-inner">{strings.dropFilesOverlay}</div>
+                    </div>
+                  )}
+                  {subagentStack.length > 0 && (
+                    <SubagentModal
+                      stack={subagentStack}
+                      entries={subagentEntries}
+                      labels={subagentLabels}
+                      subagents={subagents}
+                      parentTitle={title}
+                      models={catalog.models}
+                      onNavigate={(depth) => setSubagentStack((prev) => truncateSubagentStack(prev, depth))}
+                      onClose={() => setSubagentStack([])}
+                    />
+                  )}
+                  {showSupport && <SupportPrompt onClose={() => setShowSupport(false)} />}
+                </div>
               </div>
-            </div>
-          </WebviewErrorBoundary>
+            </WebviewErrorBoundary>
+          </OpenModelsContext.Provider>
         </SubagentNavContext.Provider>
       </SubagentsContext.Provider>
     </StringsContext.Provider>

@@ -30,6 +30,7 @@ import {
   type UiNotice,
 } from "../../src/shared/chatReducer";
 import { applyPatch } from "../../src/shared/patch";
+import { undoneContent } from "../../src/chat/undoFile";
 import { fakeLog } from "../unit/fakeLog";
 import { startLocalModel } from "./localModel";
 
@@ -75,6 +76,17 @@ describe("embedded OpenCode SDK", () => {
       : (models.find((m) => m.providerID === "opencode" && m.id === "hy4-flash-free") ??
         models.find((m) => m.providerID === "opencode" && /free/.test(m.id)));
     model = pick ? { id: pick.id, providerID: pick.providerID } : undefined;
+    // Without an account the free models may refuse the first prompt: no provider, not a changed contract.
+    if (model && !local && !process.env.OC_E2E_MODEL) {
+      const probe = await client.createSession({ directory: dir, agent: "build", model });
+      const mark = events.length;
+      await client.prompt(probe.id, "Reply with exactly the single word: pong. Do not use any tools.");
+      await waitForEvent(probe.id, ["session.execution.succeeded"], mark, 60_000).catch((err: unknown) => {
+        if (!String(err).includes("provider.free-limit")) throw err;
+        console.warn("The free models refused the request (usage limit): the tests that need a model are skipped.");
+        model = undefined;
+      });
+    }
     // Skipping is for a missing provider only: the local model must always be there.
     if (local) expect(model).toBeDefined();
   });
@@ -178,6 +190,39 @@ describe("embedded OpenCode SDK", () => {
     const file = diff.find((d) => d.file === "a.txt");
     expect(file).toBeDefined();
     expect(applyPatch("b\n", file!.patch, { reverse: true })).toBe("a\n");
+  });
+
+  // The server's own default is the newest turn alone.
+  it("lists what every turn of the session changed, and can undo a file", async (ctx) => {
+    if (!model) ctx.skip();
+    writeFileSync(join(dir, "a.txt"), "a\n");
+    const session = await client.createSession({ directory: dir, agent: "build", model });
+    for (const [to, from] of ["ba", "cb"]) {
+      const mark = events.length;
+      await client.prompt(
+        session.id,
+        `Edit the file a.txt so that its only line is ${to} instead of ${from}. Use the edit tool. Do nothing else.`,
+      );
+      await waitForEvent(session.id, ["session.execution.succeeded"], mark);
+      expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe(`${to}\n`);
+    }
+    const file = (await client.diff(session.id)).find((d) => d.file === "a.txt");
+    expect(file).toMatchObject({ status: "modified", additions: 1, deletions: 1 });
+    expect(undoneContent("c\n", file!)).toBe("a\n");
+    writeFileSync(join(dir, "a.txt"), "a\n");
+  });
+
+  it("takes a folder as the list of what is in it", async (ctx) => {
+    if (!model) ctx.skip();
+    const session = await client.createSession({ directory: dir, agent: "build", model });
+    const mark = events.length;
+    const { id } = await client.prompt(session.id, "Reply with exactly the single word: pong. Do not use any tools.", [
+      { uri: pathToFileURL(dir).toString(), name: "project" },
+    ]);
+    await waitForEvent(session.id, ["session.execution.succeeded"], mark);
+    const [file] = await client.promptFiles(session.id, id);
+    expect(file).toMatchObject({ name: "project", mime: "application/x-directory" });
+    expect(Buffer.from(file.data ?? "", "base64").toString()).toContain("lines.txt");
   });
 
   it("interrupts a long response", async (ctx) => {

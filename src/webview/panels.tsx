@@ -106,7 +106,17 @@ export function TodoPanel({ todos }: { todos: { content: string; status: string 
   );
 }
 
-export function ChangesPanel({ files, onDismiss }: { files: FileDiff[]; onDismiss: () => void }) {
+export function ChangesPanel({
+  files,
+  onDismiss,
+  onUndo,
+  canUndo,
+}: {
+  files: FileDiff[];
+  onDismiss: () => void;
+  onUndo: (file: FileDiff) => void;
+  canUndo: (file: FileDiff) => boolean;
+}) {
   const t = useT();
   const additions = files.reduce((n, f) => n + (Number(f.additions) || 0), 0);
   const deletions = files.reduce((n, f) => n + (Number(f.deletions) || 0), 0);
@@ -121,7 +131,7 @@ export function ChangesPanel({ files, onDismiss }: { files: FileDiff[]; onDismis
           <IconChevron class="chevron" />
           {files.length === 1 ? t("changedFile", files.length) : t("changedFiles", files.length)}
         </summary>
-        <FileList files={files} applied />
+        <FileList files={files} applied onUndo={onUndo} canUndo={canUndo} />
       </details>
       <div class="changes-actions">
         <button

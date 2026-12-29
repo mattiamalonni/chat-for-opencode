@@ -50,6 +50,10 @@ vi.mock("vscode", () => {
       constructor(..._args: unknown[]) {}
     },
     Uri: {
+      joinPath: (base: { fsPath: string }, ...parts: string[]) => {
+        const fsPath = [base.fsPath, ...parts].join("/");
+        return { fsPath, toString: () => `file://${fsPath}` };
+      },
       parse: (value: string) => ({
         toString: () => value,
         fsPath: value.replace(/^file:\/\//, ""),
@@ -102,6 +106,16 @@ describe("FileIndex invalidation", () => {
     for (const key of Object.keys(mock.callbacks)) delete mock.callbacks[key];
     for (const key of Object.keys(mock.config)) delete mock.config[key];
     mock.folders = [{ name: "workspace", uri: { fsPath: "/workspace", toString: () => "file:///workspace" } }];
+  });
+
+  it("finds the folders on the way to a file, after the files that match as well", async () => {
+    const index = new FileIndex([folder]);
+    const search = index.search("chat");
+    mock.resolveFind([file("src/chat/views.ts"), file("src/chat/ui/a.ts"), file("chat.ts")]);
+    const found = await search;
+    const chat = found.filter((f) => f.kind === "folder" && f.name === "chat");
+    expect(chat).toEqual([{ uri: "file:///workspace/src/chat", name: "chat", kind: "folder", detail: "src/chat/" }]);
+    expect(found[0]).toMatchObject({ name: "chat.ts", kind: "file" });
   });
 
   it("does not keep a scan that finishes after an invalidation", async () => {

@@ -1,7 +1,7 @@
 import type { Attachment, ContextItem } from "../../shared/protocol";
 import { FileTypeIcon } from "../fileIcons";
 import { useT } from "../i18n";
-import { IconClose, IconPlus, IconSelection } from "../icons";
+import { IconClose, IconPlus, IconSelection, IconFolder } from "../icons";
 import { post } from "../vscode";
 
 export function Chips(props: {
@@ -77,7 +77,7 @@ export function Chips(props: {
                     }
                   }}
                 >
-                  {a.kind === "selection" ? <IconSelection /> : <FileTypeIcon path={a.name} />}
+                  {a.kind === "selection" ? <IconSelection /> : a.kind === "folder" ? <IconFolder /> : <FileTypeIcon path={a.name} />}
                   <span>{a.kind === "selection" ? (a.detail ?? a.name) : a.name}</span>
                 </span>
                 <button

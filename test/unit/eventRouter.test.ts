@@ -36,6 +36,7 @@ function setup(overrides: Partial<EventRouterHooks> = {}) {
     postExternalCard: vi.fn(),
     execution: new ExecutionStateService(),
     attention: new BoundedSet<string>(10),
+    waiting: { add: vi.fn(), delete: vi.fn(), settle: vi.fn() },
     scheduleInbox: vi.fn(),
     scheduleSessions: vi.fn(),
     scheduleReconcile: vi.fn(),
@@ -188,6 +189,22 @@ describe("ChatEventRouter", () => {
     const onFailure = vi.mocked(hooks.autoApprove).mock.calls[0][2];
     onFailure?.();
     expect(hooks.postExternalCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts a request as waiting only while the chat is hidden, until it is answered or its turn ends", () => {
+    const seen = setup();
+    seen.router.route(event("permission.asked", { sessionID: "s1", id: "req" }));
+    expect(seen.hooks.waiting.add).not.toHaveBeenCalled();
+
+    const { router, hooks } = setup({ isVisible: () => false });
+    router.route(event("permission.asked", { sessionID: "s1", id: "req" }));
+    expect(hooks.waiting.add).toHaveBeenCalledWith("permission.asked:req", "s1");
+    router.route(event("permission.replied", { sessionID: "s1", requestID: "req" }));
+    expect(hooks.waiting.delete).toHaveBeenCalledWith("permission.asked:req");
+    router.route(event("session.execution.started", { sessionID: "s1" }));
+    expect(hooks.waiting.settle).not.toHaveBeenCalled();
+    router.route(event("session.execution.interrupted", { sessionID: "s1" }));
+    expect(hooks.waiting.settle).toHaveBeenCalledWith("s1");
   });
 
   it("treats a failed auto-approval like a manual request", () => {

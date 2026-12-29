@@ -102,6 +102,22 @@ export class ChatViews implements vscode.Disposable {
     this.hold(target ?? "next", msg);
   }
 
+  /**
+   * Brings a chat to the front, ready to type in: the editor tab when it is on screen, else the side
+   * bar. Returns how to post to that view, even while its script is still loading.
+   */
+  async show(focusSidebar: () => Thenable<unknown>): Promise<(msg: HostMessage) => void> {
+    const panel = this.panel?.visible ? this.panel : undefined;
+    if (panel) panel.reveal();
+    else await focusSidebar();
+    return (msg) => {
+      for (const listener of this.listeners) listener(msg);
+      const target = panel && this.all.has(panel) ? panel : this.sidebar;
+      if (target && this.ready.has(target)) void target.webview.postMessage(msg).then(undefined, () => undefined);
+      else this.hold(target ?? "next", msg);
+    };
+  }
+
   /** Like `post`, for a message that follows a command showing the chat: held for a view still loading. */
   postWhenReady(msg: HostMessage): void {
     for (const listener of this.listeners) listener(msg);
@@ -159,6 +175,13 @@ export class ChatViews implements vscode.Disposable {
     // A long-running load/resync can outlive a view; postMessage rejects on a disposed webview.
     for (const view of this.all) void view.webview.postMessage(msg).then(undefined, () => undefined);
     for (const listener of this.listeners) listener(msg);
+  }
+
+  /** A number on the chat's icon, the only sign of a request left once its notification is gone. */
+  setBadge(count: number): void {
+    if (this.sidebar) {
+      this.sidebar.badge = count > 0 ? { value: count, tooltip: vscode.l10n.t("OpenCode is waiting for you") } : undefined;
+    }
   }
 
   /** Observes messages sent to the webview (used by integration tests). */

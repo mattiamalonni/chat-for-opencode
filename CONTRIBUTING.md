@@ -21,7 +21,7 @@ Press <kbd>F5</kbd> in VS Code to launch an Extension Development Host. The chat
 secondary side bar. OpenCode 2.6.7 is bundled; configure a provider to talk to a real model, while
 most work only needs the deterministic mock server used by the tests. Install the Playwright browser
 with `npx playwright install chromium`; integration tests download VS Code into `.vscode-test/`
-(`VSCODE_TEST_VERSION=1.134.0` exercises the minimum supported version — the SDK needs Node 24).
+(`VSCODE_TEST_VERSION=1.128.0` exercises the minimum supported version — the SDK needs Node 24).
 
 **No reply when debugging with F5?** On macOS (seen with VS Code 1.151) every HTTPS request of the
 debugged window can hang: VS Code reads the system certificates in a worker, which inherits the

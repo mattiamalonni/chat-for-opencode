@@ -14,6 +14,12 @@ when a tag `vX.Y.Z` matching `package.json` `version` is pushed.
 3. **GitHub environment** `marketplace` (_Settings → Environments_): limit deployments to the `main`
    branch and `v*.*.*` tags. Optionally add _Required reviewers_ so every publish needs a click.
 
+4. **Open VSX** (optional; the registry of Cursor, Windsurf, VSCodium and others): sign in to https://open-vsx.org with
+   GitHub, accept its publisher agreement, create the namespace `mattiamalonni` and a trusted publisher for this
+   repository, workflow `release.yml` and environment `marketplace`. Then set the repository variable `OPEN_VSX` to
+   `true` (_Settings → Secrets and variables → Actions → Variables_). Until then the job is skipped. It has never run:
+   watch the first release.
+
 ## Release
 
 Write the changes under `## Unreleased` at the top of `CHANGELOG.md` as you go. Then:

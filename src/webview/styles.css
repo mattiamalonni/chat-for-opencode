@@ -1735,6 +1735,16 @@ details[open] > summary > .chevron,
   color: var(--oc-muted);
 }
 
+/* What to expect without a provider, before the first message is refused. */
+.welcome-free {
+  max-width: 340px;
+  margin: 10px auto 0;
+  padding: 8px 12px;
+  border: 1px solid var(--oc-line);
+  border-radius: 8px;
+  background: var(--oc-surface);
+}
+
 /* The prefixes to type, one small tag each. */
 .welcome-keys {
   display: flex;
@@ -2974,6 +2984,23 @@ button.turn-stats-figures:hover {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+/* In sight, or nobody would know it is there, but quieter than the counts beside it. */
+.file-item .undo-file {
+  flex: none;
+  opacity: 0.6;
+}
+
+.file-item:hover .undo-file,
+.file-item .undo-file:focus-visible {
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .file-item .undo-file {
+    opacity: 1;
+  }
 }
 
 /* A file whose changes are shown in place: its row is the title of the diff under it. */

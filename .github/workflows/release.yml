@@ -178,3 +178,25 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" vsix/*.vsix --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # Cursor, Windsurf, VSCodium and other editors install from Open VSX. A job of its own: a problem there
+  # must not hold back the Marketplace or the GitHub release. See docs/RELEASING.md to turn it on.
+  open-vsx:
+    needs: [prepare, package, publish]
+    if: needs.prepare.outputs.publish == 'true' && vars.OPEN_VSX == 'true'
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write # Open VSX trusted publishing
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vsix-*
+          path: vsix
+          merge-multiple: true
+      - name: Publish to Open VSX
+        run: npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate --packagePath vsix/*.vsix

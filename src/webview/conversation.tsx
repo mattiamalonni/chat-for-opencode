@@ -20,9 +20,11 @@ import {
 } from "./icons";
 import { useOpenSubagent } from "./subagents";
 import { jobKey } from "./jobs";
+import { onlyFreeModels } from "../shared/freeModels";
 import { fileRefToPath } from "../shared/fileRef";
 
 import {
+  ActionButton,
   AssistantStatus,
   Markdown,
   formatDuration,
@@ -605,6 +607,11 @@ export function Conversation({
                 {(status === "error" || status === "reconnecting") && <p class="welcome-hint">{t("setupHint")}</p>}
                 {onSuggestedPrompt && (
                   <>
+                    {onlyFreeModels(models) && (
+                      <p class="welcome-hint welcome-free" role="note">
+                        {t("freeModelsOnly")} <ActionButton id="login" />
+                      </p>
+                    )}
                     {/* One translated sentence, "A · B · C": each part is drawn as its own small tag. */}
                     <p class="welcome-hint welcome-keys">
                       {t("welcomeHint")

@@ -87,6 +87,8 @@ describe("webview inside VS Code", () => {
     const allow = frame.locator(".card.permission button.primary");
     await allow.waitFor({ timeout: 45_000 });
     await allow.click();
-    await frame.locator(".tool.completed").first().waitFor({ timeout: 30_000 });
+    // The finished turn folds its calls: what shows is that the card is gone and the turn has ended.
+    await allow.waitFor({ state: "detached", timeout: 30_000 });
+    await frame.locator(".turn-stats").last().waitFor({ timeout: 30_000 });
   });
 });
