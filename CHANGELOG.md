@@ -4,14 +4,14 @@ Legend: **`User — …`** entries change something you can see or use. **`Inter
 build, CI or architecture work, condensed to one line; the reasoning lives in
 [DECISIONS.md](docs/DECISIONS.md) and [SPEC.md](SPEC.md).
 
-## Unreleased
+## 0.8.1 — 2026-12-29
 
 - **User — Long turns stay short:** while the agent works, the chat shows a summary line and its latest three calls
   instead of every step. Calls still running, waiting for you or opened by you stay in sight.
 - **User — Comments gathered as the turn goes:** from the third step on, the comments between one step and the next join
   the summary line right away, not only when the turn ends; the latest one stays below it with the work that follows.
   Long texts and questions stay out, and nothing moves while you are scrolled up. `opencode.collapseFinishedTurns` turns this off too.
-- **User — Repeated calls:** the same call made several times in a row is one row (`gh run view ×4`) that opens on every attempt.
+- **User — Repeated calls:** the same call made several times in a row is one row (`gh run view ×4`) that opens on every attempt and says how many failed.
 - **User — Live row:** it no longer repeats the command shown right above it, only how long it has been running.
 - **User — Steps as a flat list:** an open step has one line per call, headed by the first sentence of the thought
   that led to it, instead of rows of "Thoughts" and "3 tool calls".
@@ -21,6 +21,7 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
   prompts have lighter frames, and a reply you stopped is no longer shown as a warning.
 - **User — Compaction:** a turn compacted halfway is no longer split in two, with the first half left open and the
   steps counted again from 1. The live row says when the conversation is being compacted.
+- **User — Reading position:** after a window reload the chat goes back to the comment you were reading even if it has been gathered since.
 - **User — Open steps:** a step opened while the agent works no longer closes when the next one starts.
 
 ## 0.8.0 — 2026-12-28
@@ -140,87 +141,9 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 - **Internal — Tests:** CI now runs turns, permissions and interruptions on the real embedded OpenCode with a
   local scripted model, and the provider-backed tests say why a turn failed.
 
-## 0.7.3 — 2026-12-27
-
-- **User — Export:** the heading above the model's reasoning in an exported conversation now follows
-  the display language of VS Code.
-- **User — Stop always works:** a `/btw` question or a plugin check or update no longer holds back Stop,
-  permission replies and new prompts until it finishes.
-- **User — Nothing you wrote is lost:** files attached to `/compact`, `/fork`, `/btw`, `/rename` or `/undo`
-  stay in the composer, and a prompt that fails after you opened another chat returns to its own chat.
-- **User — Turns waiting for you:** `/compact`, `/fork` and `/undo` are refused while a permission request or
-  a question is open, and the status keeps saying so until the last one is answered.
-- **User — Apply to file:** Markdown and SQL with a `--- ` line are no longer mistaken for a patch, a patch
-  that cannot be read is refused, the file list goes past 200 files, and a broken link that points outside
-  the workspace is blocked.
-- **User — Diffs and patches:** patches for files with Windows line endings now apply and open as full
-  diffs, a file that mixes line endings keeps them, a patch with wrong line numbers or counts still applies, and a
-  patch that covers several files is refused instead of being tried on one of them.
-- **User — Accounts:** a sign-in that expires now closes with a message; the panel used to wait for it forever.
-- **User — Connection:** a server that stops while the chat is loading is reported instead of shown as connected.
-- **User — Support prompt:** pressing Escape as soon as the prompt appears now always closes it.
-- **User — Faster streaming:** long replies and long conversations stay smooth while a reply is being written
-  (a 40 KB reply went from about 24 to 7 ms of work per frame in our benchmark), and a diagram or a text
-  selection above the new text stays in place.
-- **Internal — Robustness and tests:** every session refresh now ignores answers from a replaced
-  connection, a restarted event stream starts with a fresh backoff, the coverage floors are higher, and pull requests run CI on Linux.
-- **Internal — Message checks:** the runtime checks between the chat and the extension are tied to the message
-  types, so a field or value missing from either side no longer compiles.
-- **Internal — Dependencies:** updated dompurify, highlight.js, marked and preact.
-
-## 0.7.2 — 2026-12-25
-
-- **Internal — Dependencies:** updated bundled libraries with security advisories (domutils, glob, minimatch, hono).
-
-## 0.7.1 — 2026-12-25
-
-- **Internal — Release:** the extension is now published with Marketplace trusted publishing instead of a Personal Access Token.
-
-## 0.7.0 — 2026-12-22
-
-- **User — Sessions in a side column:** the session list can now stay open beside the conversation.
-  The new button in the list switches between menu and column (setting `opencode.sessionListLayout`).
-  The column groups chats by date with the running ones and those waiting for you on top, can be
-  resized, and hides from the header; in a narrow view the same list opens as a drawer.
-- **User — New look:** the chat, _Accounts & providers_ and _What's New_ are redrawn around your VS
-  Code theme: surfaces, borders and highlights are all derived from its colours, with one set of
-  shapes and spacing everywhere. The header shows the chat's title (a dot marks a running reply) with
-  search, a **…** menu (sync, compact, export) and _New session_ on the right, and attaching files moved to a paperclip
-  inside the composer. The session menu groups chats by date, shows row actions only on the row in
-  use and keeps its other commands at the bottom. High contrast themes keep a border around every element.
-- **User — Changes shown in place:** a permission request to edit files now shows the changed lines
-  right in the card, in your theme's diff colours, so you can decide without opening another editor;
-  a long diff starts folded and Allow / Reject stay in view while you scroll it. Edit steps unfold
-  to the same diff, with the raw tool input one click away.
-- **User — Tidier panels:** _Tools & permissions_ counts the entries of each section and keeps its
-  title in view while scrolling; _Usage_ leads each section with its main figures and draws the
-  models' costs as bars.
-- **User — Session timeline and subagent reply:** the timeline (`Ctrl+G` / `Cmd+G`) shows each turn's
-  figures under its prompt, so long prompts stay readable in a narrow view; the reply box of a subagent
-  grows with the text and has the same Stop and Send buttons as the main one.
-- **User — No false compatibility warning:** opening a folder without a chat no longer says that
-  _Conversation history_ does not match the extension's contract.
-- **User — Nothing you write gets lost:** a permission request that appears while you type no longer
-  takes the keyboard, so a "1" or a "3" of your text cannot approve or reject it. Starter prompts,
-  library prompts, a queued message you edit and a prompt that comes back after a roll back are added
-  to what is already written instead of replacing it. Attached files stay with their chat, and come back
-  with the text when a message could not be sent. You can also start writing while OpenCode is starting.
-- **User — Clearer answers from the chat:** a failed or interrupted reply has a **Retry** link, your own
-  messages can be copied, a chat that is loading fades until it is ready, and search says _No
-  results_, or which match you are on. The session filter and `@` tell "nothing found" from "still
-  searching", `/` lists the closest name first, and `!command` says what Enter will do.
-- **User — Easier to find:** the **…** menu includes the session timeline and shows the shortcuts, the
-  permission buttons show their `1` / `2` / `3` keys, and starters about the active file or the selection
-  send it along. In _Accounts & providers_ the keyboard follows each sign-in step.
-- **User — Logs that say what happens:** the _OpenCode_ output channel now tells start-up, connection,
-  each turn with its duration, tokens and cost, permissions, and the cause of every error the chat shows.
-  It also warns when a model has not answered for 20 seconds. _Debug_ and _Trace_ levels add actions,
-  requests and OpenCode's own messages. Prompts, replies and keys are never written.
-- **Internal — Design tokens:** the three webviews share `src/webview/theme.css`.
-
 ## Older releases
 
-Releases before 0.7.0 are documented in [GitHub Releases](https://github.com/mattiamalonni/chat-for-opencode/releases).
+Releases before 0.8.0 are documented in [GitHub Releases](https://github.com/mattiamalonni/chat-for-opencode/releases).
 At tag time each release's notes were generated from this file, so no history was lost when the
 older sections were retired. The release workflow still needs the `## X.Y.Z — date` section of the
 version being published; see [docs/RELEASING.md](docs/RELEASING.md).
