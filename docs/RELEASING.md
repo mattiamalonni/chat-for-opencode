@@ -46,7 +46,7 @@ updating, so write them for users; "**Internal — …**" entries are left out.
 (one per platform) without publishing. To publish manually (without a tag), uncheck _dry-run_ and set **version** to the
 exact `package.json` version: the workflow refuses to publish when it is missing or mismatched.
 Every publish path is verified, and the `ci` job blocks on generated docs and links, lint, build,
-unit tests, coverage thresholds, a high-severity production `npm audit`, VS Code integration and
+unit tests, coverage thresholds, a critical-severity production `npm audit`, VS Code integration and
 `.vsix` packaging.
 
 ## Platform packages
