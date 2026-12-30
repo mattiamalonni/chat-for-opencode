@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import type { McpServerInfo, PluginInfo, SavedPermission } from "../shared/workspaceTools";
+import type { BrowserInfo, McpServerInfo, PluginInfo, SavedPermission } from "../shared/workspaceTools";
 
 import { isolateKeys } from "./env";
 import { useT } from "./i18n";
@@ -12,6 +12,8 @@ export interface ToolsData {
   mcp?: McpServerInfo[] | null;
   permissions?: SavedPermission[] | null;
   plugins?: PluginInfo[] | null;
+  /** `null` with a server the user runs: the browser needs the bundled OpenCode. */
+  browser?: BrowserInfo | null;
 }
 
 const STATUS_KEY = {
@@ -53,7 +55,7 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
       document.removeEventListener("keydown", escape, true);
     };
   }, []);
-  const { mcp, permissions, plugins } = props.data;
+  const { mcp, permissions, plugins, browser } = props.data;
   // Plugin checks and updates can take a while; the next panel refresh from the host ends them.
   const [pluginsBusy, setPluginsBusy] = useState(false);
   useEffect(() => setPluginsBusy(false), [plugins]);
@@ -138,6 +140,7 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
           {/* About the buttons of the rows: without rows there is nothing to explain. */}
           {mcp && mcp.length > 0 && <p class="usage-note tools-hint">{t("mcpHint")}</p>}
         </section>
+        {browser && <BrowserSection browser={browser} />}
         <section aria-label={t("plugins")}>
           <div class="usage-section-header">
             <h3>
@@ -244,6 +247,42 @@ export function ToolsPanel(props: { data: ToolsData; onClose: () => void }) {
         </section>
       </div>
     </div>
+  );
+}
+
+function BrowserSection({ browser }: { browser: BrowserInfo }) {
+  const t = useT();
+  const { enabled, hosts, status, error } = browser;
+  const reach = hosts.includes("*") ? t("browserAnySite") : hosts.length > 0 ? ["localhost", ...hosts].join(", ") : t("browserLocalOnly");
+  const detail = !enabled
+    ? t("browserOff")
+    : status === "connected"
+      ? `${t("browserReady")} · ${reach}`
+      : status === "pending"
+        ? t("browserStarting")
+        : `${t("mcpFailed")}${error ? ` · ${error}` : ""}`;
+  return (
+    <section aria-label={t("browser")}>
+      <h3>{t("browser")}</h3>
+      <ul class="tools-list">
+        <li>
+          <span class={`mcp-dot ${enabled ? (status ?? "pending") : "disabled"}`} aria-hidden="true" />
+          <div class="tools-row-text">
+            <span class="tools-row-detail browser-detail" role="status">
+              {detail}
+            </span>
+          </div>
+          <button
+            type="button"
+            class={`quiet-button${enabled ? "" : " accent"}`}
+            aria-label={`${t(enabled ? "browserTurnOff" : "browserTurnOn")}: ${t("browser")}`}
+            onClick={() => post({ type: "setBrowser", enabled: !enabled })}
+          >
+            {t(enabled ? "browserTurnOff" : "browserTurnOn")}
+          </button>
+        </li>
+      </ul>
+    </section>
   );
 }
 

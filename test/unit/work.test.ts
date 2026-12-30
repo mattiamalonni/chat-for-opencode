@@ -127,6 +127,15 @@ const run = (command: string, exit = 0): ToolPart => ({ ...tool("shell", { comma
 const edit = (filePath: string) => tool("edit", { filePath });
 
 describe("uncheckedWork", () => {
+  it("counts a look at the page in the browser, unless it failed or a test did", () => {
+    const look = (status?: "error") => tool("headless_browser_snapshot", {}, status);
+    expect(uncheckedWork(turnOf(edit("a.html"), look()))).toBeUndefined();
+    expect(uncheckedWork(turnOf(look(), edit("a.html")))).toEqual({ files: 1, failed: undefined });
+    expect(uncheckedWork(turnOf(edit("a.html"), look("error")))).toEqual({ files: 1, failed: undefined });
+    expect(uncheckedWork(turnOf(edit("a.html"), tool("headless_browser_navigate", {})))).toEqual({ files: 1, failed: undefined });
+    expect(uncheckedWork(turnOf(edit("a.html"), run("npm test", 1), look()))).toEqual({ files: 1, failed: "npm test" });
+  });
+
   it("speaks up when nothing checked the last edit of this turn", () => {
     expect(uncheckedWork(turnOf(edit("a.ts"), edit("b.ts"), edit("a.ts")))).toEqual({ files: 2, failed: undefined });
     expect(uncheckedWork(turnOf(edit("a.ts"), run("npm test"), edit("b.ts")))).toEqual({ files: 2, failed: undefined });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileRefToOpenPath, findFileRefs, isFileRef } from "../../src/shared/fileRef";
+import { fileRefToOpenPath, findFileRefs, isFileRef, siteUrl } from "../../src/shared/fileRef";
 
 describe("file references", () => {
   it("recognises paths with and without a line number", () => {
@@ -31,6 +31,17 @@ describe("file references", () => {
     expect(fileRefToOpenPath("foo.ts#L12")).toBe("foo.ts:12");
     expect(fileRefToOpenPath("./foo.ts#L12-L20")).toBe("foo.ts:12");
     expect(fileRefToOpenPath("src/app.ts:42")).toBe("src/app.ts:42");
+  });
+
+  it("tells a site without its scheme from a file", () => {
+    expect(siteUrl("example.com")).toBe("https://example.com");
+    expect(siteUrl("www.ikea.com/it/it/")).toBe("https://www.ikea.com/it/it/");
+    expect(siteUrl("example.com:8080")).toBe("https://example.com:8080");
+    for (const file of ["README.md", "main.py", "lib.rs", "run.sh", "src/app.ts:42", "src/example.com", "./example.com", "/example.com"]) {
+      expect(siteUrl(file), file).toBeUndefined();
+    }
+    expect(siteUrl("example.com/../../secret")).toBeUndefined();
+    expect(siteUrl("https://example.com")).toBeUndefined();
   });
 
   it("finds references in prose with their exact offsets", () => {

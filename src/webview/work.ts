@@ -1,7 +1,7 @@
 import { selectToolFiles, type ChatState, type ToolPart, type UiAssistantMessage } from "../shared/chatReducer";
 import type { StringKey } from "../shared/strings";
 import { isSubagentTool, toolInputSummary, toolObject } from "../shared/subagents";
-import { isCheck, shellCommand, stillRunning, toolFailed } from "../shared/toolOutcome";
+import { isBrowserLook, isCheck, shellCommand, stillRunning, toolFailed } from "../shared/toolOutcome";
 import type { ConversationItem } from "./conversationItem";
 
 type Translate = (key: StringKey, ...args: (string | number)[]) => string;
@@ -289,6 +289,8 @@ export function uncheckedWork(chat: Pick<ChatState, "messages" | "turns">): { fi
   const checks = after.filter((part) => isCheck(shellCommand(part) ?? ""));
   const failed = standingFailures(checks).at(-1);
   if (checks.length > 0 && !failed) return undefined;
+  // Looking at the page is how a change to it is checked; it does not make up for a failed test.
+  if (!failed && after.some((part) => isBrowserLook(part.name) && part.status === "completed")) return undefined;
   const files = unique(tools.filter(isEdit).flatMap(pathsOf)).filter((path) => !PROSE.test(path)).length;
   return { files, failed: failed && subjectOf(failed) };
 }

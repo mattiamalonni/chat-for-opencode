@@ -60,11 +60,14 @@ import { ChatRefreshActions } from "./services/refreshActions";
 
 export type { ExecutionState, ExecutionStatus, TerminalStatus } from "./executionState";
 
-import { SESSION_KEY, COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./storageKeys";
+import { BROWSER_CONSENT_KEY, SESSION_KEY, COMPAT_DISMISSED_KEY, CONTRACT_DISMISSED_KEY } from "./storageKeys";
 
 import { ServerRegistry, toUiError, translatedStrings } from "./services/controllerSupport";
 import { watchOpenCodeConfig } from "./configWatcher";
 import { ChatViewProvider } from "./viewProvider";
+import { BrowserConsent } from "../browser/browserConsent";
+import { browserDetail, BrowserOffer } from "../browser/browserOffer";
+import { HeadlessBrowser } from "../browser/headlessBrowser";
 
 export { ServerRegistry, translatedStrings } from "./services/controllerSupport";
 import { quietModelHint } from "../log/environment";
@@ -129,6 +132,10 @@ export class ChatController implements vscode.Disposable {
   private readonly externalAttention: ExternalAttentionService;
   /** Running background jobs of all kinds (shell, subagent, image, video, codemode). */
   private readonly jobs = new JobTracker();
+  /** The optional browser of the agent; see ../browser/headlessBrowser.ts. */
+  private readonly browser: HeadlessBrowser;
+  private readonly browserConsent: BrowserConsent;
+  private readonly browserOffer: BrowserOffer;
   /** Invitation to star, review or sponsor the project; see supportPrompt.ts. */
   private readonly supportPrompt: SupportPromptService;
 
@@ -183,6 +190,7 @@ export class ChatController implements vscode.Disposable {
       onReady: async (conn, version, stale) => {
         this.state.version = version;
         await this.connectionService.useConnection(conn, stale);
+        if (!stale()) await this.browser.apply();
         if (!stale()) void this.recoverJobs();
       },
       onStreamReconnect: () => {
@@ -204,12 +212,63 @@ export class ChatController implements vscode.Disposable {
       onStreamClosed: () => this.turns.reset(),
       toUiError: (err, fallback) => toUiError(err, fallback),
     });
+    this.browserConsent = new BrowserConsent({
+      setting: () => vscode.workspace.getConfiguration("opencode").get<boolean>("headlessBrowser", false),
+      saveSetting: async (enabled) => {
+        await vscode.workspace.getConfiguration("opencode").update("headlessBrowser", enabled, vscode.ConfigurationTarget.Global);
+      },
+      given: () => ctx.globalState.get<boolean>(BROWSER_CONSENT_KEY, false),
+      saveGiven: async (given) => {
+        await ctx.globalState.update(BROWSER_CONSENT_KEY, given || undefined);
+      },
+      focused: () => vscode.window.state.focused,
+      ask: async () => {
+        const on = vscode.l10n.t("Turn On");
+        const title = vscode.l10n.t("The headless browser was turned on in the settings. Turn it on?");
+        return (await vscode.window.showWarningMessage(title, { modal: true, detail: this.browserDetail() }, on)) === on;
+      },
+    });
+    void this.browserConsent.start().catch((err) => output.warn(`[browser] ${describeError(err)}`));
+    this.browser = new HeadlessBrowser({
+      storageDir: vscode.Uri.joinPath(ctx.globalStorageUri, "browser").fsPath,
+      settings: () => {
+        const allowedHosts = vscode.workspace.getConfiguration("opencode").get<unknown>("headlessBrowserAllowedHosts", ["*"]);
+        return { enabled: this.browserConsent.enabled(), allowedHosts };
+      },
+      getClient: () => this.client,
+      getSessionId: () => this.state.sessionId,
+      log: (line) => output.info(line),
+      remote: !!vscode.env.remoteName,
+      t: (message) => vscode.l10n.t(message),
+    });
+    this.disposables.push(new vscode.Disposable(() => this.browser.dispose()));
+    this.browserOffer = new BrowserOffer({
+      info: async () => {
+        if (!this.client) await this.connectionService.connect();
+        return this.browser.current();
+      },
+      turnOn: () => this.setBrowserEnabled(true),
+      detail: () => this.browserDetail(),
+      restart: () => this.browser.apply(true),
+      confirm: ({ title, detail, choices }) =>
+        Promise.resolve(vscode.window.showWarningMessage(title, { modal: true, detail }, ...choices)),
+      waiting: (title, task) =>
+        Promise.resolve(
+          vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => {
+            const abort = new AbortController();
+            token.onCancellationRequested(() => abort.abort());
+            return task(abort.signal);
+          }),
+        ),
+      t: (message) => vscode.l10n.t(message),
+    });
     this.attachments = new AttachmentService(
       (item) => this.fileActions.addAttachment(item),
       (kind, name, detail) =>
         kind === "tooLarge" ? this.fileActions.noticeTooLarge(name) : this.fileActions.noticeUnreadable(name, detail),
       (line) => output.warn(line),
       (editor, line) => this.fileActions.revealLine(editor, line),
+      this.browser.filesDir,
     );
     this.subagents = new SubagentTracker(
       () => this.client,
@@ -377,6 +436,7 @@ export class ChatController implements vscode.Disposable {
       openFile: (file) => this.fileActions.openFile(file),
       openToolFile: (file) => this.fileActions.openToolFile(file),
       openAttachment: (uri) => this.fileActions.openAttachment(uri),
+      openImage: (src, file) => this.fileActions.openImage(src, file),
       openLink: (href) => this.fileActions.openLink(href),
       runAction: (id) => this.serverActions.run(id),
       switchFolder: (folder) => this.connectionService.switchFolder(folder),
@@ -415,6 +475,12 @@ export class ChatController implements vscode.Disposable {
       getWorkspaces: () => vscode.workspace.workspaceFolders ?? [],
       log: (line) => output.warn(line),
       prefillDraft: (text, attachments) => this.prefillDraft(text, attachments),
+      browser: {
+        info: (servers) => this.browser.info(servers),
+        detail: () => this.browserDetail(),
+        apply: (again) => this.browser.apply(again),
+        setEnabled: (enabled) => this.setBrowserEnabled(enabled),
+      },
       supportPrompt: (action, never) => this.supportPrompt.act(action, never),
     });
     this.permissionActions = new ChatPermissionActions({
@@ -501,6 +567,8 @@ export class ChatController implements vscode.Disposable {
       getServer: () => this.server,
       connect: () => this.connectionService.connect(),
       prefillDraft: (text, attachments, template) => this.prefillDraft(text, attachments, template),
+      offerBrowser: (text, wait) => this.browserOffer.before(text, wait),
+      beforePrompt: (client, sid) => this.browser.beforePrompt(client, sid),
       unsavedText: (uri) => unsavedText(vscode.Uri.parse(uri).with({ query: "", fragment: "" })),
       post: (msg) => this.post(msg),
     });
@@ -563,6 +631,9 @@ export class ChatController implements vscode.Disposable {
         if (e.affectsConfiguration("opencode.autoApprovePermissions")) {
           this.permissionActions.post();
           if (this.permissions.enabled()) void this.permissionActions.approvePending();
+        }
+        if (e.affectsConfiguration("opencode.headlessBrowser") || e.affectsConfiguration("opencode.headlessBrowserAllowedHosts")) {
+          void this.browserSettingChanged().catch((err) => this.output.warn(`[browser] ${describeError(err)}`));
         }
         if (e.affectsConfiguration("opencode.dropzone")) {
           this.post({ type: "dropzone", enabled: this.dropzoneEnabled() });
@@ -998,7 +1069,32 @@ export class ChatController implements vscode.Disposable {
 
   // ---- events -----------------------------------------------------------------------------
 
+  private browserDetail(): string {
+    return browserDetail((message) => vscode.l10n.t(message), this.permissions.enabled());
+  }
+
+  private async setBrowserEnabled(enabled: boolean): Promise<void> {
+    await this.browserConsent.set(enabled);
+    await this.browser.apply();
+    await this.commandHandler.refreshToolsPanel();
+  }
+
+  private async browserSettingChanged(): Promise<void> {
+    await this.browserConsent.settingChanged();
+    await this.browser.apply();
+    await this.commandHandler.refreshToolsPanel();
+  }
+
   private onEvent(event: ServerEvent): void {
+    // A browser or MCP server finished starting, or stopped: an open panel must not keep saying "Starting…".
+    if (event.type === "mcp.status.changed") {
+      void this.commandHandler.refreshToolsPanel().catch((err) => this.output.warn(`[tools] refresh failed: ${describeError(err)}`));
+    }
+    if (event.type === "session.tool.input.started") this.browser.used(String((event.data as { name?: unknown }).name));
+    if (event.type === "session.created") {
+      const id = (event.data as { sessionID?: unknown }).sessionID;
+      if (typeof id === "string") void this.browser.sessionCreated(id);
+    }
     this.eventRouter.route(event);
   }
 

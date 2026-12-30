@@ -4,6 +4,7 @@ import type { Attachment, DroppedFile, HostMessage } from "../../shared/protocol
 import { openUrl } from "../../openUrl";
 import type { PromptFile } from "../../shared/api";
 import type { AttachmentService } from "../attachmentService";
+import { siteUrl } from "../../shared/fileRef";
 import { translatedStrings } from "./controllerSupport";
 import type { ControllerState } from "./controllerState";
 
@@ -15,6 +16,12 @@ export interface FileActionDeps {
   logWarn(line: string): void;
   isWithinWorkspace(path: string): Promise<boolean>;
 }
+
+const exists = (path: string) =>
+  fs.stat(path).then(
+    () => true,
+    () => false,
+  );
 
 export class ChatFileActions {
   constructor(private readonly d: FileActionDeps) {}
@@ -67,6 +74,12 @@ export class ChatFileActions {
 
   async openFile(p: string): Promise<void> {
     const target = this.fileTarget(p);
+    // `example.com` in a reply looks like a file name: it is a site unless the project has that file.
+    const site = siteUrl(p);
+    if (site && !(target && (await exists(target.uri.fsPath)))) {
+      await openUrl(site);
+      return;
+    }
     if (!target) return;
     const d = this.d;
     // Rendered chat content is untrusted model output. Never open a path outside any opened folder,
@@ -116,6 +129,10 @@ export class ChatFileActions {
 
   async openAttachment(uri: string): Promise<void> {
     await this.d.attachments.open(uri);
+  }
+
+  async openImage(src: string, file?: string): Promise<void> {
+    await this.d.attachments.openImage(src, file);
   }
 
   async openLink(href: string): Promise<void> {

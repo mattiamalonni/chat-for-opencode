@@ -26,6 +26,7 @@ import type {
 import type { ServerEvent } from "../shared/api";
 import type { AgentMention } from "../shared/agentMentions";
 import { normalizeUsageLimits, normalizeUsageStats, type UsageLimits, type UsageStats } from "../shared/usage";
+import type { LocalMcpConfig } from "../browser/browserConfig";
 import {
   normalizeMcpServers,
   normalizePlugins,
@@ -382,6 +383,22 @@ export class OpenCodeClient {
     await this.call(() =>
       connected ? this.api.experimental.mcp.connect({ server, location }) : this.api.experimental.mcp.disconnect({ server, location }),
     );
+  }
+
+  /** Adds an MCP server to the connected location, or replaces it, until OpenCode reloads its configuration. */
+  async addMcpServer(server: string, config: LocalMcpConfig): Promise<void> {
+    const location = this.location() ?? {};
+    await this.call(() => this.api.experimental.mcp.add({ server, location, config }));
+  }
+
+  async removeMcpServer(server: string): Promise<void> {
+    const location = this.location() ?? {};
+    await this.call(() => this.api.experimental.mcp.remove({ server, location }));
+  }
+
+  /** Replaces the permission rules of a session. */
+  async setSessionPermissions(id: string, permissions: PermissionRule[]): Promise<void> {
+    await this.call(() => this.api.session.update({ sessionID: id, permissions }));
   }
 
   /**

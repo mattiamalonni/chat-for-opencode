@@ -154,7 +154,8 @@ settings, see [REFERENCE.md](REFERENCE.md).
   native picker. Files outside the workspace — and all local files when using an external endpoint —
   are sent inline.
 - **Clickable file references**: `src/app.ts:42` in a reply, a tool's input path, a permission
-  resource or a changed-file row opens the file at that line.
+  resource or a changed-file row opens the file at that line. A site named without `https://`
+  (`example.com`) opens in your browser, unless the project has a file with that name.
 - **Reusable prompt library**: `/` offers eight curated prompts (explain, tests, bugs, optimize,
   document, review, problems, commit) plus your `opencode.promptLibrary` entries. Picking one puts the
   prompt in the composer with its `$selection`, `$file`, `$diff` and `$problems` variables marked;
@@ -214,6 +215,31 @@ connecting, disabled, failed or needs sign-in, with the error). **Connect** / **
 OpenCode restarts and leave your OpenCode config unchanged. The panel also lists installed plugins
 (package and local; OpenCode's built-in ones are left out) with their state and any load error,
 **Check for updates**, and **Update** / **Update all** for outdated packages.
+
+**Headless browser** (same panel, off by default) lets the agent look at what it built: open your local app in a hidden Chrome
+or Edge, take screenshots, click, fill in forms and read the console and the network requests. It runs
+[Playwright MCP](https://github.com/microsoft/playwright-mcp) at a pinned version, which `npx` downloads from npm the first time, so
+Node.js is needed. The choice applies to every folder and is kept across restarts. A message that asks for the browser or
+a screenshot while it is off offers to turn it on, and is sent once it is ready. Turning it on is always up to you: neither **Auto-approve**
+nor a change of the setting made by an agent does it without your yes. The offer goes by the words, in English and Italian:
+other ways to ask are sent as they are. A session started by an automation or a subagent asks before opening a page like any other.
+
+- It starts with an empty in-memory profile: none of your cookies or sign-ins.
+- It can reach every site, so a page looks as it does to you, with its fonts and remote APIs. `opencode.headlessBrowserAllowedHosts`
+  limits it to the hosts you list, or to this computer when the list is empty; redirects and scripts are held to it too.
+- A page can contain text written to mislead the agent: check the address before you allow it.
+- Opening a page, managing tabs, running code in the page and uploading files ask first; clicks and screenshots on a page you
+  allowed do not. Rules for `headless_browser_*` in `opencode.sessionPermissions` override this, and **Auto-approve** answers
+  these requests too. Running code outside the page is always refused.
+- It never writes to the project nor starts from it: its files stay in the extension's own storage and are deleted after a week.
+- In a remote window (SSH, WSL, a container) it runs where the project is, so Chrome or Edge and Node.js are needed there.
+- While it is on, its tools add about 5,000 tokens to each request. An open page can take 1 GB of memory: after
+  15 minutes without use its pages are closed.
+- Many sites, shops above all, refuse automated browsers; the extension does not work around that. Their terms of use apply.
+- Screenshots go to your model provider. A model that does not accept images still gets the page as text.
+
+**Pictures returned by a tool**, such as screenshots, are shown under the call and, once the turn is over, right before its answer.
+Click one to open it in an editor tab, at full size and with zoom. Images the agent only read stay with their call.
 
 **Reload configuration** (in the same panel, the view's **…** menu and the command palette) applies
 edits to `opencode.json`, `.opencode/` (agents, commands, skills, plugins) and the global OpenCode

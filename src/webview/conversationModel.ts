@@ -8,11 +8,12 @@ import {
   type UiNotice,
 } from "../shared/chatReducer";
 
+import { toolImage } from "../shared/toolOutput";
 import { isQuestionTool, questionSearchText } from "../shared/questionTool";
 
 import type { ConversationItem } from "./conversationItem";
 import { messageSearchText, toolSearchText } from "./messages";
-import { standingErrors } from "./work";
+import { kindOf, standingErrors, toolsOf } from "./work";
 
 export type { ConversationItem };
 
@@ -284,7 +285,16 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[], gat
     const liveIndex = stats || last !== lastReply ? -1 : groups.length - 1;
     // The first assistant message id is stable for the whole turn, including while it streams.
     const blocks = stepBlocks(groups, liveIndex, turn[0]?.id);
-    items.push(...(gather ? foldWork(blocks, groups.length, turn[0].id, !stats, last === lastReply ? keepFrom : undefined) : blocks));
+    const shown = gather ? foldWork(blocks, groups.length, turn[0].id, !stats, last === lastReply ? keepFrom : undefined) : [...blocks];
+    // Not the pictures it read: those are files the user already has.
+    const pictures =
+      liveIndex < 0 ? toolsOf(groups.flat()).filter((part) => kindOf(part) !== "read" && part.output.some((c) => toolImage(c))) : [];
+    if (pictures.length > 0) {
+      let at = shown.map((item) => item.kind).lastIndexOf("assistant");
+      while (at > 0 && shown[at - 1].kind === "assistant") at--;
+      shown.splice(at < 0 ? shown.length : at, 0, { kind: "pictures", key: `pictures:${turn[0].id}`, parts: pictures });
+    }
+    items.push(...shown);
     if (stats) {
       summary = { id: stats.id, index: items.length, messages: summarized };
       items.push({ kind: "turnStats", key: `stats:${stats.id}`, stats });
@@ -319,7 +329,8 @@ export function conversationItems(messages: UiMessage[], turns: TurnStats[], gat
 }
 
 /** The first block of the last turn that is not gathered in a line, "" when nothing is; see `foldWork`. */
-export function firstInSight(items: ConversationItem[]): string {
+export function firstInSight(all: ConversationItem[]): string {
+  const items = all.filter((item) => item.kind !== "pictures");
   const outside = (item: ConversationItem) => item.kind === "turnStats" || (item.kind === "message" && !isCompaction(item.message));
   let end = items.length;
   while (end > 0 && outside(items[end - 1])) end--;
@@ -390,6 +401,7 @@ export function itemSearchText(item: ConversationItem): string {
       return item.details.map(itemSearchText).join(" ");
     case "work":
       return item.items.map(itemSearchText).join(" ");
+    case "pictures":
     case "turnStats":
       return "";
   }

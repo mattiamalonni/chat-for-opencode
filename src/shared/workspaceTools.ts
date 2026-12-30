@@ -13,6 +13,16 @@ export interface McpServerInfo {
   error?: string;
 }
 
+/** The optional headless browser, as the panel shows it. */
+export interface BrowserInfo {
+  enabled: boolean;
+  /** Sites it may reach besides this computer; `*` is every site. */
+  hosts: string[];
+  /** Only while it is turned on. */
+  status?: McpStatus;
+  error?: string;
+}
+
 export interface PluginInfo {
   /** Package name (the update target) or local path. */
   name: string;

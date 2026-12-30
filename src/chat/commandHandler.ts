@@ -20,7 +20,9 @@ import type {
 } from "../shared/protocol";
 import type { SupportPromptAction } from "../shared/supportPrompt";
 import type { UndoableFile } from "./undoFile";
+import { BROWSER_SERVER } from "../browser/browserConfig";
 import type { OpenCodeClient } from "../client/http";
+import type { BrowserInfo, McpServerInfo } from "../shared/workspaceTools";
 import type { ExecutionStateService } from "./executionState";
 import type { Generation } from "./generation";
 import type { FileIconsResponse } from "./fileIconTheme";
@@ -68,6 +70,7 @@ export interface CommandHandlerHooks {
   openFile(path: string): Promise<void>;
   openToolFile(path: string): Promise<void>;
   openAttachment(uri: string): Promise<void>;
+  openImage(src: string, file?: string): Promise<void>;
   openLink(href: string): Promise<void>;
   runAction(id: ActionId): Promise<void>;
   switchFolder(folder: vscode.WorkspaceFolder | undefined): Promise<void>;
@@ -112,6 +115,15 @@ export interface CommandHandlerHooks {
   log(line: string): void;
   /** Put text (and its files) back in the composer, e.g. when a local command was refused. */
   prefillDraft(text: string, attachments: Attachment[]): void;
+  browser: {
+    info(servers: McpServerInfo[] | null): BrowserInfo | null;
+    /** What the user agrees to by turning it on. */
+    detail(): string;
+    /** Adds the browser again after OpenCode reloaded its configuration, which drops it. */
+    apply(again?: boolean): Promise<void>;
+    /** Saves the choice of the user and acts on it. */
+    setEnabled(enabled: boolean): Promise<void>;
+  };
   /** Records the answer to the support prompt and opens the chosen link. */
   supportPrompt(action: SupportPromptAction, never?: boolean): Promise<void>;
 }
@@ -120,7 +132,14 @@ export interface CommandHandlerHooks {
 const LOCAL_COMMAND = /^\/(new|rename|undo|sponsor)(?:\s+([\s\S]*))?$/;
 
 export class ChatCommandHandler {
+  private toolsShown = false;
+
   constructor(private readonly hooks: CommandHandlerHooks) {}
+
+  /** An MCP server changed state: a panel that was opened shows it without being reopened. */
+  async refreshToolsPanel(): Promise<void> {
+    if (this.toolsShown) await this.postToolsPanel();
+  }
 
   async handle(msg: WebviewMessage): Promise<void> {
     const h = this.hooks;
@@ -275,6 +294,7 @@ export class ChatCommandHandler {
         return;
       }
       case "toolsPanel":
+        this.toolsShown = true;
         return this.postToolsPanel();
       case "removeSavedPermission":
         if (!h.getClient()) return;
@@ -289,6 +309,19 @@ export class ChatCommandHandler {
           await this.postToolsPanel();
         }
         return;
+      case "setBrowser": {
+        if (msg.enabled) {
+          const turnOn = h.t("Turn On");
+          const answer = await h.confirmDanger({
+            title: h.t("Turn on the headless browser?"),
+            detail: h.browser.detail(),
+            choices: [turnOn],
+          });
+          if (answer !== turnOn) return;
+        }
+        await h.browser.setEnabled(msg.enabled);
+        return;
+      }
       case "reloadConfig": {
         const client = h.getClient();
         if (!client) return;
@@ -304,6 +337,7 @@ export class ChatCommandHandler {
           if (answer !== reload) return;
         }
         await client.reloadConfig();
+        await h.browser.apply(true);
         h.post({ type: "configChanged", changed: false });
         await h.refreshCatalog().catch((err) => h.log(`[config] catalog refresh after reload failed: ${describeError(err)}`));
         return this.postToolsPanel();
@@ -434,6 +468,8 @@ export class ChatCommandHandler {
         return h.openToolFile(msg.path);
       case "openAttachment":
         return h.openAttachment(msg.uri);
+      case "openImage":
+        return h.openImage(msg.src, msg.file);
       case "openLink":
         return h.openLink(msg.href);
       case "copy":
@@ -579,7 +615,10 @@ export class ChatCommandHandler {
         .catch(log("saved permissions")),
       client.plugins().catch(log("plugins")),
     ]);
-    h.post({ type: "toolsPanel", mcp, permissions, plugins });
+    const browser = h.browser.info(mcp);
+    // The browser has a row of its own.
+    const servers = browser?.enabled ? (mcp?.filter((server) => server.name !== BROWSER_SERVER) ?? null) : mcp;
+    h.post({ type: "toolsPanel", mcp: servers, permissions, plugins, browser });
   }
 
   private async deleteDraft(id: string): Promise<void> {

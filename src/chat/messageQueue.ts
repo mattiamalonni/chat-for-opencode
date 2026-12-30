@@ -21,6 +21,7 @@ export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new
   "updatePlugins",
   // An MCP server can take half a minute to start, and a provider to report its limits.
   "setMcpConnected",
+  "setBrowser",
   "toolsPanel",
   "usageLimits",
   "usageStats",
@@ -29,6 +30,7 @@ export const CONCURRENT_MESSAGE_TYPES: ReadonlySet<WebviewMessage["type"]> = new
   "copy",
   "fileIcons",
   "openAttachment",
+  "openImage",
   "openDiff",
   "openDiffs",
   "openFile",

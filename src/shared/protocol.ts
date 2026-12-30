@@ -23,7 +23,7 @@ import type { Strings } from "./strings";
 import type { SupportPromptAction } from "./supportPrompt";
 import type { ReleaseNotes } from "./whatsNew";
 import type { UsageLimits, UsageStats } from "./usage";
-import type { McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
+import type { BrowserInfo, McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
 
 export type ConnectionStatus = "idle" | "starting" | "connected" | "reconnecting" | "error";
 
@@ -284,7 +284,13 @@ export type HostMessage =
   /** Local activity for the usage panel; `data` is null when the server cannot report it. */
   | { type: "usageStats"; days: number; data: UsageStats | null }
   /** `null` lists could not be read from this server. */
-  | { type: "toolsPanel"; mcp: McpServerInfo[] | null; permissions: SavedPermission[] | null; plugins?: PluginInfo[] | null }
+  | {
+      type: "toolsPanel";
+      mcp: McpServerInfo[] | null;
+      permissions: SavedPermission[] | null;
+      plugins?: PluginInfo[] | null;
+      browser?: BrowserInfo | null;
+    }
   /** Open the Tools & permissions panel (from the view's title bar or the command palette). */
   | { type: "openTools" }
   /** An OpenCode config file changed on disk (`changed`), or the configuration was just reloaded. */
@@ -403,6 +409,8 @@ export type WebviewMessage =
   | { type: "toolsPanel" }
   | { type: "removeSavedPermission"; id: string }
   | { type: "setMcpConnected"; server: string; connected: boolean }
+  /** Turn the headless browser on or off, for every folder. */
+  | { type: "setBrowser"; enabled: boolean }
   /** Stop a running background job (subagent, shell, image or video generation). */
   | { type: "cancelJob"; id: string }
   /** Stop a running `!command`. */
@@ -445,6 +453,8 @@ export type WebviewMessage =
   | { type: "openToolFile"; path: string }
   /** Opens an inline attachment's on-disk copy; the host only accepts files it created itself. */
   | { type: "openAttachment"; uri: string }
+  /** A picture a tool returned, as its `data:` address; `file` is where the browser saved it in full size. */
+  | { type: "openImage"; src: string; file?: string }
   | { type: "openLink"; href: string }
   | { type: "copy"; text: string }
   /** Apply a code block from a reply; `path` is the nearest file reference, if any. */

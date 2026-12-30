@@ -59,6 +59,7 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     openFile: vi.fn(async () => undefined),
     openToolFile: vi.fn(async () => undefined),
     openAttachment: vi.fn(async () => undefined),
+    openImage: vi.fn(async () => undefined),
     openLink: vi.fn(async () => undefined),
     runAction: vi.fn(async () => undefined),
     switchFolder: vi.fn(async () => undefined),
@@ -77,6 +78,12 @@ function setup(overrides: Partial<CommandHandlerHooks> = {}) {
     generation: { bump: vi.fn(() => 2), current: vi.fn(() => 2), is: vi.fn(() => true) } as never,
     getFileIndex: () => undefined,
     applyCode: vi.fn(async () => undefined),
+    browser: {
+      info: vi.fn(() => null),
+      detail: vi.fn(() => "detail"),
+      apply: vi.fn(async () => undefined),
+      setEnabled: vi.fn(async () => undefined),
+    },
     undoFile: vi.fn(async () => true),
     usePrompt: vi.fn(async () => undefined),
     fileIcons: { resolve: vi.fn(async () => ({ icons: {}, fonts: {}, reset: false })) },
@@ -211,6 +218,7 @@ describe("ChatCommandHandler", () => {
       type: "toolsPanel",
       mcp: [{ name: "github", status: "connected" }],
       permissions: [{ id: "per_1", action: "shell", resource: "npm test", created: 1 }],
+      browser: null,
       plugins: [{ name: "opencode-wakatime", kind: "package", status: "active", outdated: true }],
     };
     expect(hooks.post).toHaveBeenLastCalledWith(panel);
@@ -252,6 +260,30 @@ describe("ChatCommandHandler", () => {
         plugins: [{ name: "opencode-wakatime", kind: "package", status: "active", outdated: true }],
       }),
     );
+  });
+
+  it("turns the browser on only after a yes, and off at once", async () => {
+    const { handler, hooks } = setup();
+    vi.mocked(hooks.confirmDanger).mockResolvedValueOnce(undefined).mockResolvedValueOnce("Turn On");
+    await handler.handle(msg({ type: "setBrowser", enabled: true }));
+    expect(hooks.browser.setEnabled).not.toHaveBeenCalled();
+    await handler.handle(msg({ type: "setBrowser", enabled: true }));
+    expect(hooks.browser.setEnabled).toHaveBeenLastCalledWith(true);
+    await handler.handle(msg({ type: "setBrowser", enabled: false }));
+    expect(hooks.browser.setEnabled).toHaveBeenLastCalledWith(false);
+    expect(hooks.confirmDanger).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds the browser again after a reload, and refreshes only a panel that was opened", async () => {
+    const { handler, hooks } = setup();
+    await handler.refreshToolsPanel();
+    expect(hooks.post).not.toHaveBeenCalled();
+    await handler.handle(msg({ type: "reloadConfig" }));
+    expect(hooks.browser.apply).toHaveBeenCalledWith(true);
+    await handler.handle(msg({ type: "toolsPanel" }));
+    vi.mocked(hooks.post).mockClear();
+    await handler.refreshToolsPanel();
+    expect(hooks.post).toHaveBeenCalledWith(expect.objectContaining({ type: "toolsPanel" }));
   });
 
   it("asks before a reload that would cancel pending requests, and stops on Cancel", async () => {

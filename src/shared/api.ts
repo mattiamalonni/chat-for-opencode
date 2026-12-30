@@ -32,6 +32,7 @@ export interface SessionInfo {
   time: { created: number; updated: number; busy?: number; idle?: number; archived?: number };
   title?: string;
   location: { directory: string };
+  permissions?: { action: string; resource: string; effect: "allow" | "deny" | "ask" }[];
 }
 
 export interface FileAttachment {

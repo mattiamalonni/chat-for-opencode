@@ -194,6 +194,12 @@ test or a manual probe actually ran.
 - **MCP connect/disconnect** uses experimental endpoints and lasts until OpenCode restarts. Servers are
   added or removed in your OpenCode config; a server that needs sign-in is authorised outside the
   extension.
+- **The headless browser** is added through experimental MCP endpoints. It works with the bundled OpenCode only, needs Node.js and an
+  installed Chrome or Edge (on Linux also Chromium). Clicks on a page you allowed do not ask, and may lead to other sites. With a list
+  of allowed hosts, those are reached directly, without the system proxy; every local port stays within reach.
+  Files of the project cannot be uploaded to a page. The version of Playwright MCP is pinned in `src/browser/browserConfig.ts`:
+  before raising it, compare its tools with `ASK_TOOLS` and `DENIED_TOOL`, then run `npm run test:browser`, which checks the limits
+  against the real browser.
 - **OpenCode Console limits** come from an experimental endpoint (`/api/experimental/usage/limits`)
   and are shown only when the connected folder is signed in to OpenCode Console. Other providers'
   quotas are not available through OpenCode.

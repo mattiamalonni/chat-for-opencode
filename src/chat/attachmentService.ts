@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -45,6 +45,8 @@ export class AttachmentService {
     private readonly notice: (kind: "tooLarge" | "unreadable", name: string, detail: string) => void,
     private readonly log: (line: string) => void,
     private readonly revealLine: (editor: vscode.TextEditor, line: number) => void,
+    /** Where the headless browser saves what it makes. */
+    private readonly screenshotsDir?: string,
   ) {}
 
   private get tempDir(): string {
@@ -73,18 +75,54 @@ export class AttachmentService {
       return undefined;
     }
     try {
-      await fs.mkdir(this.tempDir, { recursive: true });
-      const file = path.join(this.tempDir, `${randomUUID()}-${attachmentFileName(name, mime)}`);
-      await fs.writeFile(file, bytes);
-      this.tempAttachments.add(normalizePathKey(file));
-      // Evict after a successful write, so a failed write cannot drop a still-usable old copy.
-      evictOldestAttachments(this.tempAttachments, AttachmentService.MAX_TEMP_ATTACHMENTS, (oldest) => {
-        void fs.unlink(oldest).catch(() => undefined);
-      });
+      const file = await this.writeTemp(`${randomUUID()}-${attachmentFileName(name, mime)}`, bytes);
       return { uri: vscode.Uri.file(file).toString(), name, kind: "file", detail };
     } catch (err) {
       this.unreadable(name, err instanceof Error ? err.message : String(err));
       return undefined;
+    }
+  }
+
+  private async isScreenshot(file: string): Promise<boolean> {
+    if (!this.screenshotsDir || !/\.(?:png|jpe?g|webp)$/i.test(file) || !path.isAbsolute(file)) return false;
+    const stat = await fs.stat(file).catch(() => undefined);
+    return !!stat?.isFile() && (await isWithinDirectoryReal(file, this.screenshotsDir));
+  }
+
+  private async writeTemp(name: string, bytes: Buffer): Promise<string> {
+    await fs.mkdir(this.tempDir, { recursive: true });
+    const file = path.join(this.tempDir, name);
+    await fs.writeFile(file, bytes);
+    this.tempAttachments.add(normalizePathKey(file));
+    // Evict after a successful write, so a failed write cannot drop a still-usable old copy.
+    evictOldestAttachments(this.tempAttachments, AttachmentService.MAX_TEMP_ATTACHMENTS, (oldest) => {
+      void fs.unlink(oldest).catch(() => undefined);
+    });
+    return file;
+  }
+
+  /**
+   * Opens a picture of the chat in the editor, which has the room and the zoom that the chat has not.
+   * `file` is where the browser saved it in full size; any other place is not opened.
+   */
+  async openImage(src: string, file?: string): Promise<void> {
+    if (file && (await this.isScreenshot(file))) {
+      try {
+        await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+      } catch (err) {
+        this.unreadable(path.basename(file), describeError(err));
+      }
+      return;
+    }
+    const match = /^data:image\/(png|jpeg|gif|webp);base64,/i.exec(src);
+    if (!match) return;
+    const bytes = Buffer.from(src.slice(match[0].length), "base64");
+    // Named after its content: a second click goes back to the same tab.
+    const name = `image-${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}.${match[1].toLowerCase()}`;
+    try {
+      await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(await this.writeTemp(name, bytes)));
+    } catch (err) {
+      this.unreadable(name, describeError(err));
     }
   }
 
