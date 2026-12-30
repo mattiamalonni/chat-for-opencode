@@ -554,6 +554,23 @@
           "maximum": 100000,
           "markdownDescription": "%config.toolOutputLimit%"
         },
+        "opencode.headlessBrowser": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": false,
+          "markdownDescription": "%config.headlessBrowser%"
+        },
+        "opencode.headlessBrowserAllowedHosts": {
+          "type": "array",
+          "scope": "machine",
+          "default": [
+            "*"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "%config.headlessBrowserAllowedHosts%"
+        },
         "opencode.promptLibrary": {
           "type": "array",
           "default": [],
@@ -624,6 +641,7 @@
     "test:integration": "node esbuild.mjs && tsc -p test/integration && node out/test/integration/runTest.js",
     "test:integration:embedded": "node esbuild.mjs && tsc -p test/integration && cross-env OC_IT_SUITE=embedded.test.js node out/test/integration/runTest.js",
     "test:host": "vitest run --config vitest.host.config.mts",
+    "test:browser": "cross-env OC_BROWSER=1 vitest run --config vitest.host.config.mts test/e2e/browser.test.ts",
     "test:e2e": "npm run compile && vitest run --config vitest.e2e.config.mts",
     "package": "vsce package",
     "test:integration:real": "node esbuild.mjs && tsc -p test/integration && cross-env OC_IT_REAL=1 node out/test/integration/runTest.js",

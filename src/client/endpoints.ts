@@ -3,7 +3,7 @@
  * in `src/shared/sdkContract.ts` checks the wire types against the SDK's generated client.
  */
 export interface ApiEndpoint {
-  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** OpenAPI-style path template with `{name}` segments. */
   readonly path: string;
 }
@@ -51,6 +51,8 @@ export const ENDPOINTS = {
   mcpList: { method: "GET", path: "api/mcp" },
   mcpConnect: { method: "POST", path: "api/experimental/mcp/{server}/connect" },
   mcpDisconnect: { method: "POST", path: "api/experimental/mcp/{server}/disconnect" },
+  mcpAdd: { method: "PUT", path: "api/experimental/mcp/{server}" },
+  mcpRemove: { method: "DELETE", path: "api/experimental/mcp/{server}" },
   jobCancel: { method: "POST", path: "api/experimental/job/{id}/cancel" },
   sessionStats: { method: "GET", path: "api/experimental/session/stats" },
   locationReload: { method: "POST", path: "api/location/reload" },

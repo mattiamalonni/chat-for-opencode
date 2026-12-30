@@ -33,6 +33,7 @@ import {
   MessageView,
   QuestionTurnCard,
   ToolCard,
+  TurnPictures,
   TurnStatsRow,
   useNow,
 } from "./messages";
@@ -557,6 +558,8 @@ export function Conversation({
         );
       case "work":
         return <WorkBlock key={item.key} item={item} filteredOut={filteredOut} searchQuery={q} render={renderItem} />;
+      case "pictures":
+        return <TurnPictures key={item.key} parts={item.parts} filteredOut={filteredOut} />;
       case "turnStats":
         return <TurnStatsRow key={item.key} stats={item.stats} models={models} />;
       case "message":

@@ -39,6 +39,9 @@ vi.mock("vscode", () => ({
   TextEditorRevealType: { InCenter: 1 },
 }));
 
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createControllerState } from "../../src/chat/services/controllerState";
 import { ChatDraftActions } from "../../src/chat/services/draftActions";
 import { ChatFileActions } from "../../src/chat/services/fileActions";
@@ -131,6 +134,32 @@ describe("extracted controller services", () => {
       await actions.openLink(href);
     }
     expect(opened).toEqual(["src/perché.ts", "my file.md:12", "README.md", "100%.md", "file:///w/a%20b.ts"]);
+  });
+
+  it("ChatFileActions opens a site named without its scheme, unless the project has that file", async () => {
+    const vscode = await import("vscode");
+    const dir = mkdtempSync(join(tmpdir(), "oc-site-"));
+    writeFileSync(join(dir, "example.com"), "a file");
+    const joinPath = vi.spyOn(vscode.Uri, "joinPath").mockImplementation((_base, ...parts) => vscode.Uri.file(join(dir, ...parts)));
+    const actions = new ChatFileActions({
+      state: { ...createControllerState(), folder: { uri: { fsPath: dir } } as never },
+      attachments: {} as never,
+      post: () => {},
+      logWarn: () => {},
+      isWithinWorkspace: vi.fn(async () => true),
+    });
+    const openExternal = vi.mocked(vscode.env.openExternal);
+    openExternal.mockClear();
+    const openText = vi.mocked(vscode.workspace.openTextDocument);
+    openText.mockClear();
+    await actions.openFile("www.ikea.com");
+    expect(openExternal).toHaveBeenCalledWith("https://www.ikea.com/");
+    expect(openText).not.toHaveBeenCalled();
+    await actions.openFile("example.com");
+    await actions.openFile("missing.md");
+    expect(openExternal).toHaveBeenCalledTimes(1);
+    expect(openText).toHaveBeenCalledTimes(2);
+    joinPath.mockRestore();
   });
 
   it("ChatFileActions opens a clicked tool file even outside the workspace", async () => {

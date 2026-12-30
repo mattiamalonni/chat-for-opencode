@@ -277,3 +277,24 @@ session: a file edited in two turns showed the last edit only. The client now as
 Rolling back a turn is all or nothing, so one bad file out of five meant losing the other four. **Undo** reverses the
 session's patch on the file as it is now: edits elsewhere in it stay, and when the same lines changed since it refuses
 instead of guessing. It asks first, moves files the agent created to the trash, and is off while the agent works.
+
+## D29 — The headless browser is Playwright MCP, kept out of the project
+
+A browser of our own would add some 150 MB to every package and its security updates to ours. Playwright MCP drives the Chrome
+or Edge the user already has and updates. It is off by default, pinned, and downloaded by `npx` only when turned on.
+
+- **Reach.** Limiting it to localhost broke pages with remote fonts and APIs, and the agent would have "fixed" errors that are
+  not there. `webfetch` reaches the internet anyway. The limit is a setting now; what stays is the empty profile, so no
+  sign-in of the user is in reach, and the request before a page is opened, with its address.
+- **Not from the project.** `npx` prefers a package found in the folder it starts from and npm obeys its `.npmrc`: a hostile
+  repository could have run its own code. It starts in a new folder each time, because a page can make the browser save files.
+- **Not into the project.** OpenCode announces the project to MCP servers, and a screenshot with a file name overwrote
+  the code without the approval of edits. `ignoreRoots` closes that; uploading project files is the price.
+- **`run_code_unsafe` is denied**, by the last rule: it runs in Playwright's process, not in the page.
+- **A yes of the user.** The setting is in a file that an agent can edit, without a word with Auto-approve: it counts only together
+  with an answer kept in VS Code's own storage, given in a dialog.
+- **Fail closed.** OpenCode allows what no rule names, so a session gets its rules before the tools, and when that fails the
+  browser is removed.
+
+Its pictures stand right before the answer, since they are often what was asked for, and open in an editor tab: the
+sidebar is too narrow to enlarge them.

@@ -356,7 +356,7 @@ export function App() {
           setArchivedSessions(msg.items);
           break;
         case "toolsPanel":
-          setToolsData({ mcp: msg.mcp, permissions: msg.permissions, plugins: msg.plugins });
+          setToolsData({ mcp: msg.mcp, permissions: msg.permissions, plugins: msg.plugins, browser: msg.browser });
           break;
         case "openTools":
           setShowTools(true);

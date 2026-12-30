@@ -13,7 +13,7 @@
  */
 
 import type { CredentialSummary, FormValue, IntegrationInfo, ModelRef, ServerEvent } from "./api";
-import type { McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
+import type { BrowserInfo, McpServerInfo, PluginInfo, SavedPermission } from "./workspaceTools";
 import type { UsageLimits, UsageMeter, UsageStats } from "./usage";
 import {
   ACTION_IDS,
@@ -231,6 +231,12 @@ const isMcpServer: Check<McpServerInfo> = shape({
   status: oneOf(["connected", "pending", "disabled", "failed", "needs_auth"]),
   error: opt(str(MAX_TEXT)),
 });
+const isBrowser: Check<BrowserInfo> = shape({
+  enabled: bool,
+  hosts: arr(str(MAX_LABEL)),
+  status: opt(oneOf(["connected", "pending", "disabled", "failed", "needs_auth"])),
+  error: opt(str(MAX_TEXT)),
+});
 const isPlugin: Check<PluginInfo> = shape({
   name: str(MAX_TEXT),
   kind: oneOf(["package", "local"]),
@@ -336,6 +342,7 @@ const WEBVIEW_VALIDATORS: Validators<WebviewMessage> = {
   toolsPanel: true,
   removeSavedPermission: shape({ id: str(MAX_LABEL) }),
   setMcpConnected: shape({ server: str(MAX_LABEL), connected: bool }),
+  setBrowser: shape({ enabled: bool }),
   cancelJob: shape({ id: str(MAX_LABEL) }),
   stopShell: shape({ id: str(MAX_LABEL) }),
   reloadConfig: true,
@@ -369,6 +376,7 @@ const WEBVIEW_VALIDATORS: Validators<WebviewMessage> = {
   openFile: shape({ path: str(MAX_URI) }),
   openToolFile: shape({ path: str(MAX_URI) }),
   openAttachment: shape({ uri: str(MAX_URI) }),
+  openImage: shape({ src: str(MAX_FILE_BASE64), file: opt(str(MAX_URI)) }),
   openLink: shape({ href: str(MAX_URI) }),
   copy: shape({ text: str(MAX_TEXT) }),
   applyCode: shape({ text: str(MAX_TEXT), path: opt(str(MAX_URI)) }),
@@ -421,6 +429,7 @@ const HOST_VALIDATORS: Validators<HostMessage> = {
     mcp: nullable(arr(isMcpServer)),
     permissions: nullable(arr(isSavedPermission)),
     plugins: opt(nullable(arr(isPlugin))),
+    browser: opt(nullable(isBrowser)),
   }),
   configChanged: shape({ changed: bool }),
   openTools: true,

@@ -170,5 +170,9 @@ screen readers and multi-window process management.
     19g. **Logs**: send a prompt and confirm _OpenCode: Show Logs_ gains _prompt sent_, _started_ and
     _finished_ (duration, tokens) without the prompt's text. Turn the network off and send another:
     within a minute the log names the failed attempts or the model's silence.
+    19h. **Headless browser** (needs Node.js and Chrome or Edge; repeat on Windows and Linux): in _Tools & permissions_ turn it on,
+    read the confirmation and wait for _Ready_. Ask for a screenshot of a local page: the request shows the address, the picture
+    stands before the answer, and a click opens it in an editor tab. With Auto-approve on, set `opencode.headlessBrowser` in the
+    settings: a dialog asks first. Turn it off and confirm no `playwright-mcp` process is left.
 20. **Screen reader** (if available): with VoiceOver/NVDA, focus the composer and confirm its label,
     the session picker and the permission cards announce their role and state.

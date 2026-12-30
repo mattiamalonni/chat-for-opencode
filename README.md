@@ -61,6 +61,7 @@ Everything you'd expect from a top-tier AI chat, and then some. Full details in
 | <img src="docs/images/icons/rollback.png" width="28" alt="">  | **Rollback & fork**                                          | Undo a turn (files included) or branch the conversation to try another idea                                            |
 |   <img src="docs/images/icons/idea.png" width="28" alt="">    | **`/btw` side questions**                                    | Ask a quick question without derailing the agent's work                                                                |
 |   <img src="docs/images/icons/plug.png" width="28" alt="">    | **[MCP & skills](docs/FEATURES.md#skills)**                  | Connect or disconnect MCP servers and run skills straight from `/`                                                     |
+|    <img src="docs/images/icons/zap.png" width="28" alt="">    | **[Headless browser](docs/FEATURES.md#permission-defaults)** | Optional: the agent opens your local app, takes screenshots and reads the console to check its own work                |
 |   <img src="docs/images/icons/stats.png" width="28" alt="">   | **[Context & cost at a glance](docs/FEATURES.md#interface)** | Context meter, usage stats and cost under the message box                                                              |
 
 ### Keyboard first
@@ -78,6 +79,7 @@ All commands, keys and settings: [docs/REFERENCE.md](docs/REFERENCE.md).
 ## Private by design
 
 - **No telemetry**, and no network calls beyond your model provider or the server you configure.
+  The optional headless browser, off by default, also downloads Playwright MCP from npm and opens the pages the agent asks for.
 - **Your keys stay in OpenCode.** The Connect panel hands them over once and never stores or logs them.
 - **Workspace Trust** gates everything: nothing starts in a folder you haven't trusted.
 - **Locked-down webviews** with a strict CSP, sanitised Markdown and file paths confined to the workspace.

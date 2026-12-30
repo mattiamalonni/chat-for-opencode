@@ -39,6 +39,49 @@ function service() {
   return new AttachmentService(vi.fn(), vi.fn(), vi.fn(), vi.fn());
 }
 
+describe("AttachmentService.openImage", () => {
+  it("opens a picture in the editor, the same file for the same picture", async () => {
+    openCommand.mockClear();
+    const s = service();
+    await s.openImage("data:image/png;base64,AAAA");
+    await s.openImage("data:image/png;base64,AAAA");
+    const [first, second] = openCommand.mock.calls.map(([command, uri]) => [command, uri.fsPath]);
+    expect(first).toEqual(["vscode.open", expect.stringMatching(/image-[0-9a-f]{12}\.png$/)]);
+    expect(second).toEqual(first);
+    expect(await fs.readFile(first[1])).toEqual(Buffer.from("AAAA", "base64"));
+    await s.dispose();
+  });
+
+  it("opens the full size file of a screenshot, and only from the browser's folder", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "oc-shots-"));
+    const runs = path.join(dir, "runs");
+    await fs.mkdir(runs);
+    const [shot, outside, text] = [path.join(runs, "page.png"), path.join(dir, "other.png"), path.join(runs, "page.yml")];
+    for (const file of [shot, outside, text]) await fs.writeFile(file, "x");
+    // Links need elevated rights on Windows; without one the path is just a missing file.
+    if (process.platform !== "win32") await fs.symlink(outside, path.join(runs, "link.png"));
+    const s = new AttachmentService(vi.fn(), vi.fn(), vi.fn(), vi.fn(), runs);
+    const opened = async (file: string) => {
+      openCommand.mockClear();
+      await s.openImage("data:image/png;base64,AAAA", file);
+      return openCommand.mock.calls[0][1].fsPath as string;
+    };
+    expect(await opened(shot)).toBe(shot);
+    for (const file of [outside, text, path.join(runs, "link.png"), path.join(runs, "gone.png"), path.join(runs, "../other.png")])
+      expect(await opened(file), file).toMatch(/image-[0-9a-f]{12}\.png$/);
+    await s.dispose();
+    await fs.rm(dir, { recursive: true });
+  });
+
+  it("opens nothing but a picture", async () => {
+    openCommand.mockClear();
+    for (const src of ["data:text/html;base64,AAAA", "data:image/svg+xml;base64,AAAA", "file:///etc/passwd", "https://example.com/a.png"]) {
+      await service().openImage(src);
+    }
+    expect(openCommand).not.toHaveBeenCalled();
+  });
+});
+
 describe("AttachmentService path allowlist", () => {
   it("opens a file inside the workspace", async () => {
     openCommand.mockClear();

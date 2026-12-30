@@ -75,6 +75,8 @@ function setup(sessionId: string | undefined = "s1") {
     getServer: () => undefined,
     connect: vi.fn(async () => undefined),
     prefillDraft: vi.fn(),
+    offerBrowser: vi.fn(async (_text: string, _wait: boolean) => true),
+    beforePrompt: vi.fn(async () => undefined),
     unsavedText: vi.fn((_uri: string): string | undefined => undefined),
     post: (message: HostMessage) => posted.push(message),
   };
@@ -94,6 +96,30 @@ function setup(sessionId: string | undefined = "s1") {
 }
 
 describe("ChatPromptActions: sending", () => {
+  it("sets the rules of the browser before the prompt goes", async () => {
+    const t = setup();
+    expect(await t.actions.send("hello", [], [])).toBe(true);
+    expect(t.deps.beforePrompt).toHaveBeenCalledTimes(1);
+    expect(t.deps.beforePrompt.mock.invocationCallOrder[0]).toBeLessThan(t.client.prompt.mock.invocationCallOrder[0]);
+  });
+
+  it("gives the prompt back when the user thinks again about the browser", async () => {
+    const t = setup();
+    t.deps.offerBrowser.mockResolvedValueOnce(false);
+    expect(await t.actions.send("open example.com in the browser", FILES, [])).toBe(false);
+    expect(t.client.prompt).not.toHaveBeenCalled();
+    expect(t.deps.prefillDraft).toHaveBeenCalledWith("open example.com in the browser", FILES);
+    expect(t.execution.state.status).toBe("idle");
+  });
+
+  it("does not hold the chat for a queued message, and asks nothing for a subagent", async () => {
+    const t = setup();
+    await t.actions.send("open example.com in the browser", [], [], "queue");
+    expect(t.deps.offerBrowser).toHaveBeenLastCalledWith("open example.com in the browser", false);
+    await t.actions.send("open example.com in the browser", [], [], undefined, "ses_child");
+    expect(t.deps.offerBrowser).toHaveBeenCalledTimes(1);
+  });
+
   it("sends a prompt with its files to the open session", async () => {
     const t = setup();
     expect(await t.actions.send("hi", FILES, [])).toBe(true);

@@ -38,6 +38,15 @@ export function isFileRef(value: string): boolean {
   return SHAPE.test(value.replace(/(?::\d+(?::\d+)?|#L\d+)$/i, ""));
 }
 
+/** Common endings of a site that are not those of a file, unlike `.md`, `.py`, `.rs` or `.sh`. */
+const SITE =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|edu|gov|eu|io|ai|dev|app|shop|store|cloud|info|it|uk|de|fr|es|pt|nl|be|ch|at|ie|pl|se|dk|fi|us|ca|br|au|jp|in)(?::\d+)?(?:\/|$)/i;
+
+/** The address of a site written without its scheme (`example.com`), which looks like a file name. */
+export function siteUrl(ref: string): string | undefined {
+  return SITE.test(ref) && !/(?:^|\/)\.\.(?:\/|$)/.test(ref) && URL.canParse(`https://${ref}`) ? `https://${ref}` : undefined;
+}
+
 /** Finds file references in a plain-text node, skipping URLs and non-path words. */
 export function findFileRefs(text: string): FileRefMatch[] {
   const found: FileRefMatch[] = [];

@@ -40,6 +40,10 @@ export interface PromptActionDeps {
   getServer(): ServerHandle | undefined;
   connect(): Promise<void>;
   prefillDraft(text: string, attachments: Attachment[], template?: boolean): void;
+  /** Offers to turn the headless browser on for a prompt that needs it, and waits for it; false gives the prompt back. */
+  offerBrowser(text: string, wait: boolean): Promise<boolean>;
+  /** Lets the headless browser set its permission rules on the session. */
+  beforePrompt(client: OpenCodeClient, sessionId: string): Promise<void>;
   /** The text of a file open with unsaved edits; undefined when the disk has the same. */
   unsavedText(uri: string): string | undefined;
   post(msg: HostMessage): void;
@@ -432,6 +436,10 @@ export class ChatPromptActions {
     // for it, so they stay in the composer with the text when it is refused.
     const shellCommand = child ? undefined : /^!\s*(\S[\s\S]*)$/.exec(text);
     if (shellCommand) return await this.runShell(shellCommand[1].trim(), text, attachments);
+    if (!child && !(await this.d.offerBrowser(text, delivery !== "queue"))) {
+      this.d.prefillDraft(text, attachments);
+      return false;
+    }
     // A queued message starts no turn yet: leave the current turn's reconcile generation alone.
     const turn = {
       generation: delivery === "queue" || child ? undefined : this.d.execution.start(this.d.state.sessionId),
@@ -498,6 +506,7 @@ export class ChatPromptActions {
         delivery,
         command: command?.name,
       });
+      await this.d.beforePrompt(client, sid);
       if (delivery === "steer") await client.interrupt(sid).catch(() => false);
       if (command && slash) {
         await client.command(sid, command.name, (slash[2] ?? "").trim(), files, delivery);

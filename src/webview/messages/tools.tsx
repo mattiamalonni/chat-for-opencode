@@ -1,5 +1,5 @@
 import { shellCommand, toolFailed } from "../../shared/toolOutcome";
-import { toolOutputLabel } from "../../shared/toolOutput";
+import { toolImage, toolImageFile, toolOutputLabel } from "../../shared/toolOutput";
 import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import {
@@ -387,7 +387,15 @@ function GenericToolCard({
   const statusLabel = status === "completed" ? t("completed") : status === "error" ? t("failed") : needsUser ? t("pending") : t("running");
   // A completed tool's output can be large, and the card is usually collapsed. Only rebuild the
   // string when this part's output actually changes (the reducer keeps part identity stable).
-  const output = useMemo(() => part.output.map((c) => toolOutputLabel(c)).join("\n"), [part.output]);
+  const output = useMemo(
+    () =>
+      part.output
+        .filter((c) => !toolImage(c))
+        .map((c) => toolOutputLabel(c))
+        .join("\n"),
+    [part.output],
+  );
+  const images = useMemo(() => part.output.map(toolImage).filter((src): src is string => !!src), [part.output]);
   // A file step that went well is its diff, or the text it read or wrote: the path is in the row above
   // and "Edited a.txt (1 replacement)" adds nothing. A longer answer may (what a linter found, say).
   // The search opens the call to show where the text is, so nothing is left out then.
@@ -496,11 +504,40 @@ function GenericToolCard({
           )}
         </div>
       )}
+      {images.map((src, i) => (
+        <ToolImage key={i} src={src} file={toolImageFile(part.output)} tool={part.name} />
+      ))}
       {listedFiles.length > 0 && <FileList files={listedFiles} applied={part.status === "completed"} preview={expanded} />}
       {/* Requests are rendered once in the attention overlay above the composer. The tool keeps
           its "attention" marker so it is easy to spot which call is waiting, but the actionable
           card must not be duplicated here (or hidden inside a folded step). */}
     </section>
+  );
+}
+
+/** What a finished turn made to be looked at, right before its answer. */
+export function TurnPictures({ parts, filteredOut = false }: { parts: ToolPart[]; filteredOut?: boolean }) {
+  return (
+    <div class={`turn-pictures${filteredOut ? " filtered-out" : ""}`}>
+      {parts.flatMap((part) =>
+        part.output.map((content, i) => {
+          const src = toolImage(content);
+          return src && <ToolImage key={`${part.key}:${i}`} src={src} file={toolImageFile(part.output)} tool={part.name} />;
+        }),
+      )}
+    </div>
+  );
+}
+
+/** A picture a tool returned (a screenshot, an image it read): in sight without opening the call. */
+function ToolImage({ src, file, tool }: { src: string; file?: string; tool: string }) {
+  const t = useT();
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return (
+    <button type="button" class="tool-image" title={t("toolImageOpen")} onClick={() => post({ type: "openImage", src, file })}>
+      <img src={src} alt={t("toolImage", tool)} draggable={false} onError={() => setBroken(true)} />
+    </button>
   );
 }
 

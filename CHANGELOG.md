@@ -6,6 +6,16 @@ build, CI or architecture work, condensed to one line; the reasoning lives in
 
 ## Unreleased
 
+- **User — Headless browser:** turn it on in _Tools & permissions_ and the agent can open your local app in a hidden Chrome or Edge, take
+  screenshots, click through it and read the console, so it can check its own work. Off by default. It has an empty profile and asks before
+  opening a page; `opencode.headlessBrowserAllowedHosts` can limit the sites it reaches. Needs Node.js. A message that
+  asks for it while it is off offers to turn it on.
+- **User — Checked in the browser:** a look at the page after an edit counts as a check, so the chat no longer says that nothing was checked.
+- **User — Pictures from tools:** a screenshot or an image the agent read is shown under its call; click it to open it in the editor,
+  a screenshot in the size it was taken. When the turn ends its screenshots stay in sight right before the answer, instead of
+  closing with the steps.
+- **User — Sites in replies:** a site named without `https://`, such as `example.com`, opens in your browser instead of failing as a missing file.
+- **User — Clearer approvals:** a request from an MCP tool shows what it is about to do, such as the address to open, instead of `*`.
 - **User — Undo one file:** each row of _Changed files_ has a button that takes that file back to how it was before the
   conversation, without touching the others. Until now the only way was to roll back a whole turn.
 - **User — Changed files:** the panel and its diffs now cover the whole conversation. A file edited in more than one turn showed the last turn only.

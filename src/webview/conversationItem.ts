@@ -11,4 +11,6 @@ export type ConversationItem =
   | { kind: "step"; key: string; index: number; lastIndex: number; details: ConversationItem[]; live: boolean }
   /** Everything a turn did before its last comment, or its answer. `errors` leaves out what a later call put right. */
   | { kind: "work"; key: string; steps: number; errors: number; items: ConversationItem[] }
+  /** The pictures a finished turn made, in sight right before its answer: the calls that made them are folded. */
+  | { kind: "pictures"; key: string; parts: ToolPart[] }
   | { kind: "turnStats"; key: string; stats: TurnStats };

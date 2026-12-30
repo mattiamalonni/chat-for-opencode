@@ -48,6 +48,11 @@ const CHECK_WORDS = new Set(
   "t test tests spec e2e unit integration check checks typecheck types tsc lint clippy vet analyze verify build nextest".split(" "),
 );
 
+/** A browser tool, ours or of another Playwright MCP server, that shows how the page turned out. */
+export function isBrowserLook(name: string): boolean {
+  return /(?:^|_)browser_(?:snapshot|take_screenshot|console_messages|evaluate|find)$/.test(name);
+}
+
 /** Tests, type checks, linters and builds: what tells whether a change holds. */
 export function isCheck(command: string): boolean {
   return pieces(command).some((piece) => {

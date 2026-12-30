@@ -22,6 +22,12 @@ export function PermissionCard({ request }: { request: PermissionRequest }) {
   const resources = request.resources.filter(
     (r) => !(isFileRef(r) && files.some((f) => f.file === fileRefToPath(r) || f.file.endsWith(`/${fileRefToPath(r)}`))),
   );
+  // For an MCP tool the resource is only `*`: what it is asked to do is in its input.
+  const input = request.metadata?.input;
+  const details =
+    input && typeof input === "object" && files.length === 0 && resources.every((r) => r === "*")
+      ? Object.entries(input).map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+      : [];
   const reply = (decision: "once" | "always" | "reject") => {
     clearReplyFailure({ kind: "permission", id: request.id });
     setBusy(true);
@@ -36,7 +42,8 @@ export function PermissionCard({ request }: { request: PermissionRequest }) {
         <IconWarning /> {t("permissionTitle")}: <code>{request.action}</code>
       </div>
       {request.message && <p class="card-text">{request.message}</p>}
-      {resources.length > 0 && (
+      {details.length > 0 && <pre class="tool-pre permission-input">{details.join("\n").slice(0, 4000)}</pre>}
+      {resources.length > 0 && details.length === 0 && (
         <ul class="resources" aria-label={t("permissionResources")}>
           {resources.map((r) => (
             <li key={r}>

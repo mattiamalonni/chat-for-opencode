@@ -67,12 +67,13 @@ This is the single list of test commands. Other docs link here instead of repeat
 
 ### Provider-backed — opt-in, needs a provider
 
-| Command                             | Covers                                                                                                                                                 |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run test:e2e`                  | Live OpenCode SDK host and contract; advisory, manual CI dispatch only                                                                                 |
-| `npm run test:integration:e2e`      | Real webview inside VS Code, CDP clicks against the mock API                                                                                           |
-| `npm run test:integration:real`     | Extension inside VS Code with the embedded SDK, driven through its message API                                                                         |
-| `npm run test:integration:real:e2e` | Real webview clicks plus a real model: types a prompt and waits for the streamed reply; `OC_IT_SUITE=turns.real.e2e.test.js` tries whole turns instead |
+| Command                             | Covers                                                                                                                                                                                                      |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run test:e2e`                  | Live OpenCode SDK host and contract; advisory, manual CI dispatch only                                                                                                                                      |
+| `npm run test:browser`              | The headless browser for real: limits, approvals, screenshots; downloads Playwright MCP, needs Chrome or Edge, no provider. In VS Code: `OC_IT_SUITE=browser.e2e.test.js npm run test:integration:real:e2e` |
+| `npm run test:integration:e2e`      | Real webview inside VS Code, CDP clicks against the mock API                                                                                                                                                |
+| `npm run test:integration:real`     | Extension inside VS Code with the embedded SDK, driven through its message API                                                                                                                              |
+| `npm run test:integration:real:e2e` | Real webview clicks plus a real model: types a prompt and waits for the streamed reply; `OC_IT_SUITE=turns.real.e2e.test.js` tries whole turns instead                                                      |
 
 These need a provider configured; see [MANUAL_TEST.md](docs/MANUAL_TEST.md) for what they leave to a
 human.

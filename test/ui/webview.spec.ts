@@ -5811,6 +5811,131 @@ test("tools & permissions lists MCP servers and revokes saved permissions", asyn
   await expect(panel).toHaveCount(0);
 });
 
+test("the headless browser is turned on from the panel, which says what it can reach", async ({ page }) => {
+  await boot(page);
+  await host(page, { type: "openTools" });
+  const panel = page.getByRole("dialog", { name: STRINGS.toolsPanel });
+  const section = panel.getByRole("region", { name: STRINGS.browser });
+  const show = (browser: Extract<HostMessage, { type: "toolsPanel" }>["browser"]) =>
+    host(page, { type: "toolsPanel", mcp: [], permissions: [], plugins: [], browser });
+  await show({ enabled: false, hosts: [] });
+  await expect(section).toContainText(STRINGS.browserOff);
+  await page.screenshot({ path: join(SHOTS, "tools-browser-off-dark.png") });
+  await section.getByRole("button", { name: STRINGS.browserTurnOn }).click();
+  expect(await lastPosted(page, "setBrowser")).toEqual({ type: "setBrowser", enabled: true });
+  await show({ enabled: true, hosts: [], status: "pending" });
+  await expect(section).toContainText(STRINGS.browserStarting);
+  await show({ enabled: true, hosts: [], status: "connected" });
+  await expect(section).toContainText(STRINGS.browserLocalOnly);
+  await page.setViewportSize({ width: 280, height: 760 });
+  expect(await section.locator(".browser-detail").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await show({ enabled: true, hosts: ["example.com"], status: "connected" });
+  await expect(section).toContainText("localhost, example.com");
+  await page.screenshot({ path: join(SHOTS, "tools-browser-on-dark.png") });
+  await section.getByRole("button", { name: STRINGS.browserTurnOff }).click();
+  expect(await lastPosted(page, "setBrowser")).toEqual({ type: "setBrowser", enabled: false });
+  await show({ enabled: true, hosts: [], status: "failed", error: "npx was not found" });
+  await expect(section).toContainText("npx was not found");
+  await show(null);
+  await expect(section).toHaveCount(0);
+});
+
+test("a screenshot is shown under its call, and a permission says which page it is about", async ({ page }) => {
+  const csp = await boot(page);
+  const png = readFileSync(join(__dirname, "../../media/icon.png")).toString("base64");
+  const base = { sessionID: S1, assistantMessageID: "msg_shot" };
+  const send = (type: string, data: Record<string, unknown>) => ({ type, data: { ...base, ...data } }) as unknown as ServerEvent;
+  await openSession(page, S1, [
+    send("session.step.started", { agent: "build", model: { id: "m", providerID: "p" } }),
+    send("session.tool.input.started", { id: "shot", name: "headless_browser_take_screenshot" }),
+    send("session.tool.called", { id: "shot", input: { type: "png" }, executed: false }),
+    send("session.tool.success", {
+      id: "shot",
+      content: [
+        { type: "text", text: "### Result" },
+        { type: "file", uri: `data:image/png;base64,${png}`, mime: "image/png" },
+      ],
+    }),
+    send("session.tool.input.started", { id: "nav", name: "headless_browser_navigate" }),
+    send("session.tool.called", { id: "nav", input: { url: "http://localhost:3000/login" }, executed: false }),
+  ]);
+  const image = page.getByRole("img", { name: STRINGS.toolImage.replace("{0}", "headless_browser_take_screenshot") });
+  await expect(image).toBeVisible();
+  expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  expect((await image.boundingBox())!.height).toBeLessThanOrEqual(220);
+  const request = {
+    id: "per_nav",
+    sessionID: S1,
+    action: "headless_browser_navigate",
+    resources: ["*"],
+    save: ["*"],
+    metadata: { input: { url: "http://localhost:3000/login" } },
+    source: { type: "tool", messageID: "msg_shot", id: "nav" },
+  };
+  await host(page, { type: "event", event: { type: "permission.asked", data: request } as unknown as ServerEvent });
+  await expect(page.locator(".card.permission")).toContainText("url: http://localhost:3000/login");
+  await page.screenshot({ path: join(SHOTS, "tool-image-dark.png") });
+  await page.setViewportSize({ width: 260, height: 760 });
+  for (const header of await page.locator(".tool-header").all()) {
+    expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  const button = page.locator(".tool-image");
+  await button.click();
+  expect(await lastPosted(page, "openImage")).toEqual({ type: "openImage", src: `data:image/png;base64,${png}` });
+  // The base64 is never text on the page.
+  expect(await page.locator("body").innerText()).not.toContain(png.slice(0, 60));
+  expect(csp).toEqual([]);
+});
+
+test("the screenshots of a finished turn stay in sight before its answer, not the images it read", async ({ page }) => {
+  await boot(page);
+  const png = readFileSync(join(__dirname, "../../media/icon.png")).toString("base64");
+  const base = { sessionID: S1 };
+  let created = 1000;
+  const send = (type: string, data: Record<string, unknown>) =>
+    ({ type, created: (created += 100), data: { ...base, ...data } }) as unknown as ServerEvent;
+  const picture = [{ type: "file", uri: `data:image/png;base64,${png}`, mime: "image/png" }];
+  const call = (assistantMessageID: string, id: string, name: string, input: object) => [
+    send("session.step.started", { assistantMessageID, agent: "build", model: { id: "m", providerID: "p" } }),
+    send("session.tool.input.started", { assistantMessageID, id, name }),
+    send("session.tool.called", { assistantMessageID, id, input, executed: false }),
+    send("session.tool.success", { assistantMessageID, id, content: picture }),
+    send("session.step.ended", {
+      assistantMessageID,
+      finish: "tool-calls",
+      cost: 0,
+      tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+    }),
+  ];
+  const last = { assistantMessageID: "msg_4" };
+  await openSession(page, S1, [
+    send("session.execution.started", {}),
+    ...call("msg_1", "before", "headless_browser_take_screenshot", { type: "png" }),
+    ...call("msg_2", "logo", "read", { filePath: "logo.png" }),
+    ...call("msg_3", "after", "headless_browser_take_screenshot", { type: "png" }),
+    send("session.step.started", { ...last, agent: "build", model: { id: "m", providerID: "p" } }),
+    send("session.text.started", { ...last, ordinal: 0 }),
+    send("session.text.delta", { ...last, ordinal: 0, delta: "The button is visible now." }),
+  ]);
+  const pictures = page.locator(".turn-pictures img");
+  await expect(page.locator(".conversation")).toContainText("The button is visible now.");
+  await expect(pictures).toHaveCount(0);
+  await host(page, { type: "event", event: send("session.text.ended", { ...last, ordinal: 0, text: "The button is visible now." }) });
+  await host(page, { type: "event", event: send("session.execution.succeeded", {}) });
+  await expect(pictures).toHaveCount(2);
+  await expect(page.locator(".tool-image")).toHaveCount(2); // the steps are closed
+  await expect(pictures.first()).toBeVisible();
+  const answer = (await page.getByText("The button is visible now.").boundingBox())!;
+  const picture1 = (await pictures.first().boundingBox())!;
+  expect(picture1.y + picture1.height).toBeLessThan(answer.y);
+  expect(picture1.y).toBeGreaterThan((await page.locator(".step-fold-header, .work-fold").first().boundingBox())!.y);
+  await page.screenshot({ path: join(SHOTS, "turn-pictures-dark.png") });
+  await page.setViewportSize({ width: 260, height: 760 });
+  await page.locator(".turn-pictures .tool-image").first().click();
+  expect((await lastPosted(page, "openImage"))?.type).toBe("openImage");
+  expect(await page.locator(".conversation").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test("a changed OpenCode config offers a reload; the tools panel lists and updates plugins", async ({ page }) => {
   await boot(page);
   await host(page, { type: "configChanged", changed: true });

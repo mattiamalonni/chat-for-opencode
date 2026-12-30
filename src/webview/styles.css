@@ -2897,6 +2897,45 @@ button.turn-stats-figures:hover {
   color: var(--vscode-errorForeground);
 }
 
+/* The tools of an MCP server have long names: in a narrow view they are cut, not pushed out of it. */
+.tool-header > .tool-name {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A picture a tool returned: a preview under the call, the editor shows it in full. */
+.tool-image {
+  display: block;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 0;
+  overflow: hidden;
+  background: none;
+  border: 1px solid var(--oc-border);
+  border-radius: var(--oc-radius-s);
+  cursor: pointer;
+}
+
+.tool-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+}
+
+.turn-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.permission-input {
+  max-height: 160px;
+}
+
 .file-list {
   list-style: none;
   margin: 0;
@@ -4948,6 +4987,10 @@ button.context-meter[aria-expanded="true"] {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.tools-row-detail.browser-detail {
+  white-space: normal;
 }
 
 .tools-list li {
