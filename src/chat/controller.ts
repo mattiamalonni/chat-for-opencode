@@ -1,4 +1,5 @@
 import { folderPath } from "./folderPath";
+import { hostname } from "node:os";
 import * as vscode from "vscode";
 import { OpenCodeClient } from "../client/http";
 import { CatalogService } from "./catalogService";
@@ -212,14 +213,15 @@ export class ChatController implements vscode.Disposable {
       onStreamClosed: () => this.turns.reset(),
       toUiError: (err, fallback) => toUiError(err, fallback),
     });
+    const consentKey = BROWSER_CONSENT_KEY(vscode.env.remoteName, hostname());
     this.browserConsent = new BrowserConsent({
       setting: () => vscode.workspace.getConfiguration("opencode").get<boolean>("headlessBrowser", false),
       saveSetting: async (enabled) => {
         await vscode.workspace.getConfiguration("opencode").update("headlessBrowser", enabled, vscode.ConfigurationTarget.Global);
       },
-      given: () => ctx.globalState.get<boolean>(BROWSER_CONSENT_KEY, false),
+      given: () => ctx.globalState.get<boolean>(consentKey, false),
       saveGiven: async (given) => {
-        await ctx.globalState.update(BROWSER_CONSENT_KEY, given || undefined);
+        await ctx.globalState.update(consentKey, given || undefined);
       },
       focused: () => vscode.window.state.focused,
       ask: async () => {

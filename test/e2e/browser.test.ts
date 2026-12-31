@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { longPath } from "../../src/chat/folderPath";
 import { DEFAULT_SESSION_PERMISSIONS } from "../../src/chat/permissions";
+import { findBrowser } from "../../src/browser/browserConfig";
 import { HeadlessBrowser } from "../../src/browser/headlessBrowser";
 import { OpenCodeClient } from "../../src/client/http";
 import { createHost, makeNetworkApi } from "../../src/sdk/bridge";
@@ -239,6 +240,17 @@ describe.skipIf(!process.env.OC_BROWSER)("headless browser", () => {
     expect(asked).toEqual(["headless_browser_navigate"]);
     expect(results[1].content.some((c) => toolImage(c))).toBe(true);
     expect(results[2].text).toContain("boom");
+    if (process.platform === "win32") return;
+    // Only the installed browser: other suites may be running a Chromium of their own.
+    const executable = findBrowser(process.platform, process.env, existsSync)!;
+    const running = execFileSync("ps", ["-axww", "-o", "command"], { encoding: "utf8" })
+      .split("\n")
+      .filter(
+        (line) =>
+          line.includes(executable) && line.includes("--headless") && line.includes("--remote-debugging-pipe") && !line.includes("--type="),
+      );
+    expect(running.length).toBeGreaterThan(0);
+    expect(running.filter((line) => line.includes("--no-sandbox"))).toEqual([]);
   });
 
   it("does not start through the project's own packages or npm settings", () => {

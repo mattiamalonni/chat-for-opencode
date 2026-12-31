@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BrowserConsent } from "../../src/browser/browserConsent";
+import { BROWSER_CONSENT_KEY } from "../../src/chat/storageKeys";
 
 function setup(options: { setting?: boolean; given?: boolean; focused?: boolean; answer?: boolean } = {}) {
   const state = { setting: options.setting ?? false, given: options.given ?? false };
@@ -13,6 +14,13 @@ function setup(options: { setting?: boolean; given?: boolean; focused?: boolean;
   };
   return { consent: new BrowserConsent(deps), deps, state };
 }
+
+it("keeps one answer per machine, as the setting", () => {
+  const local = BROWSER_CONSENT_KEY(undefined, "laptop");
+  expect(BROWSER_CONSENT_KEY(undefined, "laptop.local")).toBe(local);
+  const keys = [local, BROWSER_CONSENT_KEY("ssh-remote", "a"), BROWSER_CONSENT_KEY("ssh-remote", "b"), BROWSER_CONSENT_KEY("wsl", "a")];
+  expect(new Set(keys).size).toBe(4);
+});
 
 describe("BrowserConsent", () => {
   it("is not on because the setting says so", async () => {

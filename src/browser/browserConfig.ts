@@ -87,6 +87,8 @@ export function browserConfig(options: { executablePath: string; hosts: string[]
       isolated: true,
       launchOptions: {
         headless: true,
+        // Playwright leaves it off on Linux, where any page visited would then be one bug away from the user's files.
+        chromiumSandbox: true,
         executablePath,
         // Enforced by Chrome's network stack, so redirects, scripts and sockets are covered too;
         // Playwright's own `allowedOrigins` says it is no security boundary.

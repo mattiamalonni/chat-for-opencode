@@ -233,6 +233,8 @@ other ways to ask are sent as they are. A session started by an automation or a 
   these requests too. Running code outside the page is always refused.
 - It never writes to the project nor starts from it: its files stay in the extension's own storage and are deleted after a week.
 - In a remote window (SSH, WSL, a container) it runs where the project is, so Chrome or Edge and Node.js are needed there.
+  Each machine asks for its own yes.
+- Chrome always runs in its sandbox. Where that cannot work, as for the root user of many containers, the browser does not open.
 - While it is on, its tools add about 5,000 tokens to each request. An open page can take 1 GB of memory: after
   15 minutes without use its pages are closed.
 - Many sites, shops above all, refuse automated browsers; the extension does not work around that. Their terms of use apply.
