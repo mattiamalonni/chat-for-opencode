@@ -151,7 +151,10 @@ describe("HeadlessBrowser", () => {
     const { setSessionPermissions, addMcpServer } = t.state.client;
     expect(setSessionPermissions.mock.invocationCallOrder[0]).toBeLessThan(addMcpServer.mock.invocationCallOrder[0]);
     const config = addMcpServer.mock.calls[0][1].command.at(-1)!;
-    expect(JSON.parse(readFileSync(config, "utf8"))).toMatchObject({ browser: { isolated: true }, webmcp: false });
+    expect(JSON.parse(readFileSync(config, "utf8"))).toMatchObject({
+      browser: { isolated: true, launchOptions: { chromiumSandbox: true } },
+      webmcp: false,
+    });
     await t.prompt();
     expect(setSessionPermissions).toHaveBeenCalledTimes(1);
     await t.prompt("s2");

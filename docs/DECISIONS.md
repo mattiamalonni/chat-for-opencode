@@ -293,6 +293,9 @@ or Edge the user already has and updates. It is off by default, pinned, and down
 - **`run_code_unsafe` is denied**, by the last rule: it runs in Playwright's process, not in the page.
 - **A yes of the user.** The setting is in a file that an agent can edit, without a word with Auto-approve: it counts only together
   with an answer kept in VS Code's own storage, given in a dialog.
+  One answer per machine, as the setting: VS Code shares that storage between local and remote windows.
+- **Chrome's sandbox stays on.** Playwright leaves it off on Linux unless told otherwise. Without it a hostile page needs one
+  bug less to reach the files of the user, so where it cannot work, as for root in a container, the browser does not open.
 - **Fail closed.** OpenCode allows what no rule names, so a session gets its rules before the tools, and when that fails the
   browser is removed.
 
